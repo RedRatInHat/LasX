@@ -2,6 +2,7 @@
 //! Interview is the absence of a request and never goes through this module.
 use super::{
     manager::{SessionHandle, SessionScope, Tier},
+    protocol::{ToolResult, ToolUse},
     session::AgentError,
     settings::ResolvedModel,
     CliAgentKind,
@@ -88,7 +89,12 @@ pub fn folder(requested: Option<&Path>) -> Result<PathBuf, String> {
     match requested {
         Some(p) if p.is_absolute() && p.is_dir() => Ok(p.to_owned()),
         Some(_) => Err("Select an existing absolute project folder.".into()),
-        None => Ok(super::command::sandbox_dir()),
+        None => {
+            // The first agent request can precede the regular meeting session.
+            let cwd = super::command::sandbox_dir();
+            std::fs::create_dir_all(&cwd).map_err(|e| format!("Cannot prepare the agent working directory: {e}"))?;
+            Ok(cwd)
+        }
     }
 }
 
@@ -119,9 +125,58 @@ impl Request {
     }
 }
 
+/// Match tool results to real command starts. Text from the model and unrelated
+/// tools cannot claim a successful command. No paths or arguments are retained.
+#[derive(Default)]
+pub(crate) struct LocalCommands {
+    pending: std::collections::HashSet<String>,
+    pub started: usize,
+    pub completed: usize,
+}
+
+impl LocalCommands {
+    pub fn started(&mut self, tool: &ToolUse) {
+        if tool.name == "LocalCommand" && !tool.id.is_empty() && self.pending.insert(tool.id.clone()) {
+            self.started += 1;
+        }
+    }
+
+    pub fn finished(&mut self, result: &ToolResult) {
+        if self.pending.remove(&result.tool_use_id) && !result.is_error {
+            self.completed += 1;
+        }
+    }
+
+    pub fn summary(&self) -> crate::user_error::UserError {
+        use crate::user_error::UserError;
+        if self.started == 0 {
+            UserError::new("sources.noLocalCommands")
+        } else {
+            UserError::new("sources.localCommands").with("completed", self.completed).with("started", self.started)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_activity_counts_only_matching_successful_commands_once() {
+        let mut commands = LocalCommands::default();
+        let tool = |name: &str, id: &str| ToolUse { id: id.into(), name: name.into(), input: serde_json::Value::Null };
+        let result = |id: &str, is_error| ToolResult { tool_use_id: id.into(), is_error };
+        commands.started(&tool("Read", "doc"));
+        commands.finished(&result("doc", false));
+        assert_eq!(commands.summary().code, "sources.noLocalCommands");
+        commands.started(&tool("LocalCommand", "a"));
+        commands.started(&tool("LocalCommand", "b"));
+        commands.finished(&result("a", true));
+        commands.finished(&result("b", false));
+        commands.finished(&result("b", false));
+        assert_eq!((commands.started, commands.completed), (2, 1));
+        assert_eq!(commands.summary().code, "sources.localCommands");
+    }
 
     #[test]
     fn only_explicit_actions_in_the_same_live_meeting_and_harness_can_run() {
@@ -148,5 +203,6 @@ mod tests {
         assert!(req.validate(&live, active, "Assist").is_err());
         assert!(req.validate(&live, Some(req.provider), "Assist").is_err());
         assert!(folder(Some(Path::new("."))).is_err());
+        assert!(folder(None).unwrap().is_dir());
     }
 }

@@ -1,3 +1,5 @@
+import { requestForAction } from "../lib/liveAgent";
+import callChecks from "../lib/callChecks.json";
 import { useEffect, useRef, useCallback } from "react";
 import { useElementSize, NARROW_CARD_PX } from "./useElementSize";
 import { HelpCircle, Sparkles, Check, Clock, X } from "lucide-react";
@@ -49,8 +51,13 @@ const TAG_QUESTIONS = new Set([
 ]);
 const TAG_LEAD_INS = new Set(["and", "so", "but", "well", "oh", "um", "uh", "okay", "ok", "yeah", "yes", "no"]);
 
+// Match a whole utterance only. Keep the same rules as the Rust detector,
+// including for providers that finalize a question via a turn signal.
+const CALL_CHECK = new RegExp(`^(?:${callChecks.join("|")})$`, "u");
+
 function isTagQuestion(sentence: string): boolean {
-  const words = sentence.toLowerCase().split(/[\s,.?？!…]+/u).filter(Boolean);
+  const words = sentence.toLowerCase().split(/[\s,.?？!…;:¿¡"«»()—–]+/u).filter(Boolean);
+  if (CALL_CHECK.test(words.join(" "))) return true;
   while (words.length > 1 && TAG_LEAD_INS.has(words[0])) words.shift();
   return TAG_QUESTIONS.has(words.join(" "));
 }
@@ -79,7 +86,7 @@ export function looksLikeQuestion(text: string): boolean {
 /**
  * The newest sentence of a transcript line. Lines grow into paragraphs, so a
  * question is usually the last sentence, not the whole line. A tag after it
- * ("Is that what you meant? Right?") doesn't count as the newest sentence.
+ * does not count as the newest sentence.
  */
 export function lastSentence(text: string): string {
   const sentences = text.trim().match(/[^.?!。？！\n]+[.?!。？！]*/gu) ?? [];
@@ -227,9 +234,10 @@ export function QuestionDetector() {
   const handleAssist = useCallback((index: number) => {
     const question = questions[index];
     if (!question) return;
-    // Its automatic answer is on the way: a click doesn't restart it.
+    // An automatic answer never has computer access. A deliberate click in
+    // an agent mode is a different request even when the text is identical.
     const store = useQuestionStore.getState();
-    if (autoAnswerRunning() && sameQuestion(store.autoAnswer?.question, question.text)) return;
+    if (autoAnswerRunning() && sameQuestion(store.autoAnswer?.question, question.text) && !requestForAction("Assist")) return;
     store.markAssisted(index);
     runYourAction("Assist", question.text).catch((err) => {
       // No answer came, so it stays a card to click.

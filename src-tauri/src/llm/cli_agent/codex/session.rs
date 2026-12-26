@@ -809,6 +809,13 @@ async fn run_turn(
                         Item::Reasoning { .. } => {
                             let _ = tx.send(TurnMsg::Thinking);
                         }
+                        // Only expose typed lifecycle events, never the command line, cwd or output.
+                        Item::CommandExecution { id, .. } if shared.mode.is_some() => {
+                            open_tools.insert(id.clone());
+                            let _ = tx.send(TurnMsg::Tool(ToolUse {
+                                id, name: "LocalCommand".into(), input: Value::Null,
+                            }));
+                        }
                         Item::McpToolCall { id, server, tool, arguments, .. } => {
                             open_tools.insert(id.clone());
                             let _ = tx.send(TurnMsg::Tool(ToolUse {
@@ -825,6 +832,7 @@ async fn run_turn(
                                 final_text = Some(strip_marker(text));
                             }
                         }
+                        Item::CommandExecution { id, status, .. } |
                         Item::McpToolCall { id, status, .. } if open_tools.remove(&id) =>
                         {
                             let _ = tx.send(TurnMsg::ToolDone(ToolResult {

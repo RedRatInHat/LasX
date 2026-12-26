@@ -610,6 +610,9 @@
   "sources": {
     "activityLooking": "查找名为“{{pattern}}”的笔记",
     "activityReading": "正在读取：{{name}}",
+    "activityLocalCommand": "正在运行本地命令",
+    "noLocalCommands": "未运行本地命令",
+    "localCommands": "本地命令成功执行 {{completed}} 条，共 {{started}} 条",
     "activityReadingNote": "正在读取一条笔记",
     "activitySearching": "在笔记中搜索“{{pattern}}”",
     "activityUsing": "正在使用：{{name}}",

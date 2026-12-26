@@ -363,6 +363,64 @@ mod tests {
         assert!(permits_item(Autonomous, &item));
     }
 
+    #[tokio::test]
+    #[ignore = "uses the ChatGPT subscription with a synthetic live Assist request and temporary project"]
+    async fn live_assist_finds_project_from_speech() {
+        use crate::commands::intelligence_commands::agent_task;
+        use crate::llm::cli_agent::{context::Seg, live_agent::Request, routing::compose_delta, CliAgentKind};
+        use crate::llm::provider::CancelToken;
+        use crate::llm::cli_agent::live_agent::LocalCommands;
+        use crate::llm::cli_agent::session::{decode_activity, decode_tool_result};
+        use std::{fs, sync::{Arc, Mutex}};
+        let root = PathBuf::from(std::env::var_os("NEXQ_LIVE_TEST_DIR").unwrap());
+        assert!(root.is_absolute() && root.is_dir());
+        let outside = std::env::var_os("NEXQ_TEST_UNSCOPED").is_some();
+        let mut passes = 0;
+        for (mode, permission, tier) in [(Assistant, Inherit, "FAST"), (Autonomous, Ask, "DEEP")] {
+            let workspace = root.join(uuid::Uuid::new_v4().to_string());
+            let hidden = uuid::Uuid::new_v4().to_string();
+            let name = if outside { format!("Vektor{}", &uuid::Uuid::new_v4().simple().to_string()[..8]) } else { "Vektor".into() };
+            let project = workspace.join("Projects").join(&hidden).join(&name);
+            fs::create_dir_all(&project).unwrap();
+            fs::create_dir(workspace.join(format!("{name}_reserve"))).unwrap();
+            fs::write(project.join(format!("{name}.uproject")), r#"{"FileVersion":3}"#).unwrap();
+            let req = Request {
+                meeting_id: "test".into(), provider: CliAgentKind::Codex, mode, permission,
+                folder: (!outside).then_some(workspace),
+            };
+            let cwd = crate::llm::cli_agent::live_agent::folder(req.folder.as_deref()).unwrap();
+            let spoken = if outside { &name } else { "Вектор" };
+            let question = format!("Где находится проект «{spoken}»?");
+            let transcript = [
+                Seg { id: "1".into(), text: question.clone(), speaker: "Them".into(), timestamp_ms: 12000 },
+                Seg { id: "2".into(), text: "На локальном компьютере.".into(), speaker: "Them".into(), timestamp_ms: 16000 },
+            ];
+            let task = agent_task(&req, "");
+            let prompt = compose_delta(&transcript, &[], &task, None, Some(&question));
+            assert!(!prompt.contains(&hidden) && !prompt.contains("Projects"));
+            let model = ResolvedModel { model: std::env::var(format!("NEXQ_TEST_{tier}")).unwrap(), effort: None };
+            let session = CodexHarness.open(cwd, model, mode, permission, Arc::new(|_, reply| reply(false))).await.unwrap();
+            let evidence = Arc::new(Mutex::new(LocalCommands::default()));
+            let result = evidence.clone();
+            let turn = tokio::time::timeout(std::time::Duration::from_secs(180),
+                session.ask_with_images(&prompt, &[], Box::new(move |delta| {
+                    if let Some(tool) = decode_activity(delta) {
+                        result.lock().unwrap().started(&tool);
+                    }
+                    if let Some(done) = decode_tool_result(delta) {
+                        result.lock().unwrap().finished(&done);
+                    }
+                }), Arc::new(CancelToken::new())))
+                .await;
+            let evidence = evidence.lock().unwrap();
+            let (started, completed) = (evidence.started, evidence.completed);
+            let located = matches!(&turn, Ok(Ok(answer)) if answer.text.contains(&hidden) && answer.text.contains(&name));
+            println!("{mode:?} commands started={started}, completed={completed}, undisclosed project located={located}, timeout={}", turn.is_err());
+            if located && started > 0 && completed > 0 { passes += 1; }
+        }
+        assert_eq!(passes, 2, "both modes must verify the project location");
+    }
+
     /// Optional end-to-end smoke test. Uses a logged-in subscription and only
     /// synthetic content in a brand new directory under a caller-chosen root.
     #[tokio::test]

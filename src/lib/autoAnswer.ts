@@ -106,13 +106,13 @@ export function useAutoAnswerRunning(): boolean {
 }
 
 /** Before an answer you asked for: stop a running automatic one. */
-export async function makeWayForYou(): Promise<void> {
+export async function makeWayForYou(replacingQuestion?: string): Promise<void> {
   const store = useQuestionStore.getState();
   const ref = store.autoAnswer;
   if (!ref || !useStreamStore.getState().isRunning(ref.requestId)) return;
   store.setAutoAnswer(null);
   // Its answer is dropped, so the question goes back to a card to click.
-  store.holdBack(ref.segmentId, ref.question);
+  if (!sameQuestion(replacingQuestion, ref.question)) store.holdBack(ref.segmentId, ref.question);
   logAutoAnswer("stoppedForYou");
   await stopAutoAnswer(ref);
 }
@@ -131,7 +131,7 @@ export function runYourAction(mode: string, question?: string, images?: ImageAtt
   // Only a deliberate Assist. Auto-Answer never passes here, and Ask owns its attachments.
   const capture = mode === "Assist" ? prepareAssistCapture() : null;
   return inTurn(async () => {
-    if (autoAnswerRunning()) await makeWayForYou();
+    if (autoAnswerRunning()) await makeWayForYou(agent && mode === "Assist" ? question : undefined);
     if (capture) {
       const frames = await capture(answerRunning());
       if (!frames) return;
