@@ -117,6 +117,26 @@ describe("the source beside Assist on Windows", () => {
     act(() => useTranscriptStore.getState().clearSegments());
   });
 
+  it("keeps help available and lets you back out of a filtered list without changing the active source", async () => {
+    const source = { kind: "window" as const, window: windows[0] };
+    useMeetingStore.setState({ assistSource: source });
+    render(<ModeButtons />);
+    open();
+    expect(button(/^About Screen for Assist$/)).toBeTruthy();
+    expect(button(/^Window$/).getAttribute("aria-pressed")).toBe("true");
+    expect(button(/^Window$/).textContent).toContain("Editor");
+    fireEvent.click(button(/^Application$/));
+    const search = screen.getByRole("searchbox");
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: "term" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Terminal" }));
+    expect(screen.getByRole("status").textContent).toBe("1 / 3");
+    fireEvent.click(button(/^Back$/));
+    expect(button(/^Window$/).getAttribute("aria-pressed")).toBe("true");
+    expect(useMeetingStore.getState().assistSource).toBe(source);
+    expect(captureAssistSource).not.toHaveBeenCalled();
+  });
+
   it("checks up to three windows of the same app and never adds unselected ones", async () => {
     render(<ModeButtons />);
     open();
