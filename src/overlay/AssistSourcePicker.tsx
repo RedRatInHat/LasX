@@ -1,8 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { AppWindow, Check, ChevronDown, CircleOff, Layers, Monitor, RefreshCw, Scan, Search, X } from "lucide-react";
 import { useT } from "../i18n";
 import { imageRefusal, MAX_IMAGES } from "../lib/imageAttachments";
-import { listAssistScreens, listAssistWindows, pickAssistArea, previewAssistWindows, setAssistOutline } from "../lib/ipc";
+import { cancelScreenPicker, listAssistScreens, listAssistWindows, pickAssistArea, pickWholeAssistArea, previewAssistWindows, setAssistOutline } from "../lib/ipc";
 import { screenPickerHint } from "../lib/screenCapture";
 import type { AssistArea, AssistPreview, AssistScreen, AssistSource, AssistWindow } from "../lib/types";
 import { cn } from "../lib/utils";
@@ -31,11 +31,15 @@ export function AssistSourcePicker({ meetingId }: { meetingId: string }) {
   const refusal = useConfigStore(imageRefusal);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const current = () => {
-    const state = useMeetingStore.getState();
-    return state.activeMeeting?.id === meetingId && state.assistSource === source;
-  };
-  const choose = async (selection: AssistSource | null) => {
+  // Display previews and the live selector share one native desktop slot. The
+  // queue survives a close/reopen while the previous windows are being destroyed.
+  const desktop = useRef(Promise.resolve());
+  const close = useCallback(() => setOpen(false), []);
+  const choose = useCallback(async (selection: AssistSource | null) => {
+    const current = () => {
+      const state = useMeetingStore.getState();
+      return state.activeMeeting?.id === meetingId && state.assistSource === source;
+    };
     if (!current()) return;
     setOpen(false);
     if (selection?.kind === "area" || source?.kind === "area") {
@@ -50,19 +54,7 @@ export function AssistSourcePicker({ meetingId }: { meetingId: string }) {
       }
     }
     if (current()) useMeetingStore.setState({ assistSource: selection });
-  };
-  const pickArea = async () => {
-    setOpen(false);
-    setBusy(true);
-    try {
-      const area = await pickAssistArea(screenPickerHint());
-      if (area) await choose({ kind: "area", area });
-    } catch {
-      if (current()) showToast(t("assist.pickFailed"), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
+  }, [meetingId, source, t]);
   const title = t("assist.title");
   const Icon = source ? icons[source.kind] : ChevronDown;
   const label = source?.kind === "screen" ? t("assist.screenN", { n: source.number })
@@ -83,7 +75,7 @@ export function AssistSourcePicker({ meetingId }: { meetingId: string }) {
         </button>
       </Tooltip>
       {open && (
-        <Gallery source={source} refusal={refusal} close={() => setOpen(false)} choose={choose} pickArea={pickArea} />
+        <Gallery source={source} refusal={refusal} close={close} choose={choose} desktop={desktop} />
       )}
     </>
   );
@@ -204,12 +196,12 @@ function AreaDiagram({ area }: { area?: AssistArea }) {
   );
 }
 
-function Gallery({ source, refusal, close, choose, pickArea }: {
+function Gallery({ source, refusal, close, choose, desktop }: {
   source: AssistSource | null;
   refusal: string | null;
   close: () => void;
   choose: (source: AssistSource | null) => void;
-  pickArea: () => void;
+  desktop: MutableRefObject<Promise<void>>;
 }) {
   const t = useT("images");
   const title = t("assist.title");
@@ -235,17 +227,24 @@ function Gallery({ source, refusal, close, choose, pickArea }: {
     return application ? matches.sort((a, b) => a.app.localeCompare(b.app) || a.group.localeCompare(b.group)) : matches;
   }, [windows, filter, application]);
 
-  useEffect(() => {
-    if (refusal || collection === "area") return;
+  useLayoutEffect(() => {
+    if (refusal) return;
     let stale = false;
+    let picking = false;
     setLoading(true);
     setError(false);
-    // Defer until the panel is mounted. A discarded Strict Mode render must
-    // not reserve the exclusive desktop picker or read any pixels.
+    // Start after mount so Strict Mode's discarded pass cannot open a picker.
     const load = async () => {
       if (stale) return;
       try {
-        if (collection === "screen") {
+        if (collection === "area") {
+          picking = true;
+          const area = await pickAssistArea(screenPickerHint());
+          picking = false;
+          if (stale) return;
+          if (area) choose({ kind: "area", area });
+          else close();
+        } else if (collection === "screen") {
           const result = await listAssistScreens();
           if (!stale) setScreens(result);
         } else {
@@ -253,14 +252,27 @@ function Gallery({ source, refusal, close, choose, pickArea }: {
           if (!stale) setWindows(result);
         }
       } catch {
-        if (!stale) setError(true);
+        picking = false;
+        if (stale) return;
+        if (collection === "area") {
+          close();
+          showToast(t("assist.pickFailed"), "error");
+        } else setError(true);
       } finally {
         if (!stale) setLoading(false);
       }
     };
-    queueMicrotask(load);
-    return () => { stale = true; };
-  }, [collection, revision, refusal]);
+    // Hiding a Tauri window can leave React mounted between meetings.
+    const onVisibility = () => { if (document.hidden) close(); };
+    if (collection === "area") document.addEventListener("visibilitychange", onVisibility);
+    if (collection === "windows") queueMicrotask(load);
+    else desktop.current = desktop.current.then(load);
+    return () => {
+      stale = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (picking) void cancelScreenPicker({ assistOnly: true }).catch(() => {});
+    };
+  }, [collection, revision, refusal, desktop, choose, close, t]);
 
   const toggle = (w: AssistWindow, checked: boolean) => {
     if (!application) return setDraft({ kind: "window", window: w });
@@ -335,6 +347,11 @@ function Gallery({ source, refusal, close, choose, pickArea }: {
                   active ? "border-primary text-foreground" : "border-transparent")}
                 onClick={() => switchTab(kind)}
                 onKeyDown={(event) => {
+                  if (active && kind === "area" && event.key === "Enter") {
+                    event.preventDefault();
+                    if (!event.repeat) void pickWholeAssistArea().catch(() => showToast(t("assist.pickFailed"), "error"));
+                    return;
+                  }
                   const next = event.key === "ArrowRight" ? (index + 1) % tabs.length
                     : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length
                     : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
@@ -368,14 +385,12 @@ function Gallery({ source, refusal, close, choose, pickArea }: {
         </span>
       )}
       <Button size="sm" variant="quiet" className="ui-meta" onClick={close}>{t("common:cancel")}</Button>
-      {!refusal && (mode === "area" ? (
-        <Button size="sm" variant="primary" className="ui-meta" onClick={pickArea}>{t("assist.draw")}</Button>
-      ) : (
+      {!refusal && mode !== "area" && (
         <Button size="sm" variant="primary" className="ui-meta disabled:opacity-50"
           disabled={loading || error || !valid} onClick={() => choose(draft)}>
           {t("assist.apply")}
         </Button>
-      ))}
+      )}
     </>
   );
 

@@ -220,7 +220,8 @@ pub struct PickerInfo {
 /// Kept in `AppState`; holds no window handles, so the rules around it (one at
 /// a time, cleared on every way out) are plain unit tests.
 pub struct PickerSlot {
-    busy: AtomicBool,
+    // The mutex also serializes ownership changes during the pre-window phase.
+    live: AtomicBool,
     cancel_requested: AtomicBool,
     next_id: AtomicU64,
     /// Id of the pick going on (0 when none): picker pages may wait for their session only while it is theirs.
@@ -247,9 +248,11 @@ pub struct PickerTurn<'a> {
 
 impl Drop for PickerTurn<'_> {
     fn drop(&mut self) {
-        *self.slot.lock() = None;
+        let mut session = self.slot.lock();
+        *session = None;
         self.slot.current.store(0, Ordering::SeqCst);
-        self.slot.busy.store(false, Ordering::SeqCst);
+        self.slot.live.store(false, Ordering::SeqCst);
+        drop(session);
         self.slot.changed.notify_waiters();
     }
 }
@@ -257,7 +260,7 @@ impl Drop for PickerTurn<'_> {
 impl PickerSlot {
     pub fn new() -> Self {
         Self {
-            busy: AtomicBool::new(false),
+            live: AtomicBool::new(false),
             cancel_requested: AtomicBool::new(false),
             next_id: AtomicU64::new(1),
             current: AtomicU64::new(0),
@@ -292,9 +295,15 @@ impl PickerSlot {
 
     /// Starts a pick, unless one is going on already.
     pub fn begin(&self) -> Option<PickerTurn<'_>> {
-        if self.busy.swap(true, Ordering::SeqCst) {
+        self.begin_picker(false)
+    }
+
+    fn begin_picker(&self, live: bool) -> Option<PickerTurn<'_>> {
+        let _guard = self.lock();
+        if self.current.load(Ordering::SeqCst) != 0 {
             return None;
         }
+        self.live.store(live, Ordering::SeqCst);
         self.cancel_requested.store(false, Ordering::SeqCst);
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         self.current.store(id, Ordering::SeqCst);
@@ -327,11 +336,12 @@ impl PickerSlot {
             })
             .collect();
         let pointer = pointer.min(shots.len().saturating_sub(1));
+        let mut guard = self.lock();
         if self.cancel_requested.swap(false, Ordering::SeqCst) {
             let _ = tx.send(Outcome::Cancelled);
             return rx;
         }
-        *self.lock() = Some(Session {
+        *guard = Some(Session {
             id,
             shots,
             pointer,
@@ -457,18 +467,25 @@ impl PickerSlot {
 
     /// Cancels whatever pick is going on (also one still grabbing). Returns whether there was one.
     pub fn cancel(&self) -> bool {
-        let taken = self.lock().take();
-        if let Some(session) = taken {
-            self.changed.notify_waiters();
+        self.cancel_matching(false, None)
+    }
+
+    /// A gallery cleanup cannot cancel an Ask capture. A retiring picker page
+    /// likewise cannot cancel a newer selection on another tab.
+    fn cancel_matching(&self, live_only: bool, expected: Option<u64>) -> bool {
+        let mut guard = self.lock();
+        let id = self.current.load(Ordering::SeqCst);
+        if id == 0 || expected.is_some_and(|old| old != id) || (live_only && !self.live.load(Ordering::SeqCst)) {
+            return false;
+        }
+        if let Some(session) = guard.take() {
             let _ = session.tx.send(Outcome::Cancelled);
-            return true;
-        }
-        if self.busy.load(Ordering::SeqCst) {
+        } else {
             self.cancel_requested.store(true, Ordering::SeqCst);
-            self.changed.notify_waiters();
-            return true;
         }
-        false
+        drop(guard);
+        self.changed.notify_waiters();
+        true
     }
 
     /// Ends session `id` as failed (a page that never drew its frame).
@@ -527,7 +544,7 @@ pub(super) async fn pick_with_bounds(
     hint: String,
     live: bool,
 ) -> Result<Option<(Option<Frame>, Rect, Rect)>, UserError> {
-    let Some(turn) = slot.begin() else {
+    let Some(turn) = slot.begin_picker(live) else {
         focus_open_picker(app, slot);
         return Ok(None);
     };
@@ -614,7 +631,9 @@ pub(super) async fn pick_with_bounds(
     let outcome = wait_for_outcome(rx, PICK_TIMEOUT).await;
     slot.close(id);
     destroy_windows(app, id, rects.len());
-    platform::restore_foreground(previous_focus);
+    if !live {
+        platform::restore_foreground(previous_focus);
+    }
     drop(turn);
     match outcome {
         Outcome::Picked { frame, monitor, crop } => Ok(Some((frame, monitor, crop))),
@@ -666,6 +685,7 @@ fn build_window(app: &AppHandle, id: u64, index: usize, rect: Rect, live: bool) 
         .maximizable(false)
         .minimizable(false)
         .focused(false)
+        .focusable(!live)
         .visible(false)
         .transparent(live)
         .background_color(if live { tauri::window::Color(0, 0, 0, 0) } else { tauri::window::Color(8, 8, 10, 255) })
@@ -797,14 +817,16 @@ fn picker_window(window: &Window) -> Result<(u64, usize), UserError> {
 pub async fn screen_picker_cancel(
     window: Window,
     state: State<'_, AppState>,
+    assist_only: Option<bool>,
 ) -> Result<(), UserError> {
-    if window.label() != "overlay" && parse_label(window.label()).is_none() {
+    let picker = parse_label(window.label());
+    if window.label() != "overlay" && picker.is_none() {
         return Err(UserError::internal(format!(
             "'{}' may not cancel the picker",
             window.label()
         )));
     }
-    state.screen_picker.cancel();
+    state.screen_picker.cancel_matching(assist_only.unwrap_or(false), picker.map(|(id, _)| id));
     Ok(())
 }
 
@@ -884,6 +906,28 @@ pub async fn screen_picker_ready(
     let Some(focus) = state.screen_picker.mark_ready(id, monitor) else {
         return Ok(());
     };
+    #[cfg(windows)]
+    if live_picker(window.label()) {
+        // Show the selection just below the gallery without taking keyboard focus.
+        // A click on a tab or Cancel must go to the overlay, even when unpinned.
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_SHOWWINDOW,
+        };
+        let Some(overlay) = window.app_handle().get_webview_window("overlay") else {
+            state.screen_picker.cancel_matching(true, Some(id));
+            return Ok(());
+        };
+        let hwnd = HWND(window.hwnd().map_err(UserError::internal)?.0);
+        let above = HWND(overlay.hwnd().map_err(UserError::internal)?.0);
+        let flags = SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER;
+        // SAFETY: both handles belong to these Tauri windows. No geometry changes.
+        if unsafe { SetWindowPos(hwnd, Some(above), 0, 0, 0, 0, flags) }.is_err() {
+            state.screen_picker.fail(id);
+            return Err(failed());
+        }
+        return Ok(());
+    }
     window.show().map_err(UserError::internal)?;
     if let Some(took) = state.screen_picker.since_start(id) {
         log::debug!("screen picker: window {monitor} on screen {took:?} after the request");
@@ -916,7 +960,17 @@ pub async fn screen_picker_whole(
     window: Window,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
-    let (id, monitor) = picker_window(&window)?;
+    let (id, monitor) = if window.label() == "overlay" {
+        // For live Assist, Enter comes from the focused Area tab. A frozen
+        // capture can only be submitted by its own picker window.
+        let guard = state.screen_picker.lock();
+        let Some(session) = guard.as_ref().filter(|_| state.screen_picker.live.load(Ordering::SeqCst)) else {
+            return Ok(());
+        };
+        (session.id, session.pointer)
+    } else {
+        picker_window(&window)?
+    };
     let target = state
         .screen_picker
         .rects(id)
@@ -1225,12 +1279,40 @@ mod tests {
         assert!(slot.begin().is_some(), "the slot is free again");
     }
 
+    #[test]
+    fn leaving_assist_cancels_only_the_live_picker_including_during_startup() {
+        let slot = PickerSlot::new();
+        let rect = r(0, 0, 500, 500);
+        let first = slot.begin_picker(true).unwrap();
+        let old_id = first.id;
+        assert!(slot.cancel_matching(true, None));
+        let mut rx = slot.open(&first, vec![(rect, None)], 0, "hint");
+        assert!(matches!(rx.try_recv(), Ok(Outcome::Cancelled)));
+        drop(first);
+
+        let ask = slot.begin().unwrap();
+        assert!(!slot.cancel_matching(true, None));
+        assert!(!slot.cancel_matching(false, Some(old_id)));
+        let _rx = slot.open(&ask, vec![(rect, None)], 0, "hint");
+        assert!(slot.is_open_session(ask.id));
+        assert!(!slot.cancel_matching(true, None));
+        drop(ask);
+
+        let next = slot.begin_picker(true).unwrap();
+        let mut rx = slot.open(&next, vec![(rect, None)], 0, "hint");
+        assert!(slot.cancel_matching(true, None));
+        assert!(matches!(rx.try_recv(), Ok(Outcome::Cancelled)));
+        assert!(!slot.is_open());
+    }
+
     #[cfg(windows)]
     #[test]
     #[ignore = "opens the protected selection overlay on each attached Windows display, requires embedded assets"]
     fn live_assist_picker_webviews() {
         use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::WindowsAndMessaging::{GetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetWindow, GetWindowDisplayAffinity, GW_HWNDPREV, IsWindowVisible, WDA_EXCLUDEFROMCAPTURE,
+        };
         let mut context = tauri::generate_context!();
         context.config_mut().app.windows.clear();
         context.config_mut().identifier = "com.nexq.test.area".to_owned();
@@ -1242,6 +1324,12 @@ mod tests {
                 screen_picker_submit, screen_picker_cancel, screen_picker_whole
             ])
             .setup(|app| {
+                // A non-activating stand-in for the open gallery. Do not load the meeting UI.
+                let overlay = tauri::WebviewWindowBuilder::new(
+                    app, "overlay", tauri::WebviewUrl::External("about:blank".parse().unwrap()),
+                )
+                .visible(false).focused(false).always_on_top(true).skip_taskbar(true).build()?;
+                let above = overlay.hwnd()?.0 as isize;
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let state = handle.state::<AppState>();
@@ -1253,9 +1341,22 @@ mod tests {
                             let Some(id) = slot.open_session_id() else { continue };
                             if !slot.all_ready(id) { continue; }
                             let Some(rects) = slot.rects(id) else { return false };
+                            // mark_ready precedes the final native placement.
+                            if !rects.iter().enumerate().all(|(index, _)| {
+                                handle.get_webview_window(&live_label(id, index))
+                                    .and_then(|w| w.hwnd().ok())
+                                    .is_some_and(|hwnd| unsafe { IsWindowVisible(HWND(hwnd.0)) }.as_bool())
+                            }) { continue; }
                             for index in 0..rects.len() {
                                 let Some(view) = handle.get_webview_window(&live_label(id, index)) else { return false };
                                 let Ok(hwnd) = view.hwnd() else { return false };
+                                let mut prev = HWND(hwnd.0);
+                                for _ in 0..=rects.len() {
+                                    let Ok(next) = (unsafe { GetWindow(prev, GW_HWNDPREV) }) else { return false };
+                                    prev = next;
+                                    if prev.0 as isize == above { break; }
+                                }
+                                if prev.0 as isize != above { return false; }
                                 let mut affinity = 0;
                                 if unsafe { GetWindowDisplayAffinity(HWND(hwnd.0), &mut affinity) }.is_err()
                                     || affinity != WDA_EXCLUDEFROMCAPTURE.0 || slot.display_frame(id, index).is_some() {

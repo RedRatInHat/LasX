@@ -155,7 +155,14 @@ fn live_editable_outline() {
         assert_ne!(WindowFromPoint(POINT { x: 300, y: 240 }), hwnd);
         assert_eq!(WindowFromPoint(POINT { x, y }), hwnd);
     }
+    let check_cursor = || unsafe {
+        let before = GetCursor();
+        assert_eq!(SendMessageW(hwnd, WM_SETCURSOR, None, None), LRESULT(1));
+        assert_eq!(GetCursor(), before);
+    };
+    check_cursor();
     send(WM_LBUTTONDOWN, x, y);
+    check_cursor();
     send(WM_MOUSEMOVE, x + 50, y + 30);
     assert!(!frame.visible_at(area.crop));
     assert!(edits.borrow().is_empty());
@@ -164,6 +171,7 @@ fn live_editable_outline() {
     assert!(frame.visible_at(moved));
     assert_eq!(edits.borrow()[0].as_ref().unwrap().crop, moved);
     send(WM_LBUTTONDOWN, 590, 440);
+    check_cursor();
     send(WM_MOUSEMOVE, 660, 455);
     send(WM_LBUTTONUP, 660, 455);
     let resized = rect(170, 210, 490, 245);

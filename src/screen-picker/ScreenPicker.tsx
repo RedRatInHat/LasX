@@ -174,7 +174,7 @@ export function ScreenPicker({ hint, frame, live = false, onDrawn, onSelect, onW
       data-testid="screen-picker"
       role="application"
       aria-label={hint}
-      style={live ? { ...rootStyle, backgroundColor: "transparent" } : rootStyle}
+      style={live ? { ...rootStyle, backgroundColor: "transparent", cursor: "default" } : rootStyle}
       onMouseDown={onMouseDown}
       onContextMenu={(event) => {
         event.preventDefault();

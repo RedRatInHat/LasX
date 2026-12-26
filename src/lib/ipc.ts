@@ -1400,8 +1400,13 @@ export async function readScreenText(pickerHint: string): Promise<string | null>
 }
 
 /** Closes the area picker if one is open (the Ask box closed, the meeting ended). Nothing is captured. */
-export async function cancelScreenPicker(): Promise<void> {
-  return invoke("screen_picker_cancel");
+export async function cancelScreenPicker(options?: { assistOnly: true }): Promise<void> {
+  return invoke("screen_picker_cancel", options);
+}
+
+/** The Assist gallery keeps keyboard focus while its live picker is behind it. */
+export function pickWholeAssistArea(): Promise<void> {
+  return invoke("screen_picker_whole");
 }
 
 export async function getStealthSupport(): Promise<StealthSupport> {

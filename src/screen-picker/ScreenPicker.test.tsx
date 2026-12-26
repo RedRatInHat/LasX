@@ -48,6 +48,7 @@ describe("ScreenPicker drawn signal", () => {
     act(() => { vi.runOnlyPendingTimers(); });
     expect(onDrawn).toHaveBeenCalledTimes(1);
     expect(area.style.backgroundColor).toBe("transparent");
+    expect(area.style.cursor).toBe("default");
     expect(area.querySelector("canvas")).toBeNull();
     await act(async () => drag(area, [40, 25], [240, 125]));
     expect(onSelect).toHaveBeenCalledWith({

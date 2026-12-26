@@ -1,3 +1,5 @@
+import { StrictMode } from "react";
+import type { AssistArea } from "../lib/types";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,6 +18,7 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
   setAssistOutline: vi.fn(async () => {}),
   captureAssistSource: vi.fn(),
   pickAssistArea: vi.fn(),
+  pickWholeAssistArea: vi.fn(async () => {}),
   cancelScreenPicker: vi.fn(() => Promise.resolve()),
 }));
 const platform = vi.hoisted(() => ({ mac: false, hides: true }));
@@ -30,7 +33,7 @@ vi.mock("../lib/stealthSupport", async (importOriginal) => ({
 vi.mock("../lib/windows", () => ({ showMeetingOverlay: vi.fn(() => Promise.resolve()) }));
 
 import { ModeButtons } from "./ModeButtons";
-import { cancelGeneration, cancelScreenPicker, captureScreenUnderCursor, readScreenText, listAssistWindows, listAssistScreens, setAssistOutline, captureAssistSource, pickAssistArea } from "../lib/ipc";
+import { cancelGeneration, cancelScreenPicker, captureScreenUnderCursor, readScreenText, listAssistWindows, listAssistScreens, setAssistOutline, captureAssistSource, pickAssistArea, pickWholeAssistArea } from "../lib/ipc";
 import { runUserAction } from "../lib/userAction";
 import { useQuestionStore } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
@@ -67,9 +70,11 @@ describe("the source beside Assist on Windows", () => {
   }));
   const open = () => fireEvent.click(button(/^Screen for Assist/));
   const tab = (name: string) => screen.getByRole("tab", { name });
-  const draw = async () => {
-    fireEvent.click(tab("Area"));
-    await act(async () => { fireEvent.click(button(/^Select area$/)); });
+  const draw = () => act(async () => { fireEvent.click(tab("Area")); });
+  const pendingPick = () => {
+    let finish!: (result: AssistArea | null) => void;
+    vi.mocked(pickAssistArea).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    return (area: AssistArea | null) => act(async () => { finish(area); });
   };
   const providerBefore = useConfigStore.getState().llmProvider;
 
@@ -78,6 +83,9 @@ describe("the source beside Assist on Windows", () => {
     useConfigStore.setState({ llmProvider: "codex_cli" });
     useMeetingStore.getState().setActiveMeeting({ id: "m1" } as never);
     vi.mocked(setAssistOutline).mockClear();
+    vi.mocked(pickAssistArea).mockReset();
+    vi.mocked(cancelScreenPicker).mockClear();
+    vi.mocked(pickWholeAssistArea).mockClear();
     vi.mocked(listAssistWindows).mockResolvedValue(windows);
     vi.mocked(captureAssistSource).mockResolvedValue([{ media_type: "image/png", data: "AQ==" }]);
   });
@@ -191,6 +199,78 @@ describe("the source beside Assist on Windows", () => {
     await waitFor(() => expect(captureAssistSource).toHaveBeenCalledWith({ kind: "screen", area, number: 2 }));
   });
 
+  it("opens area selection once on tab entry, keeps the gallery usable and rejects late results", async () => {
+    const finish = pendingPick();
+    render(<StrictMode><ModeButtons /></StrictMode>);
+    open();
+    await draw();
+    expect(pickAssistArea).toHaveBeenCalledTimes(1);
+    expect(tab("Area").getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Select area" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+    fireEvent.keyDown(tab("Area"), { key: "Enter" });
+    expect(pickWholeAssistArea).toHaveBeenCalledOnce();
+    fireEvent.click(tab("Application"));
+    expect(cancelScreenPicker).toHaveBeenCalledWith({ assistOnly: true });
+    const bounds = { left: 0, top: 0, right: 100, bottom: 80 };
+    await finish({ monitor: bounds, crop: bounds, display: "late" });
+    expect(tab("Application").getAttribute("aria-selected")).toBe("true");
+    expect(setAssistOutline).not.toHaveBeenCalled();
+    expect(useMeetingStore.getState().assistSource).toBeNull();
+  });
+
+  it("cancels on close and waits for the old picker before reopening", async () => {
+    const finish = pendingPick();
+    const finishAgain = pendingPick();
+    const view = render(<ModeButtons />);
+    open();
+    await draw();
+    fireEvent.click(button(/^Cancel$/));
+    expect(cancelScreenPicker).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    open();
+    await draw();
+    expect(pickAssistArea).toHaveBeenCalledTimes(1);
+    await finish(null);
+    expect(pickAssistArea).toHaveBeenCalledTimes(2);
+    view.unmount();
+    expect(cancelScreenPicker).toHaveBeenCalledTimes(2);
+    await finishAgain(null);
+    expect(setAssistOutline).not.toHaveBeenCalled();
+  });
+
+  it("stops drawing when the overlay is hidden without a React unmount", async () => {
+    const finish = pendingPick();
+    render(<ModeButtons />);
+    open();
+    await draw();
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(cancelScreenPicker).toHaveBeenCalledWith({ assistOnly: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await finish(null);
+    expect(setAssistOutline).not.toHaveBeenCalled();
+  });
+
+  it("keeps a saved area while switching to display previews by keyboard", async () => {
+    const crop = { left: 0, top: 0, right: 120, bottom: 90 };
+    const area = { monitor: crop, crop, display: "saved" };
+    const saved = { kind: "area" as const, area };
+    useMeetingStore.setState({ assistSource: saved });
+    const finish = pendingPick();
+    vi.mocked(listAssistScreens).mockClear().mockResolvedValue([{ area, preview: null }]);
+    render(<StrictMode><ModeButtons /></StrictMode>);
+    await act(async () => { open(); });
+    expect(pickAssistArea).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(tab("Area"), { key: "ArrowLeft" });
+    expect(cancelScreenPicker).toHaveBeenCalledTimes(1);
+    expect(listAssistScreens).not.toHaveBeenCalled();
+    await finish(null);
+    expect(await screen.findByRole("button", { name: "Screen 1" })).toBeTruthy();
+    expect(useMeetingStore.getState().assistSource).toBe(saved);
+    expect(setAssistOutline).not.toHaveBeenCalled();
+  });
+
   it("keeps the old source if the system cannot protect the new frame", async () => {
     const bounds = { left: 0, top: 0, right: 400, bottom: 200 };
     const original = { kind: "window" as const, window: windows[0] };
@@ -211,8 +291,10 @@ describe("the source beside Assist on Windows", () => {
     render(<ModeButtons />);
     open();
     await draw();
-    open();
-    await draw();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => { open(); });
+    expect(pickAssistArea).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(setAssistOutline).toHaveBeenCalledTimes(1);
     expect(setAssistOutline).toHaveBeenCalledWith("m1", area, "Turn off");
     expect(useMeetingStore.getState().assistSource).toEqual({ kind: "area", area });
