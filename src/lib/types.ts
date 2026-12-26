@@ -357,8 +357,22 @@ export interface StreamSource {
   url: string;
 }
 
+/** Only the live request's visible text and provenance, never image bytes or execution state. */
+export interface LiveTurnOrigin {
+  meetingId: string;
+  question?: string;
+  hadImages: boolean;
+}
+
+export interface LiveDialogue {
+  meetingId: string;
+  /** Newest first. For an answer action this contains only the open answer. */
+  turns: { question?: string; answer: string; hadImages: boolean }[];
+}
+
 export interface AIResponse {
   id: string;
+  origin?: LiveTurnOrigin;
   content: string;
   mode: IntelligenceMode;
   timestamp: number;
@@ -1216,6 +1230,8 @@ export interface AssistTranscriptSegment {
 }
 
 export interface GenerateAssistOptions {
+  /** Completed exchanges in this live meeting, independent of CLI session or tier. */
+  dialogue?: LiveDialogue;
   /** Present only on an explicit live meeting agent request. */
   agent?: import("./liveAgent").AgentRequest;
   /** Identifies the stream; defaults to crypto.randomUUID(). */

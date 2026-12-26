@@ -1,6 +1,6 @@
 import { readingTextColor } from "../lib/themeText";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
-import { useStreamStore } from "../stores/streamStore";
+import { displayedAnswer, useStreamStore } from "../stores/streamStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import {
   Sparkles,
@@ -31,9 +31,6 @@ import { useT } from "../i18n";
 import { revealSelection, selectedLinesLabel } from "../lib/transcriptSelection";
 import { SourceActivityLines, SourceNotices } from "../sources/SourceActivityLines";
 import { TruncatedText } from "../ui/TruncatedText";
-
-/** "current", "resp-<id>" (a history answer) or "pinned-<id>". */
-type TabId = "current" | `resp-${string}` | `pinned-${string}`;
 
 const ALIGN_KEYS = {
   left: { name: "aiResponse.typeset.alignLeft", short: "aiResponse.typeset.alignLeftShort" },
@@ -84,7 +81,9 @@ export function AIResponsePanel({ short = false }: { short?: boolean } = {}) {
     textAlign: aiResponseAlign as React.CSSProperties["textAlign"],
   };
 
-  const [activeTab, setActiveTab] = useState<TabId>("current");
+  const activeTab = useStreamStore((s) => s.responseTab);
+  const setActiveTab = useStreamStore((s) => s.setResponseTab);
+  const displayResponse = useStreamStore(displayedAnswer);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -100,12 +99,9 @@ export function AIResponsePanel({ short = false }: { short?: boolean } = {}) {
     }
   }, [currentContent, isStreaming]);
 
-  // Switch to "current" tab when a new request starts
+  // The stream store switches tabs when a request starts.
   useEffect(() => {
-    if (inFlight) {
-      setActiveTab("current");
-      setHistoryOpen(false);
-    }
+    if (inFlight) setHistoryOpen(false);
   }, [inFlight]);
 
   const handleCopy = useCallback(
@@ -139,7 +135,7 @@ export function AIResponsePanel({ short = false }: { short?: boolean } = {}) {
     () => responseHistory.filter((r) => r.id !== currentId).slice(0, PREVIOUS_TABS),
     [responseHistory, currentId]
   );
-  const currentResponse = currentId ? responseHistory.find((r) => r.id === currentId) ?? null : null;
+  const currentResponse = activeTab === "current" ? displayResponse : null;
   const hasTabs = previousResponses.length > 0 || pinnedResponses.length > 0;
 
   const closeHistory = useCallback(() => {
@@ -156,15 +152,8 @@ export function AIResponsePanel({ short = false }: { short?: boolean } = {}) {
     );
   }
 
-  // The answer a history / pinned tab shows (by id, so new answers never shift it)
-  let displayResponse: AIResponse | null = null;
-  if (activeTab !== "current") {
-    const id = activeTab.replace(/^(resp|pinned)-/, "");
-    displayResponse =
-      responseHistory.find((r) => r.id === id) ?? pinnedResponses.find((r) => r.id === id) ?? null;
-  }
   const displayContent = displayResponse?.content || null;
-  const selectedId = activeTab === "current" ? currentId : displayResponse?.id ?? null;
+  const selectedId = displayResponse?.id ?? null;
   // An answer opened from History that has no tab of its own.
   const openedFromHistory =
     activeTab.startsWith("resp-") && !previousResponses.some((r) => `resp-${r.id}` === activeTab);

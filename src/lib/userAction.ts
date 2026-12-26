@@ -8,14 +8,32 @@ import { generateAssist } from "./ipc";
 import { resolveScope, DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { actionNameForMode } from "./actionNames";
 import i18n from "../i18n";
-import type { ImageAttachment, SelectionAbout, SourceToggles } from "./types";
+import type { ImageAttachment, LiveDialogue, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
-import { useStreamStore } from "../stores/streamStore";
+import { useMeetingStore } from "../stores/meetingStore";
+import { displayedAnswer, useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 
 /** The name the action row shows for `mode` ("F/U", a custom action's name...), in the interface language. */
 export function actionLabel(mode: string): string {
   return actionNameForMode(useAIActionsStore.getState().configs.actions, mode, i18n.t.bind(i18n));
+}
+
+// The history is the one already shown in the overlay. A fresh CLI process, a
+// different model tier and a stateless provider all get the same reference.
+function dialogueFor(mode: string, meetingId: string): LiveDialogue | undefined {
+  const state = useStreamStore.getState();
+  const open = displayedAnswer(state);
+  const target = mode === "Shorten" || mode === "FollowUp";
+  if (!target && mode !== "Assist" && mode !== "AskQuestion") return;
+  const answers = target || state.responseTab !== "current"
+    ? (open ? [open] : [])
+    : state.responseHistory.slice(0, 4);
+  const turns = answers.flatMap(({ origin, content }) => {
+    if (origin?.meetingId !== meetingId || !content.trim()) return [];
+    return [{ question: origin.question, answer: content, hadImages: origin.hadImages }];
+  });
+  return turns.length ? { meetingId, turns } : undefined;
 }
 
 /**
@@ -47,7 +65,12 @@ export async function runUserAction(
   // Another action is already on its way: the backend will refuse this one.
   const busy = stream.isStreaming || stream.phase === "sending";
 
-  stream.setPending(mode, requestId, opts.sources, opts.about);
+  // Snapshot BEFORE setPending clears the visible answer and resets the tab.
+  const meetingId = useMeetingStore.getState().activeMeeting?.id;
+  const dialogue = meetingId && !opts.about ? dialogueFor(mode, meetingId) : undefined;
+  stream.setPending(mode, requestId, opts.sources, opts.about, meetingId
+    ? { meetingId, question: customQuestion, hadImages: !!opts.images?.length }
+    : undefined);
   // A one-off scope is used up by this action (not by a click the running
   // stream will refuse).
   if (!config.contextScopeSticky && setting.kind !== "default" && !busy) {
@@ -57,6 +80,7 @@ export async function runUserAction(
   try {
     await generateAssist(mode, customQuestion, {
       requestId,
+      ...(dialogue ? { dialogue } : {}),
       ...(opts.agent ? { agent: opts.agent } : {}),
       scope,
       images: opts.images,

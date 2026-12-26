@@ -228,6 +228,7 @@ pub async fn ask_meeting(
             detected_question: None,
             asker: String::new(),
             transcript_segments: None,
+            dialogue: "",
             scope: None,
             task_instructions: session_task_instructions(&presets),
             include_rag: false,

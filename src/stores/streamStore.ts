@@ -1,11 +1,12 @@
 import { create } from "zustand";
-import type { AIResponse, IntelligenceMode, SelectionAbout, SourceActivity, SourceChip, SourceToggles, StreamSource } from "../lib/types";
+import type { AIResponse, IntelligenceMode, LiveTurnOrigin, SelectionAbout, SourceActivity, SourceChip, SourceToggles, StreamSource } from "../lib/types";
 import { dedupeChips } from "../lib/sourceChips";
 import { stripThinkTags } from "../lib/utils";
 import { NO_USER_REQUESTS, type LastUserRequests } from "../lib/contextScope";
 
 /** Every answer of the meeting is kept, up to this many (newest first). */
 export const RESPONSE_HISTORY_CAP = 100;
+type ResponseTab = "current" | `resp-${string}` | `pinned-${string}`;
 
 /**
  * Where the current request is:
@@ -67,9 +68,12 @@ interface StreamState {
   requestSources: SourceToggles | null;
   /** The transcript lines the user picked for this request (null when none). */
   requestAbout: SelectionAbout | null;
+  requestOrigin: LiveTurnOrigin | null;
 
   /** Id of the history entry shown as "Current" (null while streaming / none). */
   currentId: string | null;
+  responseTab: ResponseTab;
+  setResponseTab: (tab: ResponseTab) => void;
   /** Every answer of the meeting (newest first, capped) + pinned responses. */
   responseHistory: AIResponse[];
   pinnedResponses: AIResponse[];
@@ -81,7 +85,7 @@ interface StreamState {
   setStreaming: (streaming: boolean) => void;
   appendToken: (token: string) => void;
   /** A user action was invoked: show "Sending…" until its start event. No-op while streaming. */
-  setPending: (mode: IntelligenceMode | string, requestId: string, sources?: SourceToggles, about?: SelectionAbout) => void;
+  setPending: (mode: IntelligenceMode | string, requestId: string, sources?: SourceToggles, about?: SelectionAbout, origin?: LiveTurnOrigin) => void;
   /** The pending action failed before starting (only clears that request). */
   clearPending: (requestId: string) => void;
   /** Whether `requestId` is the request being sent or streamed now. */
@@ -106,6 +110,13 @@ interface StreamState {
   resetForMeeting: () => void;
 }
 
+/** The panel and every action, including global shortcuts, refer to the same answer by id. */
+export function displayedAnswer(state: StreamState): AIResponse | null {
+  const id = state.responseTab === "current" ? state.currentId : state.responseTab.replace(/^(resp|pinned)-/, "");
+  if (!id || state.error) return null;
+  return state.responseHistory.find((r) => r.id === id) ?? state.pinnedResponses.find((r) => r.id === id) ?? null;
+}
+
 const IDLE_PROGRESS = {
   phase: "idle" as StreamPhase,
   requestStartedAt: null,
@@ -115,6 +126,7 @@ const IDLE_PROGRESS = {
   streamRequestId: null,
   requestSources: null,
   requestAbout: null,
+  requestOrigin: null,
 };
 
 /** Requests to drop when they end (automatic answers NexQ stopped). */
@@ -155,6 +167,8 @@ export const useStreamStore = create<StreamState>((set, get) => ({
   latencyMs: null,
   ...IDLE_PROGRESS,
   currentId: null,
+  responseTab: "current",
+  setResponseTab: (responseTab) => set({ responseTab }),
   responseHistory: [],
   pinnedResponses: [],
   lastUserRequest: NO_USER_REQUESTS,
@@ -176,7 +190,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       return { _rawContent: raw, currentContent: content, ...progress };
     }),
 
-  setPending: (mode, requestId, sources, about) => {
+  setPending: (mode, requestId, sources, about, origin) => {
     // A second press while one is running or still sending is refused by the
     // backend; it must not take over the first request's progress.
     if (get().isStreaming || get().phase === "sending") return;
@@ -185,6 +199,8 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       pendingRequestId: requestId,
       requestSources: sources ?? null,
       requestAbout: about ?? null,
+      requestOrigin: origin ?? null,
+      responseTab: "current",
       requestStartedAt: Date.now(),
       firstTokenAt: null,
       streamMeta: null,
@@ -241,6 +257,8 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       firstTokenAt: null,
       pendingRequestId: null,
       streamRequestId: details.requestId ?? null,
+      requestOrigin: fromClick ? state.requestOrigin : null,
+      responseTab: "current",
       currentId: null,
       streamMeta: {
         model,
@@ -294,6 +312,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       first_token_ms: started !== null && state.firstTokenAt !== null ? state.firstTokenAt - started : undefined,
       scope_label: state.streamMeta?.scopeLabel ?? null,
       ...(state.requestAbout ? { about: state.requestAbout } : {}),
+      ...(state.requestOrigin ? { origin: state.requestOrigin } : {}),
     };
     // A stream stopped before any words is nothing to keep, nor is one NexQ
     // stopped and asked to drop.
@@ -323,6 +342,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       error: null,
       latencyMs: null,
       currentId: null,
+      responseTab: "current",
       ...IDLE_PROGRESS,
     }),
 

@@ -394,6 +394,52 @@ mod tests {
         }
     }
 
+    /// Supply a synthetic PNG of code and a distinctive output value visible only in the image.
+    #[tokio::test]
+    #[ignore = "requires a Codex subscription, NEXQ_LIVE_TEST_DIR, NEXQ_TEST_PNG and NEXQ_TEST_MARKER"]
+    async fn shorten_an_image_answer_in_a_fresh_session() {
+        use crate::commands::intelligence_commands::session_task;
+        use crate::intelligence::{live_dialogue, prompt_templates};
+        use crate::llm::cli_agent::{context::Seg, live_agent::Request, protocol::ImageAttachment, routing, CliAgentKind};
+        use crate::llm::provider::CancelToken;
+        use base64::Engine;
+        use std::sync::Arc;
+
+        let root = PathBuf::from(std::env::var_os("NEXQ_LIVE_TEST_DIR").unwrap());
+        let marker = std::env::var("NEXQ_TEST_MARKER").unwrap();
+        assert!(!marker.is_empty());
+        let png = std::fs::read(std::env::var_os("NEXQ_TEST_PNG").unwrap()).unwrap();
+        let image = ImageAttachment {
+            media_type: "image/png".into(),
+            data: base64::engine::general_purpose::STANDARD.encode(png),
+        };
+        let model = std::env::var("NEXQ_TEST_FAST").unwrap_or_default();
+        let question = "Как работает этот код на скриншоте? Что он возвращает и при каком условии?";
+        let transcript = [Seg { id: "1".into(), text: question.into(), speaker: "You".into(), timestamp_ms: 0 }];
+        let req = Request { meeting_id: "m".into(), provider: CliAgentKind::Codex, mode: Assistant,
+            permission: Inherit, folder: Some(root.clone()) };
+        let task = session_task("Assist", Some(&req), &interview_config(), None) + prompt_templates::ASSIST_SCREEN_CONTEXT;
+        let prompt = routing::compose_delta(&transcript, &[], &task, None, None);
+        let resolved = ResolvedModel { model: model.clone(), effort: None };
+        let agent = CodexHarness.open(root.clone(), resolved, Assistant, Inherit, Arc::new(|_, reply| reply(false))).await.unwrap();
+        let first = agent.ask_with_images(&prompt, &[image], Box::new(|_| {}), Arc::new(CancelToken::new())).await.unwrap();
+        drop(agent);
+        assert!(first.text.contains(&marker), "the first answer omitted the image marker");
+        let dialogue: live_dialogue::LiveDialogue = serde_json::from_value(json!({
+            "meetingId": "m", "turns": [{ "answer": first.text, "hadImages": true }]
+        })).unwrap();
+        let context = dialogue.render("Shorten", Some("m")).unwrap();
+        let prompt = routing::compose_delta(&transcript, &[(live_dialogue::HEADER, &context)],
+            prompt_templates::SHORTEN_PROMPT, None, None);
+        let mut plain = launch(root, model).await.unwrap();
+        plain.system_prompt = routing::live_system_prompt("", "", "", "");
+        let next = CodexSession::spawn(plain).await.unwrap();
+        let short = next.ask(&prompt, Box::new(|_| {}), Arc::new(CancelToken::new())).await.unwrap();
+        next.close().await;
+        println!("Assist: {} chars, Shorten: {} chars", first.text.chars().count(), short.text.chars().count());
+        assert!(short.text.contains(&marker), "the second session lost the answer's key fact");
+    }
+
     #[tokio::test]
     #[ignore = "uses the ChatGPT subscription with a synthetic live Assist request and temporary project"]
     async fn live_assist_finds_project_from_speech() {
