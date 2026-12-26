@@ -134,7 +134,9 @@ describe("the overlay's scenario chip", () => {
     await launchOverlayOn("lecture");
     await launcherStartsMeeting("interview");
     // The meeting view is loaded on first use, which can take over a second on a busy CI machine.
-    expect(await screen.findByText("Interview", {}, { timeout: OVERLAY_VIEW_LOAD_MS })).toBeTruthy();
+    // The live agent button also says "Interview" regardless of the scenario.
+    expect(await screen.findByText((text, node) => text === "Interview" && !node?.closest("button"),
+      {}, { timeout: OVERLAY_VIEW_LOAD_MS })).toBeTruthy();
     expect(screen.queryByText("Lecture")).toBeNull();
   });
 
