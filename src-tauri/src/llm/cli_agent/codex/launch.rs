@@ -14,13 +14,13 @@
 //!   hooks, memories, computer use, browser use, image generation, the image
 //!   viewer (reads any local image path without asking) and goals are feature
 //!   flags: `--disable <name>`.
-//! - **The shell tool** (`exec_command`, and `write_stdin`) is always off:
+//! - Interview sessions keep the shell tool off:
 //!   `--disable shell_tool` removes it from what the model is offered at all
 //!   (checked against a mock Responses server: with real models the tool
 //!   surface is a JavaScript `exec` whose nested tools lose `exec_command` and
 //!   `write_stdin`). The read-only sandbox can read the whole disk and the
 //!   approval policy cannot tell a harmless command from a harmful one in
-//!   every shell, so NexQ never has commands to judge. The notes folders are
+//!   every shell, so Interview never has commands to judge. The notes folders are
 //!   served by NexQ's own MCP server instead (`nexq_notes`, see `notes_mcp`),
 //!   added to the thread's config like any other server of NexQ's. If a command
 //!   or file change item starts anyway, the session ends (`session.rs`).
@@ -72,6 +72,7 @@ pub struct CodexLaunch {
     /// (`codex mcp list`, about 1.5 s). A caller that already knows the list
     /// passes it and saves that time.
     pub user_mcp_servers: Option<Vec<String>>,
+    pub(crate) access: Option<super::access::Access>,
 }
 
 impl std::fmt::Debug for CodexLaunch {
@@ -145,6 +146,7 @@ impl CodexLaunch {
             policy: CodexPolicy::default(),
             env_remove: STRIPPED_ENV.iter().map(|s| s.to_string()).collect(),
             user_mcp_servers: None,
+            access: None,
         }
     }
 }
@@ -272,9 +274,16 @@ pub fn override_server_keys(overrides: &[String]) -> Vec<String> {
 /// `-c` override. `user_servers` are switched off unless NexQ defines a server
 /// of the same name itself.
 pub fn build_args(launch: &CodexLaunch, user_servers: &[String]) -> Vec<String> {
+    server_args(launch, user_servers, launch.access.is_some())
+}
+
+/// Only agent launches and config-only probes can see the harness's shell setting.
+/// A probe never starts a thread or sends a prompt.
+pub(super) fn server_args(launch: &CodexLaunch, user_servers: &[String], agent: bool) -> Vec<String> {
     let mut args: Vec<String> = launch.prefix_args.clone();
     args.push("app-server".into());
     for feature in DISABLED_FEATURES {
+        if agent && feature == "shell_tool" { continue; }
         args.push("--disable".into());
         args.push(feature.into());
     }
@@ -293,8 +302,10 @@ pub fn build_args(launch: &CodexLaunch, user_servers: &[String]) -> Vec<String> 
 
 /// Apply cwd (created if missing), the stripped environment and CREATE_NO_WINDOW.
 pub fn configure_command(cmd: &mut std::process::Command, launch: &CodexLaunch) {
-    if let Err(e) = std::fs::create_dir_all(&launch.cwd) {
-        log::warn!("codex: cannot create working dir {}: {e}", launch.cwd.display());
+    if launch.access.is_none() {
+        if let Err(e) = std::fs::create_dir_all(&launch.cwd) {
+            log::warn!("codex: cannot create working dir {}: {e}", launch.cwd.display());
+        }
     }
     cmd.current_dir(&launch.cwd);
     for key in STRIPPED_ENV
@@ -337,7 +348,14 @@ pub async fn run_probe(
     prefix_args: &[String],
     args: &[&str],
 ) -> Option<(bool, String, String)> {
+    run_probe_in(program, prefix_args, args, None).await
+}
+
+async fn run_probe_in(
+    program: &Path, prefix_args: &[String], args: &[&str], cwd: Option<&Path>,
+) -> Option<(bool, String, String)> {
     let mut cmd = tokio::process::Command::new(program);
+    if let Some(cwd) = cwd { cmd.current_dir(cwd); }
     cmd.args(prefix_args).args(args).kill_on_drop(true);
     cmd.stdin(std::process::Stdio::null());
     for key in STRIPPED_ENV {
@@ -358,10 +376,16 @@ pub async fn run_probe(
 /// are not listed). Fails (`None`) when Codex cannot answer: the caller must
 /// not start a session then, or the user's servers would load.
 pub async fn discover_user_mcp_servers(program: &Path, prefix_args: &[String]) -> Option<Vec<String>> {
-    let (ok, stdout, _) = run_probe(
+    discover_servers_in(program, prefix_args, None).await
+}
+
+/// Include any project-specific MCP configuration when disabling unrelated tools.
+pub(super) async fn discover_servers_in(program: &Path, prefix_args: &[String], cwd: Option<&Path>) -> Option<Vec<String>> {
+    let (ok, stdout, _) = run_probe_in(
         program,
         prefix_args,
         &["--disable", "plugins", "--disable", "apps", "mcp", "list", "--json"],
+        cwd,
     )
     .await?;
     if !ok {

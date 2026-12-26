@@ -15,7 +15,7 @@
 //! - Codex: `codex app-server` (`CodexSession`). Effort is passed as resolved
 //!   by the manager (clamped to the model's own levels); the MCP servers
 //!   (`nexq_notes` included) go in the thread's config so their secrets stay
-//!   off the command line. The shell tool is always off.
+//!   off the command line. The pool never gets shell access. Live computer tasks use a separate one-shot session.
 //!
 //! What each kind turns off of the user's own setup is documented in
 //! `acp/launch.rs`, `codex/launch.rs` and `command.rs`.

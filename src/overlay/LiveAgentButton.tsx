@@ -1,0 +1,215 @@
+import { useEffect, useState } from "react";
+import { Bot, Check, ChevronDown, FolderOpen, MessageSquare, PencilLine, X } from "lucide-react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { useT } from "../i18n";
+import { Button, Dialog, Select, Switch, Tooltip } from "../ui";
+import { cn } from "../lib/utils";
+import { cliAgentInfo, isCliAgent } from "../lib/cliAgents";
+import { answerRunning, runYourAction } from "../lib/autoAnswer";
+import { liveAgentCapabilities } from "../lib/ipc";
+import { answerLiveAgentApproval, onLiveAgentApproval, onLiveAgentApprovalClosed, type LiveAgentApproval } from "../lib/events";
+import { showMeetingOverlay } from "../lib/windows";
+import {
+  useLiveAgent, voiceTask,
+  type AgentCapabilities, type AgentMode, type AgentPermission, type LiveAccess,
+} from "../lib/liveAgent";
+import type { LLMProviderType } from "../lib/types";
+import { useConfigStore } from "../stores/configStore";
+import { useStreamStore } from "../stores/streamStore";
+import { useTranscriptStore } from "../stores/transcriptStore";
+import { showToast } from "../stores/toastStore";
+
+type Mode = AgentMode | "interview";
+const names = { interview: "Interview", assistant: "Assistant", autonomous: "Autonomous" };
+const icons = { interview: MessageSquare, assistant: Bot, autonomous: PencilLine };
+
+function useVoiceRequests(access: LiveAccess | null, online: boolean) {
+  const t = useT("overlay");
+  useEffect(() => {
+    if (!access?.voice || !online) return;
+    // Discard pre-existing lines, including partial lines already in flight.
+    const seen = new Set(useTranscriptStore.getState().segments.map((s) => s.id));
+    return useTranscriptStore.subscribe((state, prev) => {
+      if (state.segments === prev.segments || useLiveAgent.getState().access !== access) return;
+      for (const line of state.segments) {
+        if (!line.is_final || line.pending_text || seen.has(line.id)) continue;
+        seen.add(line.id);
+        const question = voiceTask(line);
+        if (!question) continue;
+        if (answerRunning()) {
+          showToast(t("agent.busy"), "error");
+          continue;
+        }
+        runYourAction("AskQuestion", question).catch(() => showToast(t("agent.failed"), "error"));
+      }
+    });
+  }, [access, online, t]);
+}
+
+interface Props { meetingId: string; online: boolean }
+
+export function LiveAgentButton({ meetingId, online }: Props) {
+  const provider = useConfigStore((s) => s.llmProvider);
+  const access = useLiveAgent((s) => s.access);
+  const [open, setOpen] = useState(false);
+  const t = useT("overlay");
+  const active = access?.request.meetingId === meetingId && access.request.provider === provider ? access : null;
+  useVoiceRequests(active, online);
+  useEffect(() => {
+    setOpen(false);
+    return () => { useLiveAgent.setState({ access: null }); };
+  }, [meetingId, provider]);
+  const mode = active?.request.mode ?? "interview";
+  const Icon = icons[mode];
+  return <>
+    <Tooltip content={<div className="max-w-60 text-xs">
+      <strong>{names[mode]}</strong>
+      <p>{t("agent." + mode)}</p>
+      {active && <p>{t("agent." + active.request.permission, { harness: provider && isCliAgent(provider) ? cliAgentInfo(provider).name : provider })}</p>}
+    </div>}>
+    <button type="button" aria-haspopup="dialog" aria-expanded={open}
+      aria-label={t("agent.title") + " · " + names[mode]}
+      className={cn("ui-focus flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium hover:bg-accent",
+        mode === "autonomous" ? "bg-amber-500/15 text-amber-500" :
+        mode === "assistant" ? "bg-primary/10 text-primary-text" : "text-muted-foreground")}
+      onClick={() => setOpen(true)}>
+      <Icon size={13} aria-hidden />
+      <span className="hidden sm:inline">{names[mode]}</span>
+      <ChevronDown size={11} aria-hidden />
+    </button>
+    </Tooltip>
+    {active && <ApprovalDialog key={meetingId} meetingId={meetingId} readOnly={mode === "assistant"} />}
+    {open && <AccessDialog key={meetingId + provider} meetingId={meetingId} online={online}
+      provider={provider} access={active} onClose={() => setOpen(false)} />}
+  </>;
+}
+
+function ApprovalDialog({ meetingId, readOnly }: { meetingId: string; readOnly: boolean }) {
+  const t = useT("overlay");
+  const [requests, setRequests] = useState<LiveAgentApproval[]>([]);
+  useEffect(() => {
+    const listeners = [
+      onLiveAgentApproval((request) => {
+        if (request.meetingId !== meetingId) return;
+        setRequests((current) => [...current, request]);
+        void showMeetingOverlay().catch(() => {});
+      }),
+      onLiveAgentApprovalClosed((id) => setRequests((current) => current.filter((r) => r.id !== id))),
+    ];
+    return () => { for (const listener of listeners) void listener.then((off) => off()); };
+  }, [meetingId]);
+  const pending = requests[0];
+  if (!pending) return null;
+  function decide(allow: boolean) {
+    setRequests((current) => current.filter((r) => r.id !== pending.id));
+    void answerLiveAgentApproval(pending.id, allow).catch(() => showToast(t("agent.failed"), "error"));
+  }
+  return <Dialog open key={pending.id} title={t(readOnly ? "agent.read" : "agent.confirm")} role="alertdialog"
+    onClose={() => decide(false)} footer={<>
+      <Button onClick={() => decide(false)}>{t("agent.decline")}</Button>
+      <Button variant="primary" onClick={() => decide(true)}>{t("agent.allow")}</Button>
+    </>}>
+    <pre className="select-text break-all whitespace-pre-wrap rounded-md bg-muted p-2 text-xs">{pending.details}</pre>
+  </Dialog>;
+}
+
+function AccessDialog({ meetingId, online, provider, access, onClose }: Props & {
+  provider: LLMProviderType; access: LiveAccess | null; onClose: () => void;
+}) {
+  const t = useT("overlay");
+  const busy = useStreamStore((s) => s.isStreaming || s.phase === "sending");
+  const [mode, setMode] = useState<Mode>(access?.request.mode ?? "interview");
+  const [permission, setPermission] = useState<AgentPermission>(access?.request.permission ?? "inherit");
+  const [folder, setFolder] = useState(access?.request.folder ?? null);
+  const [voice, setVoice] = useState(!!access?.voice);
+  const [caps, setCaps] = useState<AgentCapabilities | null>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const harness = isCliAgent(provider) ? cliAgentInfo(provider).name : provider;
+  useEffect(() => {
+    let stale = false;
+    setFailed(false);
+    setCaps(undefined);
+    liveAgentCapabilities(provider, folder).then(
+      (value) => { if (!stale) setCaps(value); },
+      () => { if (!stale) { setFailed(true); setCaps(null); } },
+    );
+    return () => { stale = true; };
+  }, [provider, folder, attempt]);
+
+  const options = mode === "interview" ? [] : caps?.[mode] ?? [];
+  const valid = mode === "interview" || options.includes(permission);
+  const effective = permission === "inherit" ? caps?.inherited : permission;
+  const full = mode === "autonomous" && effective === "full";
+  const chooseFolder = async () => {
+    try {
+      const chosen = await open({ directory: true, title: t("agent.choose") });
+      if (typeof chosen === "string") { setFolder(chosen); setPermission("inherit"); setCaps(undefined); }
+    } catch { showToast(t("agent.failed"), "error"); }
+  };
+  function apply() {
+    if (busy || !valid) return;
+    useLiveAgent.setState({ access: mode === "interview" ? null : {
+      request: { mode, provider, permission, meetingId, folder },
+      voice: online && voice,
+    } });
+    onClose();
+  }
+
+  return <Dialog open onClose={onClose} title={t("agent.title")} size="md"
+    description={t("agent.scope", { harness })}
+    footer={<>
+      <Button variant="ghost" onClick={onClose}>{t("agent.cancel")}</Button>
+      <Button disabled={busy || !valid} onClick={apply} variant={full ? "danger" : "primary"}>
+        {full ? t("agent.enableFull") : t("agent.apply")}
+      </Button>
+    </>}>
+    <div className="flex flex-col gap-3 text-sm">
+      <div className="grid gap-1.5">
+        {(["interview", "assistant", "autonomous"] as const).map((id) => {
+          if (id !== "interview" && !caps?.[id].length) return null;
+          const Icon = icons[id];
+          return <button type="button" key={id} aria-pressed={mode === id}
+            className={cn("ui-focus flex gap-3 items-center rounded-lg border p-2.5 text-left",
+              mode === id ? "bg-primary/10 border-primary/60" : "border-border/40 hover:bg-accent/60")}
+            onClick={() => { if (mode !== id) { setMode(id); setPermission("inherit"); setVoice(false); } }}>
+            <Icon size={17} className="shrink-0" />
+            <span className="min-w-0 flex-1"><span className="block font-medium">{names[id]}</span>
+              <span className="block text-xs text-muted-foreground">{t("agent." + id)}</span></span>
+            {mode === id && <Check size={16} aria-hidden />}
+          </button>;
+        })}
+      </div>
+      {caps === undefined && <p role="status">{t("agent.checking")}</p>}
+      {caps === null && (failed
+        ? <Button onClick={() => setAttempt((n) => n + 1)}>{t("agent.retry")}</Button>
+        : <p className="text-xs text-muted-foreground">{t("agent.unsupported", { harness })}</p>)}
+      {mode !== "interview" && <>
+        {caps && <div className="space-y-1.5">
+          <div className="font-medium">{t("agent.permissions")}</div>
+          <Select label={t("agent.permissions")} value={valid ? permission : null}
+            placeholder={t("agent.select")}
+            onChange={(value) => setPermission(value as AgentPermission)}
+            options={options.map((value) => ({
+              value, label: t("agent." + value, { harness }) +
+                (value === "inherit" && caps.inherited ? " · " + t("agent." + caps.inherited) : ""),
+            }))} />
+          <p role="status" className={cn("text-xs", full ? "text-destructive" : "text-muted-foreground")}>
+            {mode === "assistant" ? t("agent.ceiling") : full ? t("agent.warning") :
+              effective === "review" ? t("agent.auto") : effective === "ask" ? t("agent.manual") : t("agent.harness")}
+          </p>
+        </div>}
+        <div className="flex items-center gap-1">
+          <Button size="sm" onClick={chooseFolder}><FolderOpen size={14} />{t("agent.choose")}</Button>
+          <span className="min-w-0 break-all text-xs text-muted-foreground">{folder ?? t("agent.noFolder")}</span>
+          {folder && <Button size="sm" variant="ghost" aria-label={t("agent.clear")} onClick={() => {
+            setFolder(null); setPermission("inherit"); setCaps(undefined);
+          }}><X size={14} /></Button>}
+        </div>
+        {online && <Switch label={t("agent.voice")} description={t("agent.wake")} checked={voice} onChange={setVoice} />}
+        <p className="text-xs text-muted-foreground">{t("agent.data")}</p>
+      </>}
+      {busy && <p role="status">{t("agent.busy")}</p>}
+    </div>
+  </Dialog>;
+}

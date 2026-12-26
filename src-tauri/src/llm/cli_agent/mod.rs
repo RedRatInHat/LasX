@@ -12,6 +12,7 @@ pub mod codex;
 pub mod command;
 pub mod context;
 pub mod detect;
+pub mod live_agent;
 pub mod manager;
 pub mod mcp_check;
 pub mod mcp_diagnose;

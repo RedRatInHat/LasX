@@ -10,15 +10,15 @@
 //! Differences that follow from the protocol:
 //! - Requests have ids and responses come back out of band, so the stdout
 //!   reader completes a `oneshot` per request.
-//! - The server asks questions (approvals). The stdout reader answers them
-//!   straight away with `policy::decide`, so a turn never waits on an approval.
-//! - Fail closed: the session has no shell and no file tools, so a command or
-//!   file change item that starts at all means something got past the launch
-//!   switches. The turn is interrupted, the process killed and the turn fails.
+//! - Standard threads have no file or command tools. Explicit live agent
+//!   threads negotiate their policy before turn/start and have a separate
+//!   one-shot approval responder. Neither can switch policy mid-thread.
 //! - There is no "append without a model call" message: `append_context` queues
 //!   the text and the next `ask` prepends it.
 
-use super::launch::{build_args, configure_command, discover_user_mcp_servers, CodexLaunch};
+use super::access::{self, Access, Profile};
+use crate::llm::cli_agent::live_agent::{Capabilities, Mode};
+use super::launch::{configure_command, discover_servers_in, server_args, CodexLaunch};
 use super::policy::{self, decide, CodexPolicy};
 use super::protocol::{
     self, Account, Incoming, Item, Notification, RpcError, ServerRequest, ThreadStart, TurnStatus, Usage,
@@ -62,6 +62,7 @@ pub fn default_timeouts() -> SessionTimeouts {
 
 /// What the stdout reader needs to answer the server's questions.
 struct Approvals {
+    access: Option<Access>,
     policy: CodexPolicy,
 }
 
@@ -88,6 +89,7 @@ struct Shared {
     policy: CodexPolicy,
     /// The keys of the MCP servers NexQ configured: any other that starts is a breach.
     expected_servers: Vec<String>,
+    mode: Option<Mode>,
 }
 
 impl Shared {
@@ -226,22 +228,57 @@ impl CodexSession {
 
     /// [`spawn`](Self::spawn) with custom hang guards (tests use short ones).
     pub async fn spawn_with_timeouts(launch: CodexLaunch, timeouts: SessionTimeouts) -> Result<CodexSession, AgentError> {
+        let (mut session, servers) = Self::connect(&launch, timeouts, launch.access.is_some()).await?;
+        let init = async {
+            session.initialize(launch.access.is_some()).await?;
+            session.prime(&launch, &servers).await
+        };
+        match tokio::time::timeout(timeouts.init + MCP_STARTUP_WAIT, init).await.unwrap_or(Err(AgentError::Timeout)) {
+            Ok(()) => Ok(session),
+            Err(e) => {
+                session.close().await;
+                Err(e)
+            }
+        }
+    }
+
+    /// This probe starts no thread or turn. The live request re-reads the
+    /// effective settings on its own connection before it can run tools.
+    pub(super) async fn access_options(launch: CodexLaunch, deep: &str) -> Result<Capabilities, AgentError> {
+        let timeouts = default_timeouts();
+        let (session, _) = Self::connect(&launch, timeouts, true).await?;
+        let probe = async {
+            session.initialize(true).await?;
+            let (config, limits) = session.access_config(&launch).await?;
+            let mut options = Profile::read(&config, &limits, &launch.model)?.options;
+            if deep != launch.model {
+                let deeper = Profile::read(&config, &limits, deep)?.options;
+                options.autonomous = deeper.autonomous;
+                if options.inherited != deeper.inherited { options.inherited = None; }
+            }
+            Ok::<_, AgentError>(options)
+        };
+        tokio::time::timeout(timeouts.init, probe).await.map_err(|_| AgentError::Timeout)?
+    }
+
+    async fn connect(launch: &CodexLaunch, timeouts: SessionTimeouts, agent: bool) -> Result<(Self, Vec<String>), AgentError> {
+        let project = (agent && launch.cwd.is_dir()).then_some(launch.cwd.as_path());
         let user_servers = match launch.user_mcp_servers.clone() {
             Some(names) => names,
-            None => discover_user_mcp_servers(&launch.program, &launch.prefix_args).await.ok_or_else(|| {
+            None => discover_servers_in(&launch.program, &launch.prefix_args, project).await.ok_or_else(|| {
                 // Without the names the user's own MCP servers would load.
                 AgentError::Spawn("could not read the list of MCP servers from the Codex config".into())
             })?,
         };
-        let args = build_args(&launch, &user_servers);
-        let approvals = Arc::new(Approvals { policy: launch.policy.clone() });
+        let args = server_args(launch, &user_servers, agent);
+        let approvals = Arc::new(Approvals { policy: launch.policy.clone(), access: launch.access.clone() });
         let spawn_launch = launch.clone();
         let (shared, events) =
             tokio::task::spawn_blocking(move || start_process(&spawn_launch, &args, approvals))
                 .await
                 .map_err(|e| AgentError::Spawn(format!("spawn task failed: {e}")))??;
 
-        let mut session = CodexSession {
+        let session = CodexSession {
             model: launch.model.clone(),
             effort: launch.effort.clone().filter(|e| !e.is_empty()),
             thread_id: String::new(),
@@ -251,21 +288,24 @@ impl CodexSession {
             timeouts,
             init: Mutex::new(InitInfo::default()),
         };
-        match tokio::time::timeout(timeouts.init + MCP_STARTUP_WAIT, session.prime(&launch, &user_servers)).await.unwrap_or(Err(AgentError::Timeout)) {
-            Ok(()) => Ok(session),
-            Err(e) => {
-                session.close().await;
-                Err(e)
-            }
-        }
+        Ok((session, user_servers))
     }
 
-    /// `initialize`, sign-in check, `thread/start`, and (for NexQ's own MCP
-    /// servers) the wait for their startup.
-    async fn prime(&mut self, launch: &CodexLaunch, user_servers: &[String]) -> Result<(), AgentError> {
+    async fn access_config(&self, launch: &CodexLaunch) -> Result<(Value, Value), AgentError> {
+        let (id, rx) = self.shared.register();
+        self.send_line(serde_json::json!({"id": id, "method":"config/read",
+            "params":{"cwd": launch.cwd, "includeLayers":false}}).to_string())?;
+        let config = self.await_response(rx).await?;
+        let (id, rx) = self.shared.register();
+        self.send_line(serde_json::json!({"id":id,"method":"configRequirements/read","params":{}}).to_string())?;
+        let limits = self.await_response(rx).await?;
+        Ok((config, limits))
+    }
+
+    async fn initialize(&self, experimental: bool) -> Result<(), AgentError> {
         let version = env!("CARGO_PKG_VERSION");
         let (id, rx) = self.shared.register();
-        self.send_line(protocol::initialize_request(id, version))?;
+        self.send_line(protocol::initialize_client(id, version, experimental))?;
         self.await_response(rx).await?;
         self.send_line(protocol::initialized_notification())?;
 
@@ -288,7 +328,11 @@ impl CodexSession {
             }
         }
 
-        let developer = developer_instructions(launch.has_notes);
+        Ok(())
+    }
+
+    async fn prime(&mut self, launch: &CodexLaunch, user_servers: &[String]) -> Result<(), AgentError> {
+        let developer = if launch.access.is_some() { access::INSTRUCTIONS.to_owned() } else { developer_instructions(launch.has_notes) };
         let start = ThreadStart {
             cwd: launch.cwd.to_string_lossy().into_owned(),
             model: launch.model.clone(),
@@ -296,9 +340,20 @@ impl CodexSession {
             developer_instructions: developer,
             config: launch.thread_config(user_servers),
         };
-        let (id, rx) = self.shared.register();
-        self.send_line(protocol::thread_start_request(id, &start))?;
-        let result = self.await_response(rx).await?;
+        let result = if let Some(access) = &launch.access {
+            let (config, limits) = self.access_config(launch).await?;
+            let profile = Profile::read(&config, &limits, &launch.model)?;
+            let requested = profile.overrides(access.mode, access.permission)?;
+            let (id, rx) = self.shared.register();
+            self.send_line(protocol::thread_with_policy(id, &start, &requested))?;
+            let result = self.await_response(rx).await?;
+            profile.verify(&result, access.mode, &requested)?;
+            result
+        } else {
+            let (id, rx) = self.shared.register();
+            self.send_line(protocol::thread_start_request(id, &start))?;
+            self.await_response(rx).await?
+        };
         let (thread_id, model) = protocol::parse_thread_start(&result)
             .ok_or_else(|| AgentError::Spawn("Codex answered thread/start without a thread".into()))?;
         self.thread_id = thread_id;
@@ -719,11 +774,10 @@ async fn run_turn(
                         format!("Codex started an MCP server NexQ did not configure (`{name}`), which NexQ does not allow. The session was closed."),
                     ));
                 }
-                // The session has no shell, no file tools and no web: only
-                // model text, reasoning and the allowed MCP tools may appear
-                // (any turn: this thread runs one at a time).
+                // The host-tool exception exists only on an explicitly negotiated live thread.
                 if let Notification::ItemStarted { item, .. } | Notification::ItemCompleted { item, .. } = &event {
-                    if let Some(what) = item_breach(item, &shared.policy) {
+                    if let Some(what) = item_breach(item, &shared.policy)
+                        .filter(|_| !shared.mode.is_some_and(|mode| access::permits_item(mode, item))) {
                         interrupt(shared, &mut interrupted);
                         shared.terminate(&format!("{what} started"));
                         return Err(AgentError::Cli(
@@ -871,6 +925,7 @@ fn start_process(launch: &CodexLaunch, args: &[String], approvals: Arc<Approvals
         plan_limit: Mutex::new(None),
         policy: approvals.policy.clone(),
         expected_servers: launch.server_keys(),
+        mode: launch.access.as_ref().map(|a| a.mode),
     });
     let (event_tx, event_rx) = mpsc::unbounded_channel();
 
@@ -925,6 +980,7 @@ fn start_process(launch: &CodexLaunch, args: &[String], approvals: Arc<Approvals
     spawn_thread(
         "codex-stdout",
         Box::new(move || {
+            let mut changes: HashMap<String, Vec<String>> = HashMap::new();
             let read = for_each_line(stdout, |line| match protocol::parse_line(line) {
                 Some(Incoming::Response { id, result }) => {
                     if let Some(waiter) = out_shared.pending.lock().unwrap().remove(&id) {
@@ -935,9 +991,35 @@ fn start_process(launch: &CodexLaunch, args: &[String], approvals: Arc<Approvals
                     if let Notification::McpStartup { name, status, error } = &note {
                         out_shared.record_mcp(name, status, error.as_deref());
                     }
+                    match &note {
+                        Notification::ItemStarted { item: Item::FileChange { id, paths }, .. } => {
+                            changes.insert(id.clone(), paths.clone());
+                        }
+                        Notification::ItemCompleted { item: Item::FileChange { id, .. }, .. } => {
+                            changes.remove(id);
+                        }
+                        _ => {}
+                    }
                     let _ = event_tx.send(note);
                 }
                 Some(Incoming::Request { id, request }) => {
+                    if let Some(access) = &approvals.access {
+                        let raw = serde_json::from_str::<Value>(line).unwrap_or_default();
+                        let params = &raw["params"];
+                        let paths = params["itemId"].as_str().and_then(|id| changes.get(id));
+                        if let Some(text) = access::approval_text(access.mode, &request, params, paths.map(Vec::as_slice).unwrap_or_default()) {
+                            let weak = Arc::downgrade(&out_shared);
+                            (access.ask)(text, Box::new(move |allow| {
+                                if let Some(shared) = weak.upgrade() {
+                                    if !shared.closed.load(Ordering::SeqCst) {
+                                        let reply = protocol::reply_for(&request, allow);
+                                        shared.send_line(protocol::reply_line(&id, &reply));
+                                    }
+                                }
+                            }));
+                            return;
+                        }
+                    }
                     let verdict = decide(&request, &approvals.policy);
                     log::info!("codex asked ({}): {:?}", request_name(&request), verdict);
                     let reply = protocol::reply_for(&request, verdict.is_allow());
@@ -1082,7 +1164,7 @@ mod tests {
         }
         for bad in [
             Item::CommandExecution { id: "c".into(), command: "dir".into(), actions: vec![], status: String::new() },
-            Item::FileChange { id: "f".into() },
+            Item::FileChange { id: "f".into(), paths: vec![] },
             other("webSearch"),
             other("imageView"),
             other("dynamicToolCall"),

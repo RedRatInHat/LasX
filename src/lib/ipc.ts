@@ -428,6 +428,10 @@ export async function listOpenRouterModels(
 
 // == IPC: Intelligence (Sub-PRD 6) ==
 
+export function liveAgentCapabilities(provider: string, folder: string | null) {
+  return invoke<import("./liveAgent").AgentCapabilities | null>("live_agent_capabilities", { provider, folder });
+}
+
 export async function generateAssist(
   mode: string,
   customQuestion?: string,
@@ -479,6 +483,7 @@ export async function generateAssist(
 
   return invoke("generate_assist", {
     mode,
+    ...(opts.agent ? { agent: opts.agent } : {}),
     customQuestion,
     transcriptSegments: JSON.stringify(segments),
     requestId,

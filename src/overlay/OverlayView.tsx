@@ -12,6 +12,7 @@ import { TranscriptPanel } from "./TranscriptPanel";
 import { QuestionPanel } from "./QuestionDetector";
 import { AIResponsePanel } from "./AIResponsePanel";
 import { ModeButtons } from "./ModeButtons";
+import { LiveAgentButton } from "./LiveAgentButton";
 import { ServiceStatusBar } from "../components/ServiceStatusBar";
 import { DevLogEmbedded } from "../components/DevLogPanel";
 import { CallLogPanel } from "../calllog/CallLogPanel";
@@ -495,6 +496,7 @@ export function OverlayView() {
             {scenarioName}
           </span>
           {meetingId && <MeetingWorkspaceChip meetingId={meetingId} />}
+          {meetingId && <LiveAgentButton meetingId={meetingId} online={audioMode === "online"} />}
           <ElapsedClock />
         </div>
 
