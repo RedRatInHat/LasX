@@ -268,6 +268,7 @@ pub fn looks_like_new_question(text: &str, language: QuestionLanguage) -> bool {
     split_sentences(text).iter().any(|sentence| {
         let lower = normalized(sentence);
         let words = words_of(&lower);
+        if is_call_check(&words) { return false; }
         let lead_ins = words.iter().take_while(|word| is_lead_in(word, lexicon)).count();
         starts_with_starter(&words[lead_ins..], lexicon, true) && !has_non_question_phrase(&lower, lexicon)
     })
@@ -340,10 +341,21 @@ fn is_lead_in(word: &str, lexicon: &Lexicon) -> bool {
     lexicon.lead_ins.iter().any(|lead_in| lead_in == word)
 }
 
+/// Connection checks can contain a question mark or a question starter but
+/// ask nothing of the AI. The overlay also reads these full-sentence rules.
+fn is_call_check(words: &[&str]) -> bool {
+    static CHECK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        let patterns: Vec<&str> = serde_json::from_str(include_str!("../../../src/lib/callChecks.json")).unwrap();
+        regex::Regex::new(&format!("^(?:{})$", patterns.join("|"))).unwrap()
+    });
+    CHECK.is_match(&words.join(" "))
+}
+
 /// Whether a sentence is only a tag, with or without words leading into it.
 fn is_tag_question(sentence: &str, lexicon: &Lexicon) -> bool {
     let lower = normalized(sentence);
     let words = words_of(&lower);
+    if is_call_check(&words) { return true; }
     let lead_ins = words
         .iter()
         .take(words.len().saturating_sub(1))
@@ -441,6 +453,19 @@ mod tests {
             let questions = QuestionDetector::new().detect_questions(text, 0, "Them");
             assert_eq!(questions.len(), 1, "{text}");
         }
+    }
+
+    #[test]
+    fn connection_checks_do_not_replace_a_substantive_question() {
+        for text in ["Ты здесь?", "Господи, меня слышно, да?", "Как меня слышно?", "Can you hear me?"] {
+            assert_eq!(detect(text, Russian), None, "{text}");
+            assert!(!looks_like_new_question(text, Russian), "{text}");
+        }
+        let found = QuestionDetector::new().detect_questions_in(
+            "Ты здесь? Где проект? Видно экран? Ты здесь используешь RAII?", 0, "Them", Russian,
+        );
+        assert_eq!(found.iter().map(|q| q.text.as_str()).collect::<Vec<_>>(),
+            ["Где проект?", "Ты здесь используешь RAII?"]);
     }
 
     #[test]

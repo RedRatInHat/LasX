@@ -610,6 +610,9 @@
   "sources": {
     "activityLooking": "「{{pattern}}」という名前のノートを検索中",
     "activityReading": "「{{name}}」を読み取り中",
+    "activityLocalCommand": "ローカルコマンドを実行中",
+    "noLocalCommands": "ローカルコマンドは実行されませんでした",
+    "localCommands": "ローカルコマンドの成功数 — {{started}} 件中 {{completed}} 件",
     "activityReadingNote": "ノートを読み取り中",
     "activitySearching": "ノートから「{{pattern}}」を検索中",
     "activityUsing": "「{{name}}」を使用中",

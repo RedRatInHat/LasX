@@ -26,6 +26,7 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
 
 import { AUTO_TRIGGER_DELAY_MS, QuestionDetector, QuestionPanel, lastSentence, looksLikeQuestion } from "./QuestionDetector";
 import { runUserAction } from "../lib/userAction";
+import { useLiveAgent } from "../lib/liveAgent";
 import { cancelGeneration, captureAssistSource } from "../lib/ipc";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useStreamStore } from "../stores/streamStore";
@@ -56,6 +57,8 @@ afterEach(() => {
   vi.mocked(runUserAction).mockReset().mockImplementation(() => Promise.resolve());
   vi.mocked(cancelGeneration).mockClear();
   useQuestionStore.getState().clear();
+  useLiveAgent.setState({ access: null });
+  useTranscriptStore.setState({ segments: [] });
   useStreamStore.getState().resetForMeeting();
   listeners.update.length = 0;
   listeners.final.length = 0;
@@ -200,6 +203,25 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
     await settle();
     expect(cancelGeneration).not.toHaveBeenCalled();
     expect(runUserAction).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["assistant", "autonomous"] as const)("a click in %s takes over the same automatic question with agent access", async (mode) => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    answersRunUntilStopped();
+    const request = { meetingId: "m", provider: "codex_cli", mode, permission: "inherit", folder: null } as const;
+    useLiveAgent.setState({ access: { request, voice: false } });
+    render(<QuestionDetector />);
+    const question = "Где находится проект?";
+    send(turnLine(question, "end"));
+    await settle();
+    expect(vi.mocked(runUserAction).mock.calls[0][2]?.agent).toBeUndefined();
+    fireEvent.click(screen.getByText(/Где находится проект/));
+    await settle();
+    expect(cancelGeneration).toHaveBeenCalledWith(requestOf(0));
+    expect(runUserAction).toHaveBeenCalledTimes(2);
+    expect(runUserAction).toHaveBeenLastCalledWith("Assist", question, expect.objectContaining({ agent: request }));
+    expect(useQuestionStore.getState().questions[0].assisted).toBe(true);
   });
 
   it("a click that gets no answer stays a card to click, and says why", async () => {
@@ -438,6 +460,32 @@ describe("QuestionDetector", () => {
     expect(lastSentence("Is that what you were thinking about? Right?")).toBe("Is that what you were thinking about?");
     expect(lastSentence("Can something change? Okay? Yeah, right?")).toBe("Can something change?");
     expect(lastSentence("Right?")).toBe("Right?");
+  });
+
+  it("ignores a connection check on quiet and turn signals, then answers the real question", async () => {
+    vi.useFakeTimers();
+    setDefaults({ questionDetection: true, autoTrigger: true });
+    useTranscriptStore.setState({ segments: [] });
+    render(<QuestionPanel />);
+    send(seg("Ты здесь?"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    send(turnLine("Господи, меня слышно, да?", "eager_end"));
+    send(turnLine("Господи, меня слышно, да?", "end"));
+    await settle();
+    expect(askedFor()).toEqual([]);
+    expect(useQuestionStore.getState().questions).toHaveLength(0);
+    send(seg("Ты здесь? Где проект?"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    expect(askedFor()).toEqual(["Где проект?"]);
+  });
+
+  it("checks the whole sentence so audio, screen and short technical questions survive", () => {
+    for (const text of ["Алло, вы тут?", "Вы меня хорошо слышите?", "Видно мой экран?", "Can you hear me?", "Are you still there?"]) {
+      expect(looksLikeQuestion(text), text).toBe(false);
+    }
+    for (const text of ["Почему?", "Ты здесь используешь RAII?", "Вы меня слышите или как работает echo cancellation?", "Мой экран видно в OBS?", "Can you hear me in the recorded track?"]) {
+      expect(looksLikeQuestion(text), text).toBe(true);
+    }
   });
 
   it("finds a question a line gains after its first final", () => {

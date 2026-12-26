@@ -610,6 +610,9 @@
   "sources": {
     "activityLooking": "Поиск заметок с именем «{{pattern}}»",
     "activityReading": "Чтение: {{name}}",
+    "activityLocalCommand": "Выполняется команда на ПК",
+    "noLocalCommands": "Локальные команды не запускались",
+    "localCommands": "Локальные команды успешно выполнены — {{completed}} из {{started}}",
     "activityReadingNote": "Чтение заметки",
     "activitySearching": "Поиск в заметках: «{{pattern}}»",
     "activityUsing": "Используется: {{name}}",

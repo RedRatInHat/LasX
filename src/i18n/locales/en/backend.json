@@ -610,6 +610,9 @@
   "sources": {
     "activityLooking": "Looking for notes named '{{pattern}}'",
     "activityReading": "Reading {{name}}",
+    "activityLocalCommand": "Running a local command",
+    "noLocalCommands": "No local commands ran",
+    "localCommands": "{{completed}} of {{started}} local commands succeeded",
     "activityReadingNote": "Reading a note",
     "activitySearching": "Searching notes for '{{pattern}}'",
     "activityUsing": "Using {{name}}",
