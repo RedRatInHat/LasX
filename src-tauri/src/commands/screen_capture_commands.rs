@@ -48,7 +48,7 @@ fn failed() -> UserError {
 }
 
 /// A rectangle in virtual-desktop pixels (`right` and `bottom` are exclusive).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Rect {
     pub left: i32,
     pub top: i32,
@@ -144,6 +144,25 @@ pub struct Timings {
 pub fn encode_png(frame: Frame, max_edge: u32) -> Result<(Vec<u8>, Timings), UserError> {
     let (img, mut timings) = resize_frame(frame, max_edge)?;
     let t = Instant::now();
+    let bytes = png_bytes(&img)?;
+    timings.encode = t.elapsed();
+    Ok((bytes, timings))
+}
+
+/// Dense images may exceed the attachment limit even at MAX_EDGE. Shrink
+/// the same pixels once more without recapturing a different frame.
+#[cfg(windows)]
+pub(super) fn attachment_png(frame: Frame, max_bytes: usize) -> Result<Vec<u8>, UserError> {
+    let (img, _) = resize_frame(frame, MAX_EDGE)?;
+    let png = png_bytes(&img)?;
+    if png.len() <= max_bytes {
+        return Ok(png);
+    }
+    let (w, h) = fit_within(img.width(), img.height(), 1100);
+    png_bytes(&image::imageops::resize(&img, w, h, RESIZE_FILTER))
+}
+
+fn png_bytes(img: &RgbImage) -> Result<Vec<u8>, UserError> {
     let mut out = Cursor::new(Vec::new());
     PngEncoder::new(&mut out)
         .write_image(img.as_raw(), img.width(), img.height(), ExtendedColorType::Rgb8)
@@ -151,8 +170,7 @@ pub fn encode_png(frame: Frame, max_edge: u32) -> Result<(Vec<u8>, Timings), Use
             log::warn!("screen capture: PNG encoding failed: {e}");
             failed()
         })?;
-    timings.encode = t.elapsed();
-    Ok((out.into_inner(), timings))
+    Ok(out.into_inner())
 }
 
 fn resize_frame(frame: Frame, max_edge: u32) -> Result<(RgbImage, Timings), UserError> {
@@ -372,7 +390,7 @@ async fn windows_ocr_reads_a_synthetic_image_from_an_sta_caller() {
 }
 
 #[cfg(windows)]
-mod platform {
+pub(super) mod platform {
     use super::{failed, pick_monitor, Frame, GrabStop, OcrSlot, Rect};
     use crate::user_error::UserError;
     use std::ffi::c_void;

@@ -3,6 +3,7 @@ import { useElementSize, NARROW_CARD_PX } from "./useElementSize";
 import { HelpCircle, Sparkles, Check, Clock, X } from "lucide-react";
 import { onQuestionDetected, onTranscriptFinal, onTranscriptUpdate } from "../lib/events";
 import { runUserAction } from "../lib/userAction";
+import { AssistCaptureError } from "../lib/assistCapture";
 import {
   isRefused, answerRunning, autoAnswerRunning, decideTurnStep, inTurn, logAutoAnswer, runYourAction, sameQuestion,
   stopAutoAnswer,
@@ -233,7 +234,8 @@ export function QuestionDetector() {
     runYourAction("Assist", question.text).catch((err) => {
       // No answer came, so it stays a card to click.
       useQuestionStore.getState().holdBack(question.segmentId, question.text);
-      showToast(isRefused(err) ? t("questions.stillRunning") : t("questions.generateFailed"), "error");
+      const message = isRefused(err) ? t("questions.stillRunning") : t("questions.generateFailed");
+      showToast(err instanceof AssistCaptureError ? err.message : message, "error");
     });
   }, [questions, t]);
 

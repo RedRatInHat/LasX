@@ -42,6 +42,7 @@ vi.mock("@tauri-apps/api/core", () => ({
       };
       return JSON.stringify(meeting);
     }
+    if (command === "capture_assist_source") return [{ media_type: "image/png", data: "AQ==" }];
     if (command === "get_portal_shortcuts") return portal.status;
     if (command === "bind_portal_shortcuts") {
       const wanted = (args?.shortcuts ?? []) as Array<{ id: string; preferred_trigger: string }>;
@@ -179,6 +180,33 @@ it("a modifier binding such as Ctrl+K runs its action", async () => {
   await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyK", ctrlKey: true })); });
   await waitFor(() => expect(invoked.map(([command]) => command)).toContain("generate_assist"));
   expect(invoked.find(([command]) => command === "generate_assist")?.[1]).toMatchObject({ mode: "Assist" });
+});
+
+it("the global Assist key sends the conversation and a new capture without an Ask question", async () => {
+  const overlay = await mountHook("overlay", { llmProvider: "codex_cli", globalShortcutsOff: ["capture"] });
+  const { DEFAULT_ASSIST_SHORTCUT } = await import("../stores/configStore");
+  const { useTranscriptStore } = await import("../stores/transcriptStore");
+  const question = "Where is the race in this code?";
+  act(() => {
+    useTranscriptStore.setState({ segments: [
+      { id: "s1", text: question, speaker: "Them", timestamp_ms: 1000, is_final: true, confidence: 1 },
+    ] });
+    overlay.setState({
+      activeMeeting: { id: "m1" } as Meeting,
+      assistSource: { kind: "window", window: { id: "w1", group: "g", title: "Editor", app: "Code", minimized: false } },
+    });
+  });
+  await waitFor(() => expect(shortcuts.has(DEFAULT_ASSIST_SHORTCUT)).toBe(true));
+  await act(async () => { shortcuts.get(DEFAULT_ASSIST_SHORTCUT)!({ state: "Pressed" }); });
+  await waitFor(() => expect(invoked.map(([command]) => command)).toContain("generate_assist"));
+  expect(invoked.filter(([command]) => command === "capture_assist_source")).toEqual([
+    ["capture_assist_source", { source: { kind: "window", id: "w1" } }],
+  ]);
+  const sent = invoked.find(([command]) => command === "generate_assist")![1]!;
+  expect(sent.mode).toBe("Assist");
+  expect(sent.customQuestion).toBeUndefined();
+  expect(sent.transcriptSegments).toContain(question);
+  expect(sent.images).toEqual([{ media_type: "image/png", data: "AQ==" }]);
 });
 
 it("holds the Assist shortcut in the overlay only while a meeting runs", async () => {

@@ -6,6 +6,7 @@
 import { invoke } from "./invoke";
 import { codedText } from "./sourcesText";
 import type {
+  AssistArea, AssistSource, AssistWindow, ImageAttachment,
   AutomaticModel, BriefHistoryOnly, BriefSettings, BriefSheet, BriefState, NotetakerState, ChatCapabilities, DbIntegrityFinding, DbProblem, RetryOpenResult, ItemPref, ChatItemPrefValue, ChatMeetingPref, DeleteWorkspaceMode, ContextReport, ContextBudget, ContextDepth, IndexStatus, LibraryItem, MeetingScope, NoteText,
   MemoryAutoRun, MemoryItem, MemorySettings, NoteDoc, NoteEdit, NotetakerSettings, PointProgress, PointSaid,
   TalkingPoint, TalkingPointPatch, WorkspaceChat, WorkspaceChatPatch, WorkspaceDetail, WorkspaceInput, WorkspaceItemKind, CloneWorkspaceInput, CloneSelection, WorkspaceContents,
@@ -1356,6 +1357,23 @@ export async function endDetectedMeetingNow(): Promise<void> {
 export async function captureScreenUnderCursor(pickerHint: string): Promise<ArrayBuffer | null> {
   const png = await invoke<ArrayBuffer>("capture_screen_under_cursor", { pickerHint });
   return png.byteLength > 0 ? png : null;
+}
+
+// Windows only. The display names and window titles stay in the picker.
+export function listAssistWindows(): Promise<AssistWindow[]> {
+  return invoke("list_assist_windows");
+}
+
+export function pickAssistArea(pickerHint: string): Promise<AssistArea | null> {
+  return invoke("pick_assist_area", { pickerHint });
+}
+
+export function captureAssistSource(selection: AssistSource): Promise<ImageAttachment[]> {
+  const { kind } = selection;
+  const source = kind === "window" ? { kind, id: selection.window.id }
+    : kind === "application" ? { kind, ids: selection.windows.map((w) => w.id) }
+    : selection;
+  return invoke("capture_assist_source", { source });
 }
 
 /** Same picker, then the text in the area it returns (read on this PC); `null` when the user cancels. */

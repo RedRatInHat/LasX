@@ -357,6 +357,7 @@ function App() {
         await useScenarioStore.getState().loadScenarioConfig();
         useMeetingStore.setState({
           activeMeeting: meeting,
+          assistSource: null,
           activeBorrowed: borrowed ?? [],
           currentView: "overlay",
           audioMode,

@@ -10,6 +10,9 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
   cancelGeneration: vi.fn(() => Promise.resolve()),
   readScreenText: vi.fn(),
   captureScreenUnderCursor: vi.fn(),
+  listAssistWindows: vi.fn(),
+  captureAssistSource: vi.fn(),
+  pickAssistArea: vi.fn(),
   cancelScreenPicker: vi.fn(() => Promise.resolve()),
 }));
 const platform = vi.hoisted(() => ({ mac: false, hides: true }));
@@ -24,7 +27,7 @@ vi.mock("../lib/stealthSupport", async (importOriginal) => ({
 vi.mock("../lib/windows", () => ({ showMeetingOverlay: vi.fn(() => Promise.resolve()) }));
 
 import { ModeButtons } from "./ModeButtons";
-import { cancelGeneration, cancelScreenPicker, captureScreenUnderCursor, readScreenText } from "../lib/ipc";
+import { cancelGeneration, cancelScreenPicker, captureScreenUnderCursor, readScreenText, listAssistWindows, captureAssistSource, pickAssistArea } from "../lib/ipc";
 import { runUserAction } from "../lib/userAction";
 import { useQuestionStore } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
@@ -53,6 +56,98 @@ afterEach(() => {
   cleanup();
   useStreamStore.getState().resetForMeeting();
   useQuestionStore.getState().clear();
+});
+
+describe("the source beside Assist on Windows", () => {
+  const windows = ["Editor", "Output", "Terminal", "Debug", "Hidden", "Browser"].map((title, i) => ({
+    id: String(i), title, app: i === 5 ? "Web" : "IDE", group: i === 5 ? "web" : "dev", minimized: i === 4,
+  }));
+  const open = () => fireEvent.click(button(/^Screen for Assist/));
+  const providerBefore = useConfigStore.getState().llmProvider;
+
+  beforeEach(() => {
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    useConfigStore.setState({ llmProvider: "codex_cli" });
+    useMeetingStore.getState().setActiveMeeting({ id: "m1" } as never);
+    vi.mocked(listAssistWindows).mockResolvedValue(windows);
+    vi.mocked(captureAssistSource).mockResolvedValue([{ media_type: "image/png", data: "AQ==" }]);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    useConfigStore.setState({ llmProvider: providerBefore });
+    useMeetingStore.getState().setActiveMeeting(null);
+    vi.mocked(captureAssistSource).mockClear();
+  });
+
+  it("only the main button sends, and disabling restores ordinary Assist", async () => {
+    render(<ModeButtons />);
+    open();
+    fireEvent.click(button(/^Window$/));
+    fireEvent.click(await screen.findByRole("button", { name: "Editor" }));
+    expect(captureAssistSource).not.toHaveBeenCalled();
+    expect(runUserAction).not.toHaveBeenCalled();
+    expect(button(/^Screen for Assist/).textContent).toContain("Window");
+    fireEvent.click(button(/^Assist/));
+    await waitFor(() => expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, expect.objectContaining({
+      images: [{ media_type: "image/png", data: "AQ==" }],
+    })));
+    expect(captureAssistSource).toHaveBeenCalledWith({ kind: "window", window: windows[0] });
+    expect(screen.queryByLabelText("Ask a question")).toBeNull();
+    open();
+    fireEvent.click(button(/^Turn off$/));
+    fireEvent.click(button(/^Assist/));
+    await waitFor(() => expect(runUserAction).toHaveBeenCalledTimes(2));
+    expect(captureAssistSource).toHaveBeenCalledTimes(1);
+    expect(useMeetingStore.getState().assistSource).toBeNull();
+  });
+
+  it("a failed screenshot restores the picked transcript lines for retry", async () => {
+    const { useTranscriptStore } = await import("../stores/transcriptStore");
+    useTranscriptStore.setState({
+      segments: [{ id: "a", text: "Why?", speaker: "Them", timestamp_ms: 1000, is_final: true, confidence: 1 }],
+      selectedSegmentIds: ["a"],
+    });
+    useMeetingStore.setState({ assistSource: { kind: "window", window: windows[0] } });
+    vi.mocked(captureAssistSource).mockRejectedValueOnce(new Error("closed"));
+    render(<ModeButtons />);
+    await act(async () => { fireEvent.click(button(/^Assist/)); });
+    expect(runUserAction).not.toHaveBeenCalled();
+    expect(useTranscriptStore.getState().selectedSegmentIds).toEqual(["a"]);
+    act(() => useTranscriptStore.getState().clearSegments());
+  });
+
+  it("checks up to three windows of the same app and never adds unselected ones", async () => {
+    render(<ModeButtons />);
+    open();
+    fireEvent.click(button(/^Application$/));
+    fireEvent.click(await screen.findByRole("button", { name: "Browser" }));
+    fireEvent.click(button(/^Editor$/));
+    expect(button(/^Browser$/).getAttribute("aria-pressed")).toBe("false");
+    expect(button(/^Hidden/).disabled).toBe(true);
+    fireEvent.click(button(/^Terminal$/));
+    fireEvent.click(button(/^Output$/));
+    expect(button(/^Debug$/).disabled).toBe(true);
+    fireEvent.click(button(/^Output$/));
+    fireEvent.click(button(/^Apply/));
+    expect(useMeetingStore.getState().assistSource).toEqual({ kind: "application", windows: [windows[0], windows[2]] });
+    expect(captureAssistSource).not.toHaveBeenCalled();
+  });
+
+  it("retains only the bounds after picking an area and leaves the old choice on cancel", async () => {
+    const bounds = { left: 0, top: 0, right: 100, bottom: 80 };
+    const area = { monitor: bounds, crop: bounds, display: "screen" };
+    vi.mocked(pickAssistArea).mockResolvedValueOnce(area).mockResolvedValueOnce(null);
+    render(<ModeButtons />);
+    open();
+    await act(async () => { fireEvent.click(button(/^Area$/)); });
+    open();
+    await act(async () => { fireEvent.click(button(/^Area$/)); });
+    expect(useMeetingStore.getState().assistSource).toEqual({ kind: "area", area });
+    expect(runUserAction).not.toHaveBeenCalled();
+    fireEvent.click(button(/^Assist/));
+    await waitFor(() => expect(captureAssistSource).toHaveBeenCalledWith({ kind: "area", area }));
+  });
 });
 
 describe("ModeButtons Ask box with a pasted image", () => {

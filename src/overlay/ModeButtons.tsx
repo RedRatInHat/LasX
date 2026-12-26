@@ -20,6 +20,8 @@ import { useMeetingShortcutHints } from "../hooks/useMeetingShortcutHints";
 import { sendAsk } from "./sendAsk";
 import { DEFAULT_CONTEXT_SCOPE, scopeHint } from "../lib/contextScope";
 import { showToast } from "../stores/toastStore";
+import { AssistSourcePicker } from "./AssistSourcePicker";
+import { hostOs } from "../lib/hostPlatform";
 import { ContextScopePicker } from "./ContextScopePicker";
 import { SourcePills } from "../sources/SourcePills";
 import type { IntelligenceMode } from "../lib/types";
@@ -283,7 +285,7 @@ export function ModeButtons() {
             : isCustom
               ? t("modeButtons.help.custom")
               : t(`modeButtons.help.${mode}`, { defaultValue: t("modeButtons.help.custom") });
-          return (
+          const action = (
             <Tooltip key={mode} content={<ActionTip name={name} shortcut={shortcut} help={help} />}>
             <button
               onClick={() => handleClick(mode)}
@@ -304,6 +306,13 @@ export function ModeButtons() {
               <span>{label}</span>
             </button>
             </Tooltip>
+          );
+          if (mode !== "Assist" || !meetingId || hostOs() !== "windows") return action;
+          return (
+            <div key={mode} className="inline-flex items-center rounded-lg bg-accent/25">
+              {action}
+              <AssistSourcePicker key={meetingId} meetingId={meetingId} />
+            </div>
           );
         })}
         <ContextScopePicker />

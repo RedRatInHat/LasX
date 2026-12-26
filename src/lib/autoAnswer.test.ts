@@ -3,11 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("./ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./ipc")>()),
   cancelGeneration: vi.fn(() => Promise.resolve()),
+  captureAssistSource: vi.fn(),
 }));
 vi.mock("./userAction", () => ({ runUserAction: vi.fn(() => Promise.resolve()) }));
 
 import { decideTurnStep, makeWayForYou, runYourAction } from "./autoAnswer";
-import { cancelGeneration } from "./ipc";
+import { cancelGeneration, captureAssistSource } from "./ipc";
 import { runUserAction } from "./userAction";
 import { useQuestionStore, type AutoAnswerRef } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
@@ -177,8 +178,65 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
     useConfigStore.setState({ llmProvider: providerBefore });
     useSourcesStore.setState({ toggles: { library: true, tools: true } });
     useAssistSourcesStore.setState({ pills: {}, info: {} });
-    useMeetingStore.setState({ activeMeeting: null });
+    useMeetingStore.getState().setActiveMeeting(null);
+    vi.mocked(captureAssistSource).mockReset();
     vi.mocked(runUserAction).mockClear();
+  });
+
+  const window = { id: "a", app: "IDE", group: "g", title: "Source", minimized: false };
+  const image = { media_type: "image/png", data: "AQ==" };
+
+  it("each manual Assist keeps its question, transcript selection and knowledge alongside the fresh frame", async () => {
+    setUp("codex_cli");
+    useMeetingStore.setState({ assistSource: { kind: "window", window } });
+    const next = { ...image, data: "Ag==" };
+    vi.mocked(captureAssistSource).mockResolvedValueOnce([image]).mockResolvedValueOnce([next]);
+    const about = { segmentIds: ["s1"], count: 1 };
+    await runYourAction("Assist", "Detected?");
+    await runYourAction("Assist", undefined, undefined, about);
+    const sources = { library: true, tools: false };
+    expect(runUserAction).toHaveBeenNthCalledWith(1, "Assist", "Detected?", { images: [image], sources });
+    expect(runUserAction).toHaveBeenNthCalledWith(2, "Assist", undefined, { images: [next], sources, about });
+  });
+
+  it("never substitutes text-only or a partial application when capture fails", async () => {
+    setUp("codex_cli");
+    useMeetingStore.setState({ assistSource: { kind: "application", windows: [window, { ...window, id: "b" }] } });
+    vi.mocked(captureAssistSource).mockRejectedValueOnce(new Error("closed")).mockResolvedValueOnce([image]);
+    await expect(runYourAction("Assist")).rejects.toThrow(/Nothing sent/);
+    await expect(runYourAction("Assist")).rejects.toThrow(/Nothing sent/);
+    expect(captureAssistSource).toHaveBeenCalledTimes(2);
+    expect(runUserAction).not.toHaveBeenCalled();
+  });
+
+  it.each(["meeting", "target", "provider"])("drops a capture when the %s changes", async (change) => {
+    setUp("codex_cli");
+    useMeetingStore.setState({ assistSource: { kind: "window", window } });
+    vi.mocked(captureAssistSource).mockImplementationOnce(async () => {
+      if (change === "meeting") useMeetingStore.getState().setActiveMeeting({ id: "other" } as never);
+      if (change === "target") useMeetingStore.setState({ assistSource: null });
+      if (change === "provider") useConfigStore.setState({ llmProvider: "claude_cli" });
+      return [image];
+    });
+    const request = runYourAction("Assist");
+    if (change === "meeting") await request;
+    else await expect(request).rejects.toThrow(/Nothing sent/);
+    expect(captureAssistSource).toHaveBeenCalledTimes(1);
+    expect(runUserAction).not.toHaveBeenCalled();
+    if (change === "meeting") expect(useMeetingStore.getState().assistSource).toBeNull();
+  });
+
+  it("checks the provider before capture and leaves Ask and other actions alone", async () => {
+    setUp("openai");
+    useMeetingStore.setState({ assistSource: { kind: "window", window } });
+    await expect(runYourAction("Assist")).rejects.toThrow(/Images work/);
+    expect(runUserAction).not.toHaveBeenCalled();
+    useConfigStore.setState({ llmProvider: "codex_cli" });
+    await runYourAction("AskQuestion", "Typed", [image]);
+    await runYourAction("Recap");
+    expect(captureAssistSource).not.toHaveBeenCalled();
+    expect(runUserAction).toHaveBeenCalledWith("AskQuestion", "Typed", expect.objectContaining({ images: [image] }));
+    expect(runUserAction).toHaveBeenCalledTimes(2);
   });
 
   it("an action button sends the pills as the meeting has them", async () => {

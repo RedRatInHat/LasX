@@ -1293,7 +1293,10 @@ pub async fn generate_assist(
     if let Route::ClaudeSession(key) = &route {
         // The action's own prompt (or the mode template) and presets travel in
         // the user message; the scenario prompt is the session's system prompt.
-        let action_prompt = session_task_prompt(&mode, action_cfg.as_ref().map(|c| c.system_prompt.as_str()), scenario_summary.as_deref());
+        let mut action_prompt = session_task_prompt(&mode, action_cfg.as_ref().map(|c| c.system_prompt.as_str()), scenario_summary.as_deref());
+        if mode == "Assist" && !images.is_empty() {
+            action_prompt.push_str(crate::intelligence::prompt_templates::ASSIST_SCREEN_CONTEXT);
+        }
         let task_instructions = if include_instructions && !presets.is_empty() {
             format!("{}\n\n{}", action_prompt, presets)
         } else {

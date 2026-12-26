@@ -7,6 +7,7 @@ import { useDemoStore } from "../demo/demoStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { isQuitPending } from "../lib/ipc";
 import { runYourAction } from "../lib/autoAnswer";
+import { AssistCaptureError } from "../lib/assistCapture";
 import { meetingIsStarting } from "../lib/meetingRuns";
 import { TOGGLE_SETTINGS_EVENT, isOverlayVisible, isWindowShown, meetingShortcutAction, showLauncherWindow, showMeetingOverlay, switchShortcutTarget } from "../lib/windows";
 import { endMeetingFromThisWindow } from "./useUpdater";
@@ -151,9 +152,13 @@ function pressStealth(): void {
   toggleStealthMode().catch(() => {});
 }
 
+function showCaptureError(error: unknown) {
+  if (error instanceof AssistCaptureError) showToast(error.message, "error");
+}
+
 function pressAssist(): void {
   const visible = useAIActionsStore.getState().configs.actions["Assist"]?.visible !== false;
-  if (visible && !askAboutSelection("Assist")) runYourAction("Assist").catch(() => {});
+  if (visible && !askAboutSelection("Assist")) runYourAction("Assist").catch(showCaptureError);
 }
 
 function pressCapture(): void {
@@ -378,7 +383,7 @@ export function useGlobalShortcut() {
         // Transcript lines picked in the overlay are the subject of Assist, Say and F/U
         // (like a clicked question card): they go by id, and the request takes them over.
         if ((SELECTION_MODES as readonly string[]).includes(mode) && askAboutSelection(mode)) return;
-        runYourAction(mode).catch(() => {});
+        runYourAction(mode).catch(showCaptureError);
       }
     }
 

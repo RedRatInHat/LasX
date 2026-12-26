@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { AppView, Meeting, MeetingSummary, AudioMode, AIScenario, WindowMeetingEndedEvent } from "../lib/types";
+import type { AppView, AssistSource, Meeting, MeetingSummary, AudioMode, AIScenario, WindowMeetingEndedEvent } from "../lib/types";
 import { shouldPersistOverlayData } from "../lib/windows";
 import { defaultRoomMic, liveAudioConfig, skipYouStt } from "../lib/audioMode";
 import {
@@ -45,6 +45,7 @@ interface MeetingState {
 
   // Active meeting
   activeMeeting: Meeting | null;
+  assistSource: AssistSource | null;
   isRecording: boolean;
   meetingStartTime: number | null;
   elapsedMs: number;
@@ -142,6 +143,7 @@ let startingFlows = 0;
 export function endedMeetingState() {
   return {
     activeMeeting: null,
+    assistSource: null,
     activeBorrowed: [] as string[],
     isRecording: false,
     meetingStartTime: null,
@@ -173,6 +175,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
   settingsOpen: false,
   settingsTab: null,
   activeMeeting: null,
+  assistSource: null,
   isRecording: false,
   meetingStartTime: null,
   elapsedMs: 0,
@@ -214,7 +217,10 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     if (get().currentView === "overlay") set({ settingsOpen: true });
     else get().setCurrentView("settings");
   },
-  setActiveMeeting: (meeting) => set({ activeMeeting: meeting }),
+  setActiveMeeting: (meeting) => set((s) => ({
+    activeMeeting: meeting,
+    assistSource: meeting && s.activeMeeting?.id === meeting.id ? s.assistSource : null,
+  })),
   setIsRecording: (recording) => set({ isRecording: recording }),
   setMeetingStartTime: (time) => set({ meetingStartTime: time }),
   setElapsedMs: (ms) => set({ elapsedMs: ms }),
@@ -412,6 +418,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
         (await import("../lib/transcriptPersistence")).resetSavedSegments();
         set({
           activeMeeting: meeting,
+          assistSource: null,
           activeBorrowed: borrowed,
           isRecording: true,
           meetingStartTime: now,

@@ -116,6 +116,14 @@ windows = { version = "0.101", features = [
     "Media_Ocr",
     "Graphics_Imaging",
     "Win32_Graphics_Gdi",
+    # One-shot, window-isolated frames for Assist.
+    "Graphics_Capture",
+    "Graphics_DirectX_Direct3D11",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics_Capture",
     "Win32_UI_HiDpi",
     # DwmFlush: let the compositor apply a window's capture exclusion before a grab
     "Win32_Graphics_Dwm",
