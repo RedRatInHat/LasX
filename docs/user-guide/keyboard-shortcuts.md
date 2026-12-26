@@ -22,6 +22,8 @@ The hide from screen share, Assist from any app and capture rows in Settings > G
 
 These shortcuts are registered system-wide and work regardless of which application has focus.
 
+Enable the desired “from any app” actions in **Settings → Hotkeys**. The new `Ctrl+Shift+1…5` shortcuts are opt-in and active only during meetings. The first four leave focus in your current app. The focused overlay still accepts `1…5`. When transcript lines are selected, Ask focuses the input for those lines.
+
 | Shortcut | Action | Description |
 |----------|--------|-------------|
 | `Ctrl+M` | Start / End Meeting | Starts a new meeting if none is active; ends the current meeting if one is running |
@@ -29,6 +31,11 @@ These shortcuts are registered system-wide and work regardless of which applicat
 | `Ctrl+,` | Open / Close Settings | Toggles the settings panel |
 | `Ctrl+Shift+H` | Hide from screen share | Turns Hide from screen share on or off |
 | `Ctrl+Shift+Space` | Assist from any app | During a meeting, generates AI Assist without switching to NexQ. Stops an automatic answer that's running |
+| `Ctrl+Shift+1` | What to Say | Suggests what to say next |
+| `Ctrl+Shift+2` | Shorten | Gives a shorter version |
+| `Ctrl+Shift+3` | Follow-Up | Suggests follow-up questions |
+| `Ctrl+Shift+4` | Recap | Summarizes the conversation |
+| `Ctrl+Shift+5` | Ask Question | Brings back the overlay and focuses the question box. A second press keeps your draft. Press Enter to send |
 | `Ctrl+Shift+S` | Capture screen into Ask | During a meeting with Claude (subscription), Codex (subscription) or OpenCode, freezes your screens so you can drag an area (`Enter` takes the whole screen your mouse is on, `Esc` or a right click cancels), then attaches a picture of that area to the Ask box, opens it and puts the cursor there; press Enter to send. NexQ's own windows are left out of the picture on Windows; [macOS and Linux](#screenshots-and-screen-text-on-macos-and-linux) depend on the system. Not used with other providers, or with a Codex or OpenCode model that can't see images, so the key stays free for your other apps (use **Read screen text** there instead) |
 | `Ctrl+Shift+U` | Voice note | Off until you turn it on. Records a note from your microphone and saves it to the workspace open in the dashboard; press it again to save. See [Voice notes](#voice-notes) |
 

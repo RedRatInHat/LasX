@@ -71,6 +71,7 @@ it("is one list in groups, every action in exactly one", async () => {
     "Start / end meeting", "Add bookmark", "Mute", "Update notes now", "Voice note",
     "Switch between overlay and dashboard", "Open settings",
     "Assist", "What to Say", "Shorten", "Follow-Up", "Recap", "Ask Question", "Assist from any app", "Capture screen into Ask",
+    "What to Say from any app", "Shorten from any app", "Follow-Up from any app", "Recap from any app", "Ask Question from any app",
     "Hide from screen share",
     "Speaker stats", "Bookmarks panel", "Switch workspace", "New workspace", "Show the Library", "Dev log",
   ];
@@ -388,6 +389,8 @@ it("Reset all puts every key back, and is off while nothing is changed", async (
   });
   expect(store.getState().appShortcuts).toEqual({
     startEnd: "CmdOrCtrl+M", switchView: "CmdOrCtrl+B", settings: "CmdOrCtrl+,",
+    sayAnyApp: "CmdOrCtrl+Shift+1", shortenAnyApp: "CmdOrCtrl+Shift+2", followupAnyApp: "CmdOrCtrl+Shift+3",
+    recapAnyApp: "CmdOrCtrl+Shift+4", askAnyApp: "CmdOrCtrl+Shift+5",
     bookmark: "B", stats: "S", bookmarks: "K", mute: "M", notes: "N", voiceNote: "CmdOrCtrl+Shift+U",
     workspaceSwitcher: "Ctrl+Shift+O", workspaceCreate: "Ctrl+Shift+N", workspaceLibrary: "Ctrl+Shift+Y", devLog: "Ctrl+Shift+L",
   });
@@ -401,7 +404,7 @@ it("Reset all puts every key back, and is off while nothing is changed", async (
 
 it("every system-wide key has a switch that is saved for every window; the other keys have none", async () => {
   const store = await mount();
-  expect(screen.getAllByRole("switch")).toHaveLength(7);
+  expect(screen.getAllByRole("switch")).toHaveLength(12);
   const sw = () => screen.getByRole("switch", { name: "Switch between overlay and dashboard: works in every app" });
   expect(sw().getAttribute("aria-checked")).toBe("true");
   fireEvent.click(sw());
@@ -410,6 +413,17 @@ it("every system-wide key has a switch that is saved for every window; the other
   expect(sw().getAttribute("aria-checked")).toBe("false");
   fireEvent.click(sw());
   expect(store.getState().globalShortcutsOff).toEqual([]);
+});
+
+it("the global Ask key can be enabled and changed without affecting the local key", async () => {
+  const store = await mount();
+  const toggle = screen.getByRole("switch", { name: "Ask Question from any app: works in every app" });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(toggle);
+  await record("Ask Question from any app", { code: "Digit9", key: "9", ctrlKey: true, shiftKey: true });
+  await vi.waitFor(() => expect(saved.get("globalShortcutsOn")).toEqual(["askAnyApp"]));
+  await vi.waitFor(() => expect(saved.get("appShortcuts")).toMatchObject({ askAnyApp: "CmdOrCtrl+Shift+9" }));
+  expect(store.getState().hotkeys.mode_ask).toBe("5");
 });
 
 it("Voice note is off until turned on, and its switch is saved apart from the others", async () => {
@@ -476,6 +490,8 @@ it("a config saved before these keys could be changed gives today's keys, and ke
   await act(async () => { await store.getState().loadConfig(); });
   expect(store.getState().appShortcuts).toEqual({
     startEnd: "CmdOrCtrl+M", switchView: "CmdOrCtrl+B", settings: "CmdOrCtrl+,",
+    sayAnyApp: "CmdOrCtrl+Shift+1", shortenAnyApp: "CmdOrCtrl+Shift+2", followupAnyApp: "CmdOrCtrl+Shift+3",
+    recapAnyApp: "CmdOrCtrl+Shift+4", askAnyApp: "CmdOrCtrl+Shift+5",
     bookmark: "B", stats: "S", bookmarks: "K", mute: "M", notes: "N", voiceNote: "CmdOrCtrl+Shift+U",
     workspaceSwitcher: "Ctrl+Shift+O", workspaceCreate: "Ctrl+Shift+N", workspaceLibrary: "Ctrl+Shift+Y", devLog: "Ctrl+Shift+L",
   });
@@ -490,13 +506,14 @@ it("a config saved before these keys could be changed gives today's keys, and ke
   expect(on("Start / end meeting")).toBe("true");
 });
 
-it("a config saved by 3.3.0 has no off list: every system-wide key stays on (Voice note stays off); a damaged value is ignored", async () => {
+it("an old config keeps existing global keys on without claiming new opt-in keys", async () => {
   const store = await mount();
   await act(async () => { await store.getState().loadConfig(); });
   expect(store.getState().globalShortcutsOff).toEqual([]);
   for (const sw of screen.getAllByRole("switch")) {
-    const voiceNote = sw.getAttribute("aria-label")?.startsWith("Voice note");
-    expect(sw.getAttribute("aria-checked")).toBe(voiceNote ? "false" : "true");
+    const name = sw.getAttribute("aria-label") ?? "";
+    const optIn = name.startsWith("Voice note") || (name.includes("from any app") && !name.startsWith("Assist"));
+    expect(sw.getAttribute("aria-checked")).toBe(optIn ? "false" : "true");
   }
   cleanup();
   saved.set("globalShortcutsOff", "CmdOrCtrl+B");
