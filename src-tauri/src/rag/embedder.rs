@@ -76,6 +76,9 @@ fn model_char_limit(model: &str) -> usize {
         // nomic-embed-text base: 2048 subword tokens.
         // Spanish text ~2 bytes/BPE token → safe limit ~2400 chars
         2_400
+    } else if m.split(':').next() == Some("bge-m3") {
+        // Multilingual BGE-M3 accepts 8192 tokens. This limit counts bytes, including Russian UTF-8.
+        8_000
     } else if m.contains("bge-large") || m.contains("bge-base") {
         // BGE models: 512 subword tokens
         1_700

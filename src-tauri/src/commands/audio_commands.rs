@@ -155,6 +155,21 @@ async fn drain_transcript_tasks(
     drained
 }
 
+// The overlay handles explicit question marks. For Russian prompts such as
+// "Расскажите про ..." use the bundled detector as well. Accumulated lines
+// repeat earlier sentences, so only the final sentence can trigger an answer.
+fn push_them_final(app: &AppHandle, engine: &mut crate::intelligence::IntelligenceEngine, output: &AccumulatorOutput) {
+    let questions = engine.push_tagged_transcript(
+        output.text.clone(), "Them".to_string(), output.timestamp_ms, true, output.speaker_tag.as_deref(),
+    );
+    let line = output.text.trim_end();
+    if engine.side_languages()[1].starts_with("ru") && !line.ends_with('?') {
+        if let Some(q) = questions.last().filter(|q| line.ends_with(q.text.as_str())) {
+            let _ = app.emit("question_detected", q);
+        }
+    }
+}
+
 fn accumulator_segment_json(id: &str, speaker: &str, output: &AccumulatorOutput) -> serde_json::Value {
     let mut seg = serde_json::json!({
         "id": id,
@@ -439,12 +454,7 @@ pub async fn start_capture(
                     if output.is_final && !is_interim_clear {
                         if let Some(ref intel) = intel_arc {
                             if let Ok(mut engine) = intel.lock() {
-                                engine.push_transcript(
-                                    output.text.clone(),
-                                    "Them".to_string(),
-                                    output.timestamp_ms,
-                                    true,
-                                );
+                                push_them_final(&stt_app, &mut engine, &output);
                             }
                         }
                         if let Some(rt) = crate::live_runtime::global() {
@@ -1657,12 +1667,7 @@ pub async fn start_capture_per_party(
                     if output.is_final && !is_interim_clear {
                         if let Some(ref intel) = intel_arc {
                             if let Ok(mut engine) = intel.lock() {
-                                engine.push_transcript(
-                                    output.text.clone(),
-                                    "Them".to_string(),
-                                    output.timestamp_ms,
-                                    true,
-                                );
+                                push_them_final(&stt_app, &mut engine, &output);
                             }
                         }
                         if let Some(rt) = crate::live_runtime::global() {
