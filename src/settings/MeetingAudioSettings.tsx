@@ -349,9 +349,10 @@ export function MeetingAudioSettings() {
     const resolved = applyPreset(preset, allDevices);
     // A preset picks devices and providers; the languages people chose stay.
     for (const side of ["you", "them"] as const) {
-      const language = config[side].language;
-      const gigaam_context_ms = config[side].gigaam_context_ms;
-      if (language || gigaam_context_ms) resolved[side] = { ...resolved[side], language, gigaam_context_ms };
+      const { language, gigaam_context_ms, gigaam_cuda } = config[side];
+      if (language || gigaam_context_ms || gigaam_cuda) {
+        resolved[side] = { ...resolved[side], language, gigaam_context_ms, gigaam_cuda };
+      }
     }
     setMeetingAudioConfig(resolved);
     showToast(t("presets.applied", { name: t(`presets.${preset.id}.name`) }), "success");
@@ -789,6 +790,30 @@ function PartyPanel({
                 { value: "160", label: t("party.gigaamInterval160") },
                 { value: "320", label: t("party.gigaamInterval320") },
                 { value: "640", label: t("party.gigaamInterval640") },
+              ]}
+              className="w-full"
+            />
+          </SettingRow>
+        )}
+
+        {party.stt_provider === "gigaam" && (
+          <SettingRow
+            label={t("party.gigaamCuda")}
+            layout="stacked"
+            help={{ body: t("party.gigaamCudaHelp"), defaultValue: t("party.gigaamCpu") }}
+          >
+            <Select
+              label={t("party.gigaamCudaLabel", { side: sideName })}
+              value={party.gigaam_cuda ?? "cpu"}
+              onChange={(value) => onChange({
+                gigaam_cuda: value === "v4" || value === "multilingual_v2" ? value : undefined,
+                ...(value !== "cpu" && !party.gigaam_context_ms ? { gigaam_context_ms: 320 as const } : {}),
+              })}
+              disabled={disabled}
+              options={[
+                { value: "cpu", label: t("party.gigaamCpu") },
+                { value: "v4", label: t("party.gigaamFull") },
+                { value: "multilingual_v2", label: t("party.gigaamMulti") },
               ]}
               className="w-full"
             />

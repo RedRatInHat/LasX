@@ -59,6 +59,9 @@ pub struct PartyAudioConfig {
     /// GigaAM v4 chunk duration for this source; absent means 160 ms.
     #[serde(default)]
     pub gigaam_context_ms: Option<u32>,
+    /// Optional second pass. Omitted for CPU-only installations and existing profiles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gigaam_cuda: Option<crate::stt::gigaam::CudaModel>,
     /// Transcription language for this side only (e.g. "es-ES", or "auto").
     /// None or empty means the shared transcription language. Configs saved by
     /// older versions don't have it, hence the default.
@@ -1295,6 +1298,7 @@ mod tests {
         let config: PartyAudioConfig = serde_json::from_str(old).unwrap();
         assert_eq!(config.language, None);
         assert_eq!(config.gigaam_context_ms, None);
+        assert_eq!(config.gigaam_cuda, None);
         assert_eq!(config.effective_language("fr-FR"), "fr-FR");
     }
 

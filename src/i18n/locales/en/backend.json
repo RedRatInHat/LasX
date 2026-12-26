@@ -742,6 +742,7 @@
     "gigaamFileMissing": "A GigaAM model file is missing: {{name}} (looked in {{dir}}). Download the model again in Settings, STT Providers.",
     "gigaamModelFailed": "GigaAM couldn't load its model: {{reason}}",
     "gigaamNotInstalled": "The GigaAM model isn't installed for {{side}}. Download it in Settings, STT Providers.",
+    "gigaamCudaFallback": "CUDA unavailable for {{side}}. GigaAM continues on the CPU in one pass. Check the cuda-stt package and NVIDIA driver.",
     "gigaamStopped": "GigaAM stopped transcribing. Stop capture and start it again.",
     "keepAliveFailed": "The connection to the speech service dropped.",
     "keyMissing": "Add your {{provider}} API key in Settings, STT Providers.",

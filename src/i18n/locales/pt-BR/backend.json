@@ -742,6 +742,7 @@
     "gigaamFileMissing": "Falta um arquivo do modelo GigaAM: {{name}} (procurado em {{dir}}). Baixe o modelo de novo em Configurações, Provedores de STT.",
     "gigaamModelFailed": "O GigaAM não conseguiu carregar o modelo: {{reason}}",
     "gigaamNotInstalled": "O modelo GigaAM não está instalado para o lado \"{{side}}\". Baixe-o em Configurações, Provedores de STT.",
+    "gigaamCudaFallback": "CUDA indisponível para {{side}}. O GigaAM continua na CPU em uma etapa. Verifique o pacote cuda-stt e o driver NVIDIA.",
     "gigaamStopped": "O GigaAM parou de transcrever. Pare a captura e inicie de novo.",
     "keepAliveFailed": "A conexão com o serviço de fala foi interrompida.",
     "keyMissing": "Adicione a sua chave de API de {{provider}} em Configurações, Provedores de STT.",
