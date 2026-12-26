@@ -144,9 +144,16 @@ pub(crate) fn live_session_record_flags(
     // Excerpts from local search can arrive in any turn (documents added later, the meeting's own
     // transcript): every live session says once, with the same words, that fenced blocks are data.
     let document_rules = if document_rules.is_empty() { crate::context::excerpt_rules(&scoped.scope) } else { document_rules };
-    // The talking points and instructions are preloaded whatever the documents come to; only
-    // the documents go to retrieval when they are over the cap.
-    let (mut preload, rag_mode) = routing::session_preload(&head, &documents);
+    // With Local RAG, live Codex answers use scoped excerpts even for small libraries.
+    // Preserve the instructions, talking points and the Knowledge switch.
+    let local_search = !no_library
+        && state.cli_settings.active() == crate::llm::cli_agent::CliAgentKind::Codex
+        && state.rag.as_ref().is_some_and(|rag| rag.lock().is_ok_and(|m| m.config().enabled));
+    let (mut preload, rag_mode) = if local_search {
+        (routing::head_preload(&head), true)
+    } else {
+        routing::session_preload(&head, &documents)
+    };
     let mut sent = HashMap::new();
     if tier == Tier::Deep {
         preload.extend(build_preload_messages(finals, None, PRELOAD_MESSAGE_CHARS, true));
