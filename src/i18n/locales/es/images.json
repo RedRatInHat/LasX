@@ -18,7 +18,7 @@
     "screen": "Pantalla completa",
     "screenN": "Pantalla {{n}}",
     "draw": "Elegir área",
-    "areaHint": "Arrastra para elegir un área. El marco se verá hasta cambiar de fuente o desactivar las capturas.",
+    "areaHint": "Arrastra la barra para mover el área y los bordes o esquinas para cambiar su tamaño. El botón del marco desactiva las capturas.",
     "outlineFailed": "Windows no pudo excluir el marco de la captura. La fuente no cambió.",
     "noPreview": "Sin vista previa",
     "search": "Buscar ventana o aplicación",

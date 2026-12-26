@@ -18,7 +18,7 @@
     "screen": "Tela inteira",
     "screenN": "Tela {{n}}",
     "draw": "Selecionar área",
-    "areaHint": "Arraste para selecionar uma área. A moldura fica visível até você trocar de fonte ou desativar as capturas.",
+    "areaHint": "Arraste a barra para mover a área e as bordas ou os cantos para redimensioná-la. O botão na moldura desativa as capturas.",
     "outlineFailed": "O Windows não conseguiu excluir a moldura da captura. A fonte não mudou.",
     "noPreview": "Sem prévia",
     "search": "Buscar janela ou aplicativo",

@@ -22,6 +22,7 @@ import {
 } from "./lazyViews";
 import { showToast } from "./stores/toastStore";
 import { unlistenerBag } from "./lib/unlistenerBag";
+import { watchAssistAreaEdits } from "./lib/assistCapture";
 import { meetingIsStarting, meetingRuns } from "./lib/meetingRuns";
 import { SttSetupBlockedError } from "./lib/sttSetup";
 import i18n, { useT } from "./i18n";
@@ -212,10 +213,12 @@ function App() {
       if (store.currentView !== "overlay" && store.currentView !== "settings") store.setCurrentView("overlay");
       showOverlayWindow().catch(() => {});
     };
-    const unlisteners: Array<() => void> = [];
-    listen<ShowMeetingOverlayPayload | null>(SHOW_MEETING_OVERLAY_EVENT, show).then((fn) => unlisteners.push(fn));
-    listen("tray_show_overlay", () => show()).then((fn) => unlisteners.push(fn));
-    return () => unlisteners.forEach((fn) => fn());
+    const bag = unlistenerBag();
+    listen<ShowMeetingOverlayPayload | null>(SHOW_MEETING_OVERLAY_EVENT, show).then(bag.push);
+    listen("tray_show_overlay", () => show()).then(bag.push);
+    // The frame remains interactive while Settings covers the meeting controls.
+    watchAssistAreaEdits().then(bag.push);
+    return bag.stop;
   }, [windowLabel]);
 
   // OVERLAY window: a captured screenshot goes to the Ask box, which Settings

@@ -1,4 +1,7 @@
 import { useLiveAgent } from "./liveAgent";
+import { emit } from "@tauri-apps/api/event";
+import { mockIPC, mockWindows, clearMocks } from "@tauri-apps/api/mocks";
+import { watchAssistAreaEdits } from "./assistCapture";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./ipc", async (importOriginal) => ({
@@ -199,6 +202,43 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
     const sources = { library: true, tools: false };
     expect(runUserAction).toHaveBeenNthCalledWith(1, "Assist", "Detected?", { images: [image], sources });
     expect(runUserAction).toHaveBeenNthCalledWith(2, "Assist", undefined, { images: [next], sources, about });
+  });
+
+  it("uses the new crop, ignores stale edits and never sends a screenshot stopped during capture", async () => {
+    setUp("codex_cli");
+    mockWindows("overlay");
+    mockIPC(() => null, { shouldMockEvents: true });
+    const unlisten = await watchAssistAreaEdits();
+    const monitor = { left: -1440, top: 10, right: 0, bottom: 2570 };
+    const previous = { monitor, display: "d2", crop: { left: 40, top: 90, right: 810, bottom: 690 } };
+    const area = { ...previous, crop: { left: 120, top: 135, right: 920, bottom: 840 } };
+    const change = { meetingId: "m1", previous, area };
+    const selected = { kind: "area" as const, area: previous };
+    try {
+      useMeetingStore.setState({ assistSource: selected });
+      await emit("assist_area_changed", { ...change, meetingId: "ended" });
+      expect(useMeetingStore.getState().assistSource).toBe(selected);
+      await emit("assist_area_changed", change);
+      await emit("assist_area_changed", { ...change, area: null });
+      expect(useMeetingStore.getState().assistSource).toEqual({ kind: "area", area });
+      expect(captureAssistSource).not.toHaveBeenCalled();
+      vi.mocked(captureAssistSource).mockResolvedValueOnce([image]);
+      await runYourAction("Assist", "First");
+      expect(captureAssistSource).toHaveBeenCalledWith({ kind: "area", area });
+      vi.mocked(captureAssistSource).mockImplementationOnce(async () => {
+        await emit("assist_area_changed", { meetingId: "m1", previous: area, area: null });
+        return [image];
+      });
+      await expect(runYourAction("Assist", "Second")).rejects.toThrow();
+      expect(runUserAction).toHaveBeenCalledTimes(1);
+      expect(useMeetingStore.getState().assistSource).toBeNull();
+      await runYourAction("Assist", "Third");
+      expect(captureAssistSource).toHaveBeenCalledTimes(2);
+      expect(runUserAction).toHaveBeenLastCalledWith("Assist", "Third", { sources: { library: true, tools: false } });
+    } finally {
+      unlisten();
+      clearMocks();
+    }
   });
 
   it("checks the actual agent model before taking a frame and routes it to the same agent", async () => {

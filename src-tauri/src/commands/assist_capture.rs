@@ -63,7 +63,7 @@ pub struct WindowChoice {
     minimized: bool,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Area {
     monitor: Rect,
     crop: Rect,
@@ -312,9 +312,11 @@ pub async fn set_assist_outline(
     state: State<'_, AppState>,
     meeting_id: String,
     area: Option<Area>,
+    dark: bool,
+    off_label: String,
 ) -> Result<(), UserError> {
     allowed(&window, &state)?;
-    outline::replace(&app, meeting_id, area).await
+    outline::replace(&app, meeting_id, area, dark, off_label).await
 }
 
 struct Apartment;
@@ -535,9 +537,13 @@ pub async fn capture_assist_source(
 ) -> Result<Vec<ImageAttachment>, UserError> {
     allowed(&window, &state)?;
     let _turn = state.screen_picker.begin().ok_or_else(failed)?;
-    if let Source::Area { area } = &source {
-        outline::check(&app, area).await?;
-    }
+    let pinned = match &source {
+        Source::Area { area } => {
+            outline::check(&app, area).await?;
+            Some(area.clone())
+        }
+        _ => None,
+    };
     let excluded = stealth_commands::window_handles(&app);
     let frames = tokio::task::spawn_blocking(move || match source {
         Source::Window { id } => capture_windows(&[id]),
@@ -548,6 +554,10 @@ pub async fn capture_assist_source(
     .await
     .map_err(|_| failed())??;
     allowed(&window, &state)?;
+    // A frame can move or be dismissed while the worker is encoding the PNG.
+    if let Some(area) = pinned {
+        outline::check(&app, &area).await?;
+    }
     validate_images(&frames).map_err(|_| failed())?;
     Ok(frames)
 }
@@ -716,15 +726,25 @@ mod tests {
         )
         .is_err());
         let bounds = region_rect(monitor, crop).unwrap();
-        let border = outline::Outline::show(bounds).expect("protected, click-through outline");
+        outline::Outline::show(
+            Area {
+                monitor,
+                crop,
+                display: display.clone(),
+            },
+            true,
+            "Off".into(),
+            |_, _| true,
+        )
+        .unwrap();
+        let border = outline::current().unwrap();
         assert!(border.visible_at(bounds));
         assert!(!border.visible_at(monitor));
         unsafe {
             use windows::Win32::Graphics::Dwm::DwmFlush;
             use windows::Win32::UI::WindowsAndMessaging::*;
             let style = GetWindowLongW(border.hwnd, GWL_EXSTYLE) as u32;
-            assert_eq!(style & WS_EX_TRANSPARENT.0, WS_EX_TRANSPARENT.0);
-            assert_eq!(style & WS_EX_NOACTIVATE.0, WS_EX_NOACTIVATE.0);
+            assert_eq!(style & WS_EX_TRANSPARENT.0, 0);
             DwmFlush().unwrap();
         }
         let image = capture_area(Area { monitor, crop, display }, &[]).expect("blue area");
@@ -758,6 +778,7 @@ mod tests {
             "border visible in WGC"
         );
         let hwnd = border.hwnd;
+        border.stop();
         drop(border);
         assert!(!unsafe { IsWindowVisible(hwnd) }.as_bool());
         check(&image, 2);

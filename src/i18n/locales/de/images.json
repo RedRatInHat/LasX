@@ -17,7 +17,7 @@
     "screen": "Ganzer Bildschirm",
     "screenN": "Bildschirm {{n}}",
     "draw": "Bereich wählen",
-    "areaHint": "Ziehe einen Bereich auf. Der Rahmen bleibt bis zum Quellwechsel oder zum Ausschalten der Screenshots sichtbar.",
+    "areaHint": "Ziehen Sie an der Leiste, um den Bereich zu verschieben, oder an den Rändern und Ecken, um die Größe zu ändern. Die Schaltfläche am Rahmen deaktiviert Screenshots.",
     "outlineFailed": "Windows konnte den Rahmen nicht von der Aufnahme ausschließen. Die Quelle blieb unverändert.",
     "noPreview": "Keine Vorschau",
     "search": "Fenster oder App suchen",

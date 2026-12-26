@@ -41,7 +41,7 @@ export function AssistSourcePicker({ meetingId }: { meetingId: string }) {
     if (selection?.kind === "area" || source?.kind === "area") {
       setBusy(true);
       try {
-        await setAssistOutline(meetingId, selection?.kind === "area" ? selection.area : null);
+        await setAssistOutline(meetingId, selection?.kind === "area" ? selection.area : null, t("assist.off"));
       } catch {
         if (current()) showToast(t("assist.outlineFailed"), "error");
         return;

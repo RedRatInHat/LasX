@@ -184,7 +184,7 @@ describe("the source beside Assist on Windows", () => {
     fireEvent.click(tile);
     expect(setAssistOutline).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(button(/^Apply$/)); });
-    expect(setAssistOutline).toHaveBeenCalledWith("m1", null);
+    expect(setAssistOutline).toHaveBeenCalledWith("m1", null, "Turn off");
     expect(useMeetingStore.getState().assistSource).toEqual({ kind: "screen", area, number: 2 });
     expect(captureAssistSource).not.toHaveBeenCalled();
     fireEvent.click(button(/^Assist/));
@@ -214,7 +214,7 @@ describe("the source beside Assist on Windows", () => {
     open();
     await draw();
     expect(setAssistOutline).toHaveBeenCalledTimes(1);
-    expect(setAssistOutline).toHaveBeenCalledWith("m1", area);
+    expect(setAssistOutline).toHaveBeenCalledWith("m1", area, "Turn off");
     expect(useMeetingStore.getState().assistSource).toEqual({ kind: "area", area });
     expect(runUserAction).not.toHaveBeenCalled();
     fireEvent.click(button(/^Assist/));
