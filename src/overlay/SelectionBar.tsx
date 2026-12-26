@@ -3,7 +3,7 @@
 // question about them, and Clear. The same actions as the assistant's buttons,
 // with the same names and keys.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { HelpCircle, Send, X } from "lucide-react";
 import { Tooltip } from "../ui/Tooltip";
 import { useT } from "../i18n";
@@ -15,7 +15,7 @@ import { useMeetingShortcutHints } from "../hooks/useMeetingShortcutHints";
 import { useStreamStore } from "../stores/streamStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useAutoAnswerRunning } from "../lib/autoAnswer";
-import { modeHotkey } from "../lib/hotkeys";
+import { ASK_TOGGLE_EVENT, focusAskRequested, modeHotkey } from "../lib/hotkeys";
 import { askAboutSelection, selectedLinesLabel, SELECTION_MODES } from "../lib/transcriptSelection";
 import type { IntelligenceMode } from "../lib/types";
 
@@ -34,13 +34,19 @@ export function SelectionBar({ count }: { count: number }) {
   // An automatic answer gives way to what you ask for; an answer you asked for does not.
   const locked = streaming && !autoRunning;
   const [askOpen, setAskOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
 
   // The Ask key (Settings > Hotkeys) opens this box while lines are picked.
   useEffect(() => {
-    const toggle = () => setAskOpen((open) => !open);
-    window.addEventListener("nexq:toggle-ask-input", toggle);
-    return () => window.removeEventListener("nexq:toggle-ask-input", toggle);
+    const toggle = (event: Event) => {
+      if (focusAskRequested(event)) {
+        setAskOpen(true);
+        input.current?.focus();
+      } else setAskOpen((open) => !open);
+    };
+    window.addEventListener(ASK_TOGGLE_EVENT, toggle);
+    return () => window.removeEventListener(ASK_TOGGLE_EVENT, toggle);
   }, []);
 
   const modes = useMemo(
@@ -93,6 +99,7 @@ export function SelectionBar({ count }: { count: number }) {
         {askOpen && !locked && (
           <div className="flex items-center gap-1.5 rounded-lg border border-info/20 bg-info/5 px-2 py-1">
             <input
+              ref={input}
               type="text"
               value={typed}
               onChange={(e) => setTyped(e.target.value)}

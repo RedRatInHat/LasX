@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { register, unregister } from "../lib/globalShortcut";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -12,14 +12,15 @@ import { TOGGLE_SETTINGS_EVENT, isOverlayVisible, isWindowShown, meetingShortcut
 import { endMeetingFromThisWindow } from "./useUpdater";
 import i18n from "../i18n";
 import { showToast } from "../stores/toastStore";
-import { useConfigStore } from "../stores/configStore";
+import { shortcutBindingsOf, useConfigStore } from "../stores/configStore";
 import { useRegisteredShortcuts } from "../stores/registeredShortcuts";
 import { normalizeAccelerator } from "../lib/shortcutLabel";
-import { globalShortcutOn, shortcutLabelOf, shortcutName, type GlobalActionId } from "../lib/shortcuts";
+import { GLOBAL_MODE_KEYS, bindingFor, globalShortcutOn, shortcutConflict, shortcutLabelOf, shortcutName, type GlobalActionId } from "../lib/shortcuts";
 import { pressVoiceNote, voiceNoteKeyGate } from "../lib/voiceNote";
 import { useStealthSupported } from "../lib/stealthSupport";
 import { canAttachImages, providerReadsImages } from "../lib/imageAttachments";
-import { forwardChordToEditor, keyBelongsToFocusedControl, modeForKeyEvent } from "../lib/hotkeys";
+import { ASK_TOGGLE_EVENT, HOTKEY_ACTIONS, forwardChordToEditor, keyBelongsToFocusedControl, modeForKeyEvent } from "../lib/hotkeys";
+import type { HotkeyConfig, IntelligenceMode } from "../lib/types";
 import { captureScreenIntoAsk } from "../lib/screenCapture";
 import { askAboutSelection, SELECTION_MODES } from "../lib/transcriptSelection";
 import {
@@ -151,13 +152,37 @@ function pressStealth(): void {
   toggleStealthMode().catch(() => {});
 }
 
-function pressAssist(): void {
-  const visible = useAIActionsStore.getState().configs.actions["Assist"]?.visible !== false;
-  if (visible && !askAboutSelection("Assist")) runYourAction("Assist").catch(() => {});
+function modeVisible(mode: IntelligenceMode): boolean {
+  return useAIActionsStore.getState().configs.actions[mode]?.visible !== false;
+}
+
+/** Both entry points use the same selection, request queue and auto-answer interruption. */
+function pressMode(mode: IntelligenceMode, global: boolean): void {
+  const meeting = useMeetingStore.getState().activeMeeting;
+  if (!meeting || !modeVisible(mode)) return;
+  if (mode === "AskQuestion") {
+    if (global) {
+      // Return to the meeting even if minimized. A second press must keep an open draft.
+      showMeetingOverlay().then(() => {
+        if (useMeetingStore.getState().activeMeeting?.id === meeting.id && modeVisible(mode)) {
+          window.dispatchEvent(new CustomEvent(ASK_TOGGLE_EVENT, { detail: "focus" }));
+        }
+      }).catch(() => {});
+    } else {
+      window.dispatchEvent(new Event(ASK_TOGGLE_EVENT));
+    }
+    return;
+  }
+  if ((SELECTION_MODES as readonly string[]).includes(mode) && askAboutSelection(mode)) return;
+  runYourAction(mode).catch(() => {});
 }
 
 function pressCapture(): void {
   captureScreenIntoAsk().catch(() => {});
+}
+
+function pressAssist(): void {
+  pressMode("Assist", true);
 }
 
 /**
@@ -179,6 +204,7 @@ function useSystemKey(id: GlobalActionId, key: string, active: boolean, onPress:
         await unregister(key).catch(() => {});
         if (cancelled) return;
         await register(key, (event) => {
+          if (cancelled) return;
           if (event.state === "Pressed") onPress(key);
           else onRelease?.(key);
         });
@@ -202,6 +228,21 @@ function useSystemKey(id: GlobalActionId, key: string, active: boolean, onPress:
       }
     };
   }, [configLoaded, id, key, active, onPress, onRelease]);
+}
+
+/** Each action owns a registration, so editing one key leaves the others undisturbed. */
+function useGlobalModeKey(local: Exclude<keyof HotkeyConfig, "mode_assist">, active: boolean) {
+  const id = GLOBAL_MODE_KEYS[local];
+  const { mode } = HOTKEY_ACTIONS.find((action) => action.id === local)!;
+  const visible = useAIActionsStore((s) => s.configs.actions[mode]?.visible !== false);
+  const key = useConfigStore((s) => {
+    if (!active || !visible || !globalShortcutOn(id, s.globalShortcutsOff, s.globalShortcutsOn)) return "";
+    const bindings = shortcutBindingsOf(s);
+    const candidate = bindingFor(id, bindings);
+    return candidate && !shortcutConflict(candidate, id, bindings) ? candidate : "";
+  });
+  const press = useCallback(() => pressMode(mode, true), [mode]);
+  useSystemKey(id, key, active && visible, press);
 }
 
 export function useGlobalShortcut() {
@@ -323,9 +364,14 @@ export function useGlobalShortcut() {
   // that action's handler. It follows the key chosen in Settings > Hotkeys.
   useSystemKey("stealth", stealthShortcut, isLauncher && stealthKeySupported && !off.includes("stealth") && stealthFree, pressStealth);
 
-  // Assist from any app (Space only works while the overlay has focus). Held only during a meeting, by the
-  // overlay window, so the key combination stays free for other apps the rest of the time.
-  useSystemKey("assistAnyApp", assistShortcut, isOverlay && meetingActive && !off.includes("assistAnyApp") && assistFree, pressAssist);
+  // Only the meeting overlay owns action keys. Keep the hook order independent of settings.
+  const meetingKeys = isOverlay && meetingActive;
+  useSystemKey("assistAnyApp", assistShortcut, meetingKeys && isOn("assistAnyApp") && assistFree, pressAssist);
+  useGlobalModeKey("mode_say", meetingKeys);
+  useGlobalModeKey("mode_shorten", meetingKeys);
+  useGlobalModeKey("mode_followup", meetingKeys);
+  useGlobalModeKey("mode_recap", meetingKeys);
+  useGlobalModeKey("mode_ask", meetingKeys);
 
   // Pick an area of the screen into the Ask box. Held only during a meeting, by the overlay window,
   // and only while the chosen AI can read images. Hide from screen share and Assist win a clash. On Wayland
@@ -361,25 +407,13 @@ export function useGlobalShortcut() {
       // stays with a focused button or menu item.
       if (keyBelongsToFocusedControl(e)) return;
 
-      // Check action visibility from the AI actions store
-      const actions = useAIActionsStore.getState().configs.actions;
-      const isVisible = (mode: string) => actions[mode]?.visible !== false;
-
       // The keys come from Settings > Hotkeys (read now, so a change applies at once).
       const mode = modeForKeyEvent(e, useConfigStore.getState().hotkeys);
-      if (!mode || !isVisible(mode)) return;
+      if (!mode || !modeVisible(mode)) return;
       e.preventDefault();
       // Holding the key must not start the action again and again.
       if (e.repeat) return;
-      if (mode === "AskQuestion") {
-        // Open/focus the Ask input instead of triggering generation directly
-        window.dispatchEvent(new Event("nexq:toggle-ask-input"));
-      } else {
-        // Transcript lines picked in the overlay are the subject of Assist, Say and F/U
-        // (like a clicked question card): they go by id, and the request takes them over.
-        if ((SELECTION_MODES as readonly string[]).includes(mode) && askAboutSelection(mode)) return;
-        runYourAction(mode).catch(() => {});
-      }
+      pressMode(mode, false);
     }
 
     window.addEventListener("keydown", handleKeyDown);

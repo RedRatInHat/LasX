@@ -1,4 +1,4 @@
-import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LLMProviderType, Meeting, TranscriptSegment } from "../lib/types";
 
@@ -191,6 +191,106 @@ it("holds the Assist shortcut in the overlay only while a meeting runs", async (
 
   act(() => overlay.setState({ activeMeeting: null }));
   await waitFor(() => expect(shortcuts.has(DEFAULT_ASSIST_SHORTCUT)).toBe(false));
+});
+
+describe("numbered actions from any app", () => {
+  const enabled = ["sayAnyApp", "shortenAnyApp", "followupAnyApp", "recapAnyApp", "askAnyApp"];
+  const keys = [1, 2, 3, 4, 5].map((n) => `CmdOrCtrl+Shift+${n}`);
+  const press = async (key: string) => act(async () => {
+    const handler = shortcuts.get(key)!;
+    handler({ state: "Pressed" });
+    handler({ state: "Released" });
+  });
+
+  it("holds only enabled keys in a running overlay, follows remaps and releases on meeting end", async () => {
+    const launcher = await mountHook("launcher", { globalShortcutsOn: enabled });
+    await act(async () => launcher.setState({ activeMeeting: { id: "m" } as Meeting }));
+    expect(keys.some((key) => shortcuts.has(key))).toBe(false);
+    const overlay = await mountHook("overlay", { globalShortcutsOn: enabled });
+    const { useConfigStore } = await import("../stores/configStore");
+    const { useMeetingShortcutHints } = await import("./useMeetingShortcutHints");
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const { result } = renderHook(() => useMeetingShortcutHints().modeKeys);
+    expect(keys.some((key) => shortcuts.has(key))).toBe(false);
+    await act(async () => overlay.setState({ activeMeeting: { id: "m" } as Meeting }));
+    expect(keys.every((key) => shortcuts.has(key))).toBe(true);
+    expect(result.current).toMatchObject({
+      mode_say: "Ctrl+Shift+1", mode_shorten: "Ctrl+Shift+2", mode_followup: "Ctrl+Shift+3",
+      mode_recap: "Ctrl+Shift+4", mode_ask: "Ctrl+Shift+5",
+    });
+    focus.mockReturnValue(true);
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    expect(result.current).toEqual(useConfigStore.getState().hotkeys);
+    focus.mockReturnValue(false);
+    act(() => { window.dispatchEvent(new Event("blur")); });
+    const first = shortcuts.get(keys[0]);
+    await act(async () => useConfigStore.getState().setShortcut("recapAnyApp", "Alt+F8"));
+    expect(result.current.mode_recap).toBe("Alt+F8");
+    expect(shortcuts.has(keys[3])).toBe(false);
+    act(() => useConfigStore.getState().setGlobalShortcutOn("askAnyApp", false));
+    expect(result.current.mode_ask).toBe("");
+    expect(shortcuts.has(keys[4])).toBe(false);
+    expect(shortcuts.get(keys[0])).toBe(first);
+    act(() => overlay.setState({ activeMeeting: null }));
+    expect([...keys, "Alt+F8"].some((key) => shortcuts.has(key))).toBe(false);
+  });
+
+  it("runs 1–4 once each without focusing NexQ and keeps selected lines for selection-aware modes", async () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const overlay = await mountHook("overlay", { globalShortcutsOn: enabled });
+    const { useTranscriptStore } = await import("../stores/transcriptStore");
+    const actions = await import("../lib/autoAnswer");
+    const run = vi.spyOn(actions, "runYourAction").mockResolvedValue();
+    await act(async () => overlay.setState({ activeMeeting: { id: "m" } as Meeting }));
+    for (const key of keys.slice(0, 4)) await press(key);
+    expect(run.mock.calls).toEqual([["WhatToSay"], ["Shorten"], ["FollowUp"], ["Recap"]]);
+    useTranscriptStore.setState({
+      segments: [{ id: "a", text: "A question?", speaker: "Them", timestamp_ms: 10, is_final: true, confidence: 1 }],
+      selectedSegmentIds: ["a"],
+    });
+    await press(keys[2]);
+    expect(run).toHaveBeenLastCalledWith("FollowUp", undefined, undefined, { segmentIds: ["a"], count: 1 });
+    expect(emitted.some(([event]) => event === "nexq:show_meeting_overlay")).toBe(false);
+  });
+
+  it("brings Ask back and focuses the existing draft without sending or closing it", async () => {
+    const overlay = await mountHook("overlay", { globalShortcutsOn: enabled });
+    const { ModeButtons } = await import("../overlay/ModeButtons");
+    const { container } = render(<><ModeButtons /><input /></>);
+    await act(async () => overlay.setState({ activeMeeting: { id: "ask" } as Meeting }));
+    await press(keys[4]);
+    expect(emitted).toContainEqual(["nexq:show_meeting_overlay", { meetingId: "ask" }]);
+    const input = container.querySelector("textarea")!;
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: "my draft" } });
+    act(() => container.querySelector("input")!.focus());
+    await press(keys[4]);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("my draft");
+    expect(invoked.some(([command]) => command === "generate_assist")).toBe(false);
+  });
+
+  it("leaves disabled, hidden, conflicting and OS-refused keys alone without breaking the others", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    registerFailure.key = keys[0];
+    const overlay = await mountHook("overlay", { globalShortcutsOn: enabled.slice(0, 4) });
+    const { useConfigStore } = await import("../stores/configStore");
+    const { useAIActionsStore } = await import("../stores/aiActionsStore");
+    const { useMeetingShortcutHints } = await import("./useMeetingShortcutHints");
+    const { configs } = useAIActionsStore.getState();
+    const actions = { ...configs.actions, Shorten: { ...configs.actions.Shorten, visible: false } };
+    const { result } = renderHook(() => useMeetingShortcutHints().modeKeys);
+    await act(async () => {
+      useAIActionsStore.setState({ configs: { ...configs, actions } });
+      useConfigStore.getState().setShortcut("followupAnyApp", "CmdOrCtrl+Shift+Space");
+      overlay.setState({ activeMeeting: { id: "test" } as Meeting });
+    });
+    expect(keys.filter((key) => shortcuts.has(key))).toEqual([keys[3]]);
+    expect(result.current).toMatchObject({
+      mode_assist: "Ctrl+Shift+Space", mode_say: "", mode_shorten: "", mode_followup: "", mode_recap: "Ctrl+Shift+4", mode_ask: "",
+    });
+  });
 });
 
 describe("live meeting shortcut hints", () => {
