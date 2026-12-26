@@ -352,7 +352,11 @@ describe("capture screen shortcut", () => {
     expect(result.current).toBe("Ctrl+Shift+S");
     act(() => useConfigStore.setState({ globalShortcutsOff: ["capture"] }));
     expect(result.current).toBe("");
-    await act(async () => useConfigStore.setState({ globalShortcutsOff: [], llmProvider: "codex_cli" }));
+    await act(async () => useConfigStore.setState({ llmProvider: "codex_cli" }));
+    expect(result.current).toBe("");
+    await act(async () => useConfigStore.setState({ globalShortcutsOff: [] }));
+    expect(result.current).toBe("Ctrl+Shift+S");
+    await act(async () => useConfigStore.setState({ llmProvider: "antigravity_cli" }));
     expect(result.current).toBe("");
   });
 
@@ -394,8 +398,8 @@ describe("capture screen shortcut", () => {
     expect(shortcuts.has(DEFAULT_CAPTURE_SHORTCUT)).toBe(false);
   });
 
-  it("captures when pressed, and ignores the key release", async () => {
-    const { overlay, key } = await overlayWithProvider("claude_cli");
+  it.each(["claude_cli", "codex_cli"] as const)("captures on press and ignores release for %s", async (provider) => {
+    const { overlay, key } = await overlayWithProvider(provider);
     act(() => overlay.setState({ activeMeeting: { id: "m1" } as Meeting }));
     await waitFor(() => expect(shortcuts.has(key)).toBe(true));
 
