@@ -1,0 +1,37 @@
+import { create } from "zustand";
+import type { LLMProviderType, TranscriptSegment } from "./types";
+
+export type AgentMode = "assistant" | "autonomous";
+export type AgentPermission = "inherit" | "ask" | "review" | "full";
+export interface AgentCapabilities {
+  assistant: AgentPermission[];
+  autonomous: AgentPermission[];
+  inherited: AgentPermission | null;
+}
+
+export interface AgentRequest {
+  meetingId: string;
+  provider: LLMProviderType;
+  mode: AgentMode;
+  permission: AgentPermission;
+  folder: string | null;
+}
+
+export interface LiveAccess {
+  request: AgentRequest;
+  voice: boolean;
+}
+
+// Deliberately local to the overlay, never persisted or broadcast to other windows.
+export const useLiveAgent = create<{ access: LiveAccess | null }>(() => ({ access: null }));
+
+export function requestForAction(action: string): AgentRequest | undefined {
+  if (action !== "AskQuestion" && action !== "Assist") return;
+  return useLiveAgent.getState().access?.request;
+}
+
+/** A voice command must be a new final microphone line, never loopback or an interim hypothesis. */
+export function voiceTask(line: TranscriptSegment): string | undefined {
+  if (line.speaker !== "User" || !line.is_final || line.pending_text) return;
+  return /^(?:nex\s*q|некс\s*кью)[\s,:;.!?—、，-]+(.+)$/iu.exec(line.text.trim())?.[1]?.trim() || undefined;
+}

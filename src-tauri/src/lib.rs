@@ -931,6 +931,7 @@ pub fn run() {
             llm_commands::get_llm_providers,
             llm_commands::list_openrouter_models,
             // == COMMANDS: intelligence ==
+            intelligence_commands::live_agent_capabilities,
             intelligence_commands::generate_assist,
             intelligence_commands::cancel_generation,
             intelligence_commands::set_auto_trigger,

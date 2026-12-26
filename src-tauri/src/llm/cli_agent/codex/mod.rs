@@ -8,6 +8,7 @@
 //! - [`session`]: `CodexSession`, a `SessionHandle`.
 //! - [`models`]: the model list and sign-in state, read without a model call.
 
+pub(crate) mod access;
 pub mod launch;
 pub mod models;
 pub mod policy;

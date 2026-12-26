@@ -28,6 +28,7 @@ export async function runUserAction(
   customQuestion?: string,
   opts: {
     requestId?: string;
+    agent?: import("./liveAgent").AgentRequest;
     images?: ImageAttachment[];
     /**
      * The Notes / Tools pills when the user asks. Only an answer the user asked
@@ -56,6 +57,7 @@ export async function runUserAction(
   try {
     await generateAssist(mode, customQuestion, {
       requestId,
+      ...(opts.agent ? { agent: opts.agent } : {}),
       scope,
       images: opts.images,
       ...(opts.sources ? { sources: opts.sources } : {}),

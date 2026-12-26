@@ -15,12 +15,12 @@ use serde_json::{json, Map, Value};
 /// `clientInfo.name`; Codex reports it as the thread's `originator`.
 pub const CLIENT_NAME: &str = "nexq";
 
-/// Approval policy of every NexQ thread. `untrusted` asks for anything but
+/// Approval policy of an Interview thread. `untrusted` asks for anything but
 /// Codex's own list of side-effect-free commands, and every ask is answered by
 /// the policy in `policy.rs`.
 pub const APPROVAL_POLICY: &str = "untrusted";
 
-/// Sandbox of every NexQ thread (`SandboxMode`).
+/// Sandbox of an Interview thread (`SandboxMode`).
 pub const SANDBOX_MODE: &str = "read-only";
 
 // ---------------------------------------------------------------------------
@@ -32,12 +32,16 @@ fn request(id: u64, method: &str, params: Value) -> String {
 }
 
 pub fn initialize_request(id: u64, client_version: &str) -> String {
+    initialize_client(id, client_version, false)
+}
+
+pub(super) fn initialize_client(id: u64, client_version: &str, experimental: bool) -> String {
     request(
         id,
         "initialize",
         json!({
             "clientInfo": { "name": CLIENT_NAME, "title": "NexQ", "version": client_version },
-            "capabilities": { "experimentalApi": false },
+            "capabilities": { "experimentalApi": experimental },
         }),
     )
 }
@@ -72,13 +76,18 @@ pub struct ThreadStart {
 }
 
 pub fn thread_start_request(id: u64, t: &ThreadStart) -> String {
+    thread_with_policy(id, t, &json!({"sandbox": SANDBOX_MODE, "approvalPolicy": APPROVAL_POLICY}))
+}
+
+pub(super) fn thread_with_policy(id: u64, t: &ThreadStart, policy: &Value) -> String {
     let mut p = Map::new();
     p.insert("cwd".into(), json!(t.cwd));
     if !t.model.is_empty() {
         p.insert("model".into(), json!(t.model));
     }
-    p.insert("approvalPolicy".into(), json!(APPROVAL_POLICY));
-    p.insert("sandbox".into(), json!(SANDBOX_MODE));
+    for field in ["approvalPolicy", "approvalsReviewer", "sandbox"] {
+        if let Some(value) = policy.get(field) { p.insert(field.into(), value.clone()); }
+    }
     // Nothing of a meeting is kept in the user's Codex history.
     p.insert("ephemeral".into(), json!(true));
     p.insert("serviceName".into(), json!(CLIENT_NAME));
@@ -306,7 +315,7 @@ pub enum Item {
         /// `inProgress`, `completed`, `failed` or `declined`.
         status: String,
     },
-    FileChange { id: String },
+    FileChange { id: String, paths: Vec<String> },
     Other { kind: String },
 }
 
@@ -337,7 +346,11 @@ fn parse_item(v: &Value) -> Item {
             actions: parse_command_actions(v.get("commandActions")),
             status: s("status"),
         },
-        "fileChange" => Item::FileChange { id: s("id") },
+        "fileChange" => Item::FileChange {
+            id: s("id"),
+            paths: v["changes"].as_array().into_iter().flatten()
+                .filter_map(|c| c["path"].as_str().map(str::to_string)).collect(),
+        },
         other => Item::Other { kind: other.to_string() },
     }
 }

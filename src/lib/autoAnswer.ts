@@ -14,6 +14,7 @@ import type { ImageAttachment, SelectionAbout, TurnSignal } from "./types";
 import { useQuestionStore, type AutoAnswerRef } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
 import { isBackendCode } from "./backendMessage";
+import { requestForAction } from "./liveAgent";
 
 /** Longest wait for a stopped answer to let go before the next one starts. */
 export const RELEASE_WAIT_MS = 2000;
@@ -122,15 +123,19 @@ export async function makeWayForYou(): Promise<void> {
  */
 export function runYourAction(mode: string, question?: string, images?: ImageAttachment[], about?: SelectionAbout): Promise<void> {
   let answer: Promise<void> = Promise.resolve();
+  // Snapshot before waiting. A later mode switch must never upgrade an earlier request.
+  const agent = requestForAction(mode);
   // The pills as they are when you ask: a flip while this answer streams is for the next one.
   const sources = requestToggles();
   return inTurn(async () => {
     if (autoAnswerRunning()) await makeWayForYou();
     const opts = {
+      ...(agent ? { agent } : {}),
       ...(images && images.length > 0 ? { images } : {}),
       ...(sources ? { sources } : {}),
       ...(about ? { about } : {}),
     };
+    if (agent && agent !== requestForAction(mode)) return;
     answer = Object.keys(opts).length > 0 ? runUserAction(mode, question, opts) : runUserAction(mode, question);
   }).then(() => answer);
 }

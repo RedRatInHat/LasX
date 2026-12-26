@@ -1214,6 +1214,8 @@ export interface AssistTranscriptSegment {
 }
 
 export interface GenerateAssistOptions {
+  /** Present only on an explicit live meeting agent request. */
+  agent?: import("./liveAgent").AgentRequest;
   /** Identifies the stream; defaults to crypto.randomUUID(). */
   requestId?: string;
   /** Segments to use instead of the live transcript store. */

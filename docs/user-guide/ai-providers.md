@@ -129,7 +129,7 @@ NexQ supports 12 LLM providers. The LLM powers all AI features: Assist, What to 
 
 **Use Claude (subscription, Beta)** if you already pay for Claude Pro or Max and want to use it without an API key. See the [Claude subscription guide](claude-subscription.md).
 
-**Use Antigravity or Codex (subscription, Beta)** the same way if you pay for Google AI or ChatGPT. Install the CLI (Antigravity from antigravity.google, Codex with `npm i -g @openai/codex`), sign in once with the Log in button in Settings > LLM Providers, then pick Fast and Deep models there. NexQ fetches each CLI's current model list every time it starts. Notes folders and MCP servers from Personal Sources work with all three. Antigravity and Codex read your notes only through NexQ's own read-only notes tool, and they can't run commands, write files or search the web. In a meeting, **Ask** supports screenshots and pasted images with Claude, Codex and OpenCode. For Codex and OpenCode, choose a Fast model that reads images. Codex sends the attached images to OpenAI with your question through the signed-in CLI. [How to attach a screenshot](claude-subscription.md#asking-about-something-on-screen).
+**Use Antigravity or Codex (subscription, Beta)** the same way if you pay for Google AI or ChatGPT. Install the CLI (Antigravity from antigravity.google, Codex with `npm i -g @openai/codex`), sign in once with the Log in button in Settings > LLM Providers, then pick Fast and Deep models there. NexQ fetches each CLI's current model list every time it starts. Notes folders and MCP servers from Personal Sources work with all three. In Interview mode Antigravity and Codex read your notes only through NexQ's own read-only notes tool, and they can't run commands, write files or search the web. In a meeting, **Ask** supports screenshots and pasted images with Claude, Codex and OpenCode. For Codex and OpenCode, choose a Fast model that reads images. Codex sends the attached images to OpenAI with your question through the signed-in CLI. [How to attach a screenshot](claude-subscription.md#asking-about-something-on-screen).
 
 On macOS, NexQ looks for Codex on your PATH first and then in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, so it also finds a standard install when you open NexQ from Finder or the Dock. An npm install is started through the native Codex program inside its package, so Node does not have to be on the PATH either.
 
@@ -311,6 +311,32 @@ The Custom provider talks to any service that follows the OpenAI API, not only l
 5. Click **Use Custom for AI responses**.
 
 The same steps work for other OpenAI-compatible services: use the base URL from the service's documentation. If you would rather use one key for many models, choose the **OpenRouter** provider instead of Custom.
+
+## Live agent modes
+
+Select **Interview** in the meeting header. Choose a mode, optionally choose a project folder, and check permissions before applying. These choices affect **Assist** and **Ask**. A new meeting or a provider change restores Interview.
+
+| Mode | Behavior |
+| --- | --- |
+| Interview | Standard NexQ answers and source rules. |
+| Assistant | Uses Fast to inspect accessible files, including files outside the project. Edits and sandbox escapes are disabled at every permission level. |
+| Autonomous | Uses Deep to run commands, edit files and verify results. Include the path and the intended change. |
+
+This version supports computer tasks with the ChatGPT subscription through Codex CLI. Other providers retain Interview. The project folder sets the working directory. Contents of files read by the agent may be sent to the model. Agent tasks receive meeting context and local Library results when enabled. Third-party MCP servers and plugins stay off.
+
+### Permissions
+
+**Use Codex settings** is the default. NexQ reads the CLI configuration for the chosen directory and verifies effective permissions before the task. Your Codex settings stay unchanged. Only supported permissions are offered.
+
+- **Ask me** lets you approve a single read task in Assistant. Autonomous can already edit files in the project. Additional access requests appear in the meeting window. Dismissing a request or waiting two minutes declines it.
+- **Auto-review** delegates eligible requests to [Codex review](https://learn.chatgpt.com/docs/config-file/config-reference), which may deny them.
+- **Full access** keeps Assistant read-only. Autonomous can run commands and edit files across the computer with your account's rights without prompting. Check the chosen project first.
+
+### Giving the agent a task
+
+Open **Ask** and type “In demo.cpp, change return 1 to return 23 and verify the result.” To discuss a spoken request, select its transcript line and press **Assist**. For an edit, use **Ask** and explicitly describe the change. Selected lines provide context. Auto-Answer never performs computer actions for other speakers.
+
+For hands-free operation in an online meeting enable **Microphone commands** and start with “NexQ, …”. Only a new final line from You triggers a task. Use text if transcription is unreliable. Each task gets its own session. Stopping a task does not undo edits. Inspect the files before retrying.
 
 ## Tips
 

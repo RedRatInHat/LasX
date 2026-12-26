@@ -712,3 +712,21 @@ export function onNotesUpdateRequested(handler: () => void): () => void {
   window.addEventListener(NOTES_UPDATE_EVENT, handler);
   return () => window.removeEventListener(NOTES_UPDATE_EVENT, handler);
 }
+
+export interface LiveAgentApproval {
+  id: string;
+  meetingId: string;
+  details: string;
+}
+
+export function onLiveAgentApproval(handler: (request: LiveAgentApproval) => void) {
+  return listen<LiveAgentApproval>("live_agent_approval", (event) => handler(event.payload));
+}
+
+export function onLiveAgentApprovalClosed(handler: (id: string) => void) {
+  return listen<string>("live_agent_approval_closed", (event) => handler(event.payload));
+}
+
+export function answerLiveAgentApproval(id: string, allow: boolean) {
+  return emit(`agent-decision-${id}`, allow);
+}
