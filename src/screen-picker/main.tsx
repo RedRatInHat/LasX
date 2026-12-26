@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ScreenPicker, type PickerFrame, type PickerSelection } from "./ScreenPicker";
 
 interface PickerInfo {
+  live: boolean;
   hint: string;
   width: number;
   height: number;
@@ -29,13 +30,13 @@ const root = ReactDOM.createRoot(document.getElementById("root")!);
 const show = (hint: string, frame: PickerFrame | null) =>
   root.render(
     <React.StrictMode>
-      <ScreenPicker hint={hint} frame={frame} onDrawn={ready} onSelect={select} onWhole={whole} onCancel={cancel} />
+      <ScreenPicker hint={hint} live={frame === null} frame={frame} onDrawn={ready} onSelect={select} onWhole={whole} onCancel={cancel} />
     </React.StrictMode>,
   );
 
-// The picture comes as raw bytes next to the hint; the window is shown by the backend once it is drawn.
-Promise.all([invoke<PickerInfo>("screen_picker_info"), invoke<ArrayBuffer>("screen_picker_frame")])
-  .then(([info, buffer]) => show(info.hint, parseFrame(buffer)))
+// A reusable area is a transparent selection. Never request a desktop frame for it.
+invoke<PickerInfo>("screen_picker_info")
+  .then(async (info) => show(info.hint, info.live ? null : parseFrame(await invoke<ArrayBuffer>("screen_picker_frame"))))
   .catch((error) => {
     console.error("screen picker: couldn't load", error);
   });

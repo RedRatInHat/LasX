@@ -1,6 +1,7 @@
 //! The area picker for "Read screen text" and screenshots.
 //!
-//! A capture starts by grabbing every monitor once (NexQ's own windows left out,
+//! On Windows reusable Assist areas are selected over the live desktop, without grabbing pixels.
+//! A one-shot capture starts by grabbing every monitor once (NexQ's own windows left out,
 //! see `screen_capture_commands`). The frames stay in memory in a [`PickerSlot`]
 //! and one borderless window per monitor shows its frame frozen and dimmed. The
 //! user drags a rectangle inside one monitor (Enter takes the whole monitor the
@@ -61,8 +62,17 @@ pub fn picker_label(session: u64, monitor: usize) -> String {
 /// `(session, monitor index)` of a picker window label.
 pub fn parse_label(label: &str) -> Option<(u64, usize)> {
     let rest = label.strip_prefix(LABEL_PREFIX)?;
+    let rest = rest.strip_prefix("live-").unwrap_or(rest);
     let (session, monitor) = rest.split_once('-')?;
     Some((session.parse().ok()?, monitor.parse().ok()?))
+}
+
+pub(super) fn live_picker(label: &str) -> bool {
+    label.starts_with("screen-picker-live-") && parse_label(label).is_some()
+}
+
+fn live_label(id: u64, index: usize) -> String {
+    format!("{LABEL_PREFIX}live-{id}-{index}")
 }
 
 /// A selection as the picker page sees it: a rectangle in its CSS pixels, and
@@ -158,7 +168,7 @@ fn display_bytes(frame: &Frame) -> Vec<u8> {
 
 /// How a pick ended.
 pub enum Outcome {
-    Picked { frame: Frame, monitor: Rect, crop: Rect },
+    Picked { frame: Option<Frame>, monitor: Rect, crop: Rect },
     Cancelled,
     Failed,
 }
@@ -174,8 +184,15 @@ pub enum Submitted {
 
 struct Shot {
     rect: Rect,
-    frame: Frame,
+    frame: Option<Frame>,
     ready: bool,
+}
+
+impl Shot {
+    fn size(&self) -> (u32, u32) {
+        self.frame.as_ref().map(|f| (f.width, f.height))
+            .unwrap_or_else(|| (self.rect.width() as u32, self.rect.height() as u32))
+    }
 }
 
 struct Session {
@@ -194,6 +211,7 @@ struct Session {
 #[serde(rename_all = "camelCase")]
 pub struct PickerInfo {
     pub hint: String,
+    pub live: bool,
     pub width: u32,
     pub height: u32,
 }
@@ -293,7 +311,7 @@ impl PickerSlot {
     pub fn open(
         &self,
         turn: &PickerTurn<'_>,
-        shots: Vec<(Rect, Frame)>,
+        shots: Vec<(Rect, Option<Frame>)>,
         pointer: usize,
         hint: &str,
     ) -> oneshot::Receiver<Outcome> {
@@ -354,17 +372,19 @@ impl PickerSlot {
         let guard = self.lock();
         let session = guard.as_ref().filter(|s| s.id == id)?;
         let shot = session.shots.get(monitor)?;
+        let (width, height) = shot.size();
         Some(PickerInfo {
             hint: session.hint.clone(),
-            width: shot.frame.width,
-            height: shot.frame.height,
+            live: shot.frame.is_none(),
+            width,
+            height,
         })
     }
 
     pub fn display_frame(&self, id: u64, monitor: usize) -> Option<Vec<u8>> {
         let guard = self.lock();
         let session = guard.as_ref().filter(|s| s.id == id)?;
-        session.shots.get(monitor).map(|s| display_bytes(&s.frame))
+        session.shots.get(monitor)?.frame.as_ref().map(display_bytes)
     }
 
     /// The page of `monitor` has drawn its frame. Returns whether that is the
@@ -403,10 +423,11 @@ impl PickerSlot {
         let Some(shot) = session.shots.get(monitor) else {
             return Submitted::Stale;
         };
-        let Some(area) = selection_to_crop(sel, shot.frame.width, shot.frame.height) else {
+        let (width, height) = shot.size();
+        let Some(area) = selection_to_crop(sel, width, height) else {
             return Submitted::TooSmall;
         };
-        let cropped = crop_frame(&shot.frame, area);
+        let cropped = shot.frame.as_ref().map(|frame| crop_frame(frame, area));
         let monitor = shot.rect;
         let session = guard.take().expect("checked above");
         drop(guard);
@@ -428,7 +449,8 @@ impl PickerSlot {
         drop(guard);
         self.changed.notify_waiters();
         let shot = session.shots.swap_remove(monitor);
-        let crop = Rect { left: 0, top: 0, right: shot.frame.width as i32, bottom: shot.frame.height as i32 };
+        let (width, height) = shot.size();
+        let crop = Rect { left: 0, top: 0, right: width as i32, bottom: height as i32 };
         let _ = session.tx.send(Outcome::Picked { frame: shot.frame, monitor: shot.rect, crop });
         Submitted::Accepted
     }
@@ -494,7 +516,7 @@ pub async fn pick_area(
     slot: &PickerSlot,
     hint: String,
 ) -> Result<Option<Frame>, UserError> {
-    Ok(pick_with_bounds(app, slot, hint).await?.map(|(frame, _, _)| frame))
+    Ok(pick_with_bounds(app, slot, hint, false).await?.and_then(|(frame, _, _)| frame))
 }
 
 /// The same picker for a reusable region. The crop is relative to the selected
@@ -503,14 +525,14 @@ pub(super) async fn pick_with_bounds(
     app: &AppHandle,
     slot: &PickerSlot,
     hint: String,
-) -> Result<Option<(Frame, Rect, Rect)>, UserError> {
+    live: bool,
+) -> Result<Option<(Option<Frame>, Rect, Rect)>, UserError> {
     let Some(turn) = slot.begin() else {
         focus_open_picker(app, slot);
         return Ok(None);
     };
     let id = turn.id;
     let started = turn.started;
-    let windows = stealth_commands::window_handles(app);
     let layout_app = app.clone();
     // Also says a missing permission (macOS) before any window is built.
     let (rects, pointer) = tokio::task::spawn_blocking(move || screen_capture_commands::monitor_layout(&layout_app))
@@ -519,15 +541,19 @@ pub(super) async fn pick_with_bounds(
             log::warn!("screen picker: layout thread failed: {e}");
             failed()
         })??;
-    let grab_rects = rects.clone();
-    let stop = Arc::new(GrabStop::default());
-    let grab_stop = stop.clone();
-    let grab = tokio::task::spawn_blocking(move || {
-        screen_capture_commands::grab_without_nexq(&windows, &grab_rects, &grab_stop)
-    });
-    // The copy can wait on the desktop (a permission prompt): a cancel (Esc in
-    // Ask, the meeting ending) ends the pick at once and tells the grab to stop.
+    // A reusable Assist region needs only coordinates. Leave the desktop live:
+    // no screenshot, window affinity changes or frozen full-screen replacement.
     let grabbing = async {
+        if live {
+            return Some(Ok(Ok(Vec::new())));
+        }
+        let windows = stealth_commands::window_handles(app);
+        let grab_rects = rects.clone();
+        let stop = Arc::new(GrabStop::default());
+        let grab_stop = stop.clone();
+        let grab = tokio::task::spawn_blocking(move || {
+            screen_capture_commands::grab_without_nexq(&windows, &grab_rects, &grab_stop)
+        });
         tokio::select! {
             grabbed = grab => Some(grabbed),
             () = slot.cancelled(id) => {
@@ -536,7 +562,7 @@ pub(super) async fn pick_with_bounds(
             }
         }
     };
-    let build = build_windows(app, id, &rects);
+    let build = build_windows(app, id, &rects, live);
     let (grabbed, built) = tokio::join!(grabbing, build);
     let frames = match grabbed {
         Some(Ok(Ok(frames))) => frames,
@@ -560,7 +586,12 @@ pub(super) async fn pick_with_bounds(
         destroy_windows(app, id, rects.len());
         return Err(failed());
     }
-    let shots: Vec<(Rect, Frame)> = rects.iter().copied().zip(frames).collect();
+    if !live && frames.len() != rects.len() {
+        destroy_windows(app, id, rects.len());
+        return Err(failed());
+    }
+    let mut frames = frames.into_iter();
+    let shots = rects.iter().map(|&rect| (rect, frames.next())).collect();
     let rx = slot.open(&turn, shots, pointer, &hint);
     let previous_focus = platform::foreground_window();
 
@@ -593,12 +624,18 @@ pub(super) async fn pick_with_bounds(
 }
 
 /// Builds one hidden window per monitor, in parallel, each placed exactly on its monitor.
-async fn build_windows(app: &AppHandle, id: u64, rects: &[Rect]) -> Result<(), String> {
+async fn build_windows(app: &AppHandle, id: u64, rects: &[Rect], live: bool) -> Result<(), String> {
     let mut jobs = Vec::with_capacity(rects.len());
     for (index, rect) in rects.iter().copied().enumerate() {
         let app = app.clone();
         jobs.push(tauri::async_runtime::spawn_blocking(move || {
-            build_window(&app, id, index, rect)
+            #[cfg(windows)]
+            return build_window(&app, id, index, rect, live);
+            #[cfg(not(windows))]
+            {
+                let _ = live;
+                build_window(&app, id, index, rect)
+            }
         }));
     }
     let mut first_error = None;
@@ -613,10 +650,10 @@ async fn build_windows(app: &AppHandle, id: u64, rects: &[Rect]) -> Result<(), S
 }
 
 #[cfg(windows)]
-fn build_window(app: &AppHandle, id: u64, index: usize, rect: Rect) -> Result<(), String> {
+fn build_window(app: &AppHandle, id: u64, index: usize, rect: Rect, live: bool) -> Result<(), String> {
     use tauri::{PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
-    let label = picker_label(id, index);
+    let label = if live { live_label(id, index) } else { picker_label(id, index) };
     // The page is a small entry of its own (picker.html), not the app: it
     // loads in a fraction of the time.
     let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("picker.html".into()))
@@ -630,8 +667,8 @@ fn build_window(app: &AppHandle, id: u64, index: usize, rect: Rect) -> Result<()
         .minimizable(false)
         .focused(false)
         .visible(false)
-        // Dark until the frame is drawn: never a white flash.
-        .background_color(tauri::window::Color(8, 8, 10, 255))
+        .transparent(live)
+        .background_color(if live { tauri::window::Color(0, 0, 0, 0) } else { tauri::window::Color(8, 8, 10, 255) })
         .build()
         .map_err(|e| e.to_string())?;
     let size = PhysicalSize::new(rect.width().max(1) as u32, rect.height().max(1) as u32);
@@ -647,6 +684,7 @@ fn build_window(app: &AppHandle, id: u64, index: usize, rect: Rect) -> Result<()
             return Ok(());
         }
     }
+    if live { return Err("area picker could not be placed accurately".into()); }
     log::warn!("screen picker: window {index} did not settle on its monitor");
     Ok(())
 }
@@ -727,7 +765,8 @@ fn build_window(_app: &AppHandle, _id: u64, _index: usize, _rect: Rect) -> Resul
 
 fn destroy_windows(app: &AppHandle, id: u64, count: usize) {
     for index in 0..count {
-        if let Some(window) = app.get_webview_window(&picker_label(id, index)) {
+        if let Some(window) = app.get_webview_window(&picker_label(id, index))
+            .or_else(|| app.get_webview_window(&live_label(id, index))) {
             let _ = window.destroy();
         }
     }
@@ -740,7 +779,8 @@ fn focus_open_picker(app: &AppHandle, slot: &PickerSlot) {
     };
     let Some(rects) = slot.rects(id) else { return };
     let focus = screen_capture_commands::pointer_monitor(app, &rects).unwrap_or(0);
-    if let Some(window) = app.get_webview_window(&picker_label(id, focus)) {
+    if let Some(window) = app.get_webview_window(&picker_label(id, focus))
+        .or_else(|| app.get_webview_window(&live_label(id, focus))) {
         let _ = window.set_focus();
     }
 }
@@ -833,6 +873,14 @@ pub async fn screen_picker_ready(
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
     let (id, monitor) = picker_window(&window)?;
+    #[cfg(windows)]
+    if live_picker(window.label()) {
+        let hwnd = window.hwnd().map_err(UserError::internal)?;
+        if super::assist_capture::protect(windows::Win32::Foundation::HWND(hwnd.0)).is_err() {
+            state.screen_picker.fail(id);
+            return Err(failed());
+        }
+    }
     let Some(focus) = state.screen_picker.mark_ready(id, monitor) else {
         return Ok(());
     };
@@ -1030,7 +1078,7 @@ mod tests {
         pointer: usize,
         hint: &str,
     ) -> (u64, oneshot::Receiver<Outcome>) {
-        let rx = slot.open(turn, shots, pointer, hint);
+        let rx = slot.open(turn, shots.into_iter().map(|(r, f)| (r, Some(f))).collect(), pointer, hint);
         (turn.id, rx)
     }
 
@@ -1177,6 +1225,83 @@ mod tests {
         assert!(slot.begin().is_some(), "the slot is free again");
     }
 
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "opens the protected selection overlay on each attached Windows display, requires embedded assets"]
+    fn live_assist_picker_webviews() {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{GetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE};
+        let mut context = tauri::generate_context!();
+        context.config_mut().app.windows.clear();
+        context.config_mut().identifier = "com.nexq.test.area".to_owned();
+        let app = tauri::Builder::default().any_thread()
+            .manage(AppState::new())
+            .on_page_load(|view, _| stealth_commands::apply_to_new_window(&view.window()))
+            .invoke_handler(tauri::generate_handler![
+                screen_picker_info, screen_picker_frame, screen_picker_ready,
+                screen_picker_submit, screen_picker_cancel, screen_picker_whole
+            ])
+            .setup(|app| {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let state = handle.state::<AppState>();
+                    let slot = &state.screen_picker;
+                    let pick = pick_with_bounds(&handle, slot, "NexQ · Проверка выделения".into(), true);
+                    let inspect = async {
+                        for _ in 0..200 {
+                            tokio::time::sleep(Duration::from_millis(50)).await;
+                            let Some(id) = slot.open_session_id() else { continue };
+                            if !slot.all_ready(id) { continue; }
+                            let Some(rects) = slot.rects(id) else { return false };
+                            for index in 0..rects.len() {
+                                let Some(view) = handle.get_webview_window(&live_label(id, index)) else { return false };
+                                let Ok(hwnd) = view.hwnd() else { return false };
+                                let mut affinity = 0;
+                                if unsafe { GetWindowDisplayAffinity(HWND(hwnd.0), &mut affinity) }.is_err()
+                                    || affinity != WDA_EXCLUDEFROMCAPTURE.0 || slot.display_frame(id, index).is_some() {
+                                    return false;
+                                }
+                            }
+                            eprintln!("Protected live picker on {} monitor(s)", rects.len());
+                            return slot.submit(id, 0, &sel(10., 10., 50., 50., 500., 500.)) == Submitted::Accepted;
+                        }
+                        false
+                    };
+                    let result = tokio::time::timeout(Duration::from_secs(12), async { tokio::join!(pick, inspect) }).await;
+                    let passed = matches!(result, Ok((Ok(Some((None, _, _))), true)));
+                    handle.exit(if passed { 0 } else { 1 });
+                });
+                Ok(())
+            })
+            .build(context).unwrap();
+        let code = app.run_return(|_, event| {
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event {
+                api.prevent_exit();
+            }
+        });
+        assert_eq!(code, 0);
+    }
+
+    #[test]
+    fn a_live_region_returns_only_bounds_and_never_serves_desktop_pixels() {
+        let slot = PickerSlot::new();
+        let turn = slot.begin().unwrap();
+        let id = turn.id;
+        let rect = r(-100, -20, 0, 30);
+        assert_eq!(parse_label(&live_label(id, 0)), Some((id, 0)));
+        assert!(live_picker(&live_label(id, 0)));
+        assert!(!live_picker(&picker_label(id, 0)));
+        let mut rx = slot.open(&turn, vec![(rect, None)], 0, "hint");
+        assert!(slot.info(id, 0).unwrap().live);
+        assert!(slot.display_frame(id, 0).is_none());
+        assert_eq!(slot.submit(id, 0, &sel(10., 5., 20., 10., 50., 25.)), Submitted::Accepted);
+        let Ok(Outcome::Picked { frame: None, monitor, crop }) = rx.try_recv() else {
+            panic!("expected geometry only")
+        };
+        assert_eq!(monitor, rect);
+        assert_eq!(crop, r(20, 10, 60, 30));
+    }
+
     #[test]
     fn a_whole_monitor_pick_hands_over_the_original_frame() {
         let slot = PickerSlot::new();
@@ -1184,7 +1309,7 @@ mod tests {
         let (id, mut rx) = open_session(&slot, &turn, two_monitors(), 1, "hint");
         assert!(slot.is_open());
         assert_eq!(slot.submit_whole(id, 1), Submitted::Accepted);
-        let Ok(Outcome::Picked { frame, monitor, crop }) = rx.try_recv() else {
+        let Ok(Outcome::Picked { frame: Some(frame), monitor, crop }) = rx.try_recv() else {
             panic!("expected a picked frame")
         };
         assert_eq!((frame.width, frame.height), (40, 30));
@@ -1204,7 +1329,7 @@ mod tests {
             slot.submit(id, 0, &sel(10.0, 5.0, 20.0, 10.0, 50.0, 25.0)),
             Submitted::Accepted
         );
-        let Ok(Outcome::Picked { frame, monitor, crop }) = rx.try_recv() else {
+        let Ok(Outcome::Picked { frame: Some(frame), monitor, crop }) = rx.try_recv() else {
             panic!("expected a picked frame")
         };
         assert_eq!((frame.width, frame.height), (40, 20));

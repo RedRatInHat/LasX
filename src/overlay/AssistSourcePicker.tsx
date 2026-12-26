@@ -1,21 +1,21 @@
-import { useEffect, useRef, useState } from "react";
-import { AppWindow, Check, ChevronDown, ChevronLeft, ChevronRight, CircleOff, Layers, RefreshCw, Scan, Search, Square, SquareCheck } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { AppWindow, Check, ChevronDown, CircleOff, Layers, Monitor, RefreshCw, Scan, Search, X } from "lucide-react";
 import { useT } from "../i18n";
 import { imageRefusal, MAX_IMAGES } from "../lib/imageAttachments";
-import { listAssistWindows, pickAssistArea } from "../lib/ipc";
+import { listAssistScreens, listAssistWindows, pickAssistArea, previewAssistWindows, setAssistOutline } from "../lib/ipc";
 import { screenPickerHint } from "../lib/screenCapture";
-import type { AssistSource, AssistWindow } from "../lib/types";
+import type { AssistArea, AssistPreview, AssistScreen, AssistSource, AssistWindow } from "../lib/types";
 import { cn } from "../lib/utils";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { showToast } from "../stores/toastStore";
-import { Button, HelpTip, IconButton, Popover, Tooltip, TruncatedText } from "../ui";
+import { Button, Dialog, HelpTip, IconButton, Tooltip, TruncatedText } from "../ui";
 import { ActionTip } from "./ActionTip";
 import { CHIP_BASE } from "./chipStyles";
 
-const icons = { window: AppWindow, application: Layers, area: Scan };
-const row = "ui-meta h-7 w-full justify-start gap-2 px-2 text-left font-normal text-foreground/90";
-type WindowMode = "window" | "application";
+const icons = { window: AppWindow, application: Layers, screen: Monitor, area: Scan };
+const tabs = ["window", "application", "screen", "area"] as const;
+type Kind = AssistSource["kind"];
 
 function description(source: AssistSource) {
   if (source.kind === "window") return source.window.app + " · " + source.window.title;
@@ -30,42 +30,51 @@ export function AssistSourcePicker({ meetingId }: { meetingId: string }) {
   const source = useMeetingStore((s) => s.assistSource);
   const refusal = useConfigStore(imageRefusal);
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<WindowMode | null>(null);
-  const [picking, setPicking] = useState(false);
-  const anchor = useRef<HTMLButtonElement>(null);
-  const close = () => { setOpen(false); setMode(null); };
+  const [busy, setBusy] = useState(false);
   const current = () => {
     const state = useMeetingStore.getState();
     return state.activeMeeting?.id === meetingId && state.assistSource === source;
   };
-  const choose = (selection: AssistSource | null) => {
+  const choose = async (selection: AssistSource | null) => {
+    if (!current()) return;
+    setOpen(false);
+    if (selection?.kind === "area" || source?.kind === "area") {
+      setBusy(true);
+      try {
+        await setAssistOutline(meetingId, selection?.kind === "area" ? selection.area : null);
+      } catch {
+        if (current()) showToast(t("assist.outlineFailed"), "error");
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
     if (current()) useMeetingStore.setState({ assistSource: selection });
-    close();
   };
   const pickArea = async () => {
-    close();
-    setPicking(true);
+    setOpen(false);
+    setBusy(true);
     try {
       const area = await pickAssistArea(screenPickerHint());
-      if (area) choose({ kind: "area", area });
+      if (area) await choose({ kind: "area", area });
     } catch {
       if (current()) showToast(t("assist.pickFailed"), "error");
     } finally {
-      setPicking(false);
+      setBusy(false);
     }
   };
   const title = t("assist.title");
   const Icon = source ? icons[source.kind] : ChevronDown;
-  const label = source ? t(`assist.${source.kind}`) + (source.kind === "application" ? " · " + source.windows.length : "") : "";
+  const label = source?.kind === "screen" ? t("assist.screenN", { n: source.number })
+    : source ? t(`assist.${source.kind}`) + (source.kind === "application" ? " · " + source.windows.length : "") : "";
   const tip = source ? `${title} · ${label} · ${description(source)}` : title;
-  const list = refusal ? null : mode;
 
   return (
     <>
       <Tooltip content={<ActionTip name={tip} help={refusal ?? t("assist.hint")} />}>
         <button
-          type="button" ref={anchor} aria-haspopup="dialog" aria-expanded={open} aria-label={tip}
-          disabled={picking} onClick={() => open ? close() : setOpen(true)}
+          type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={tip}
+          disabled={busy} onClick={() => setOpen(true)}
           className={cn(CHIP_BASE, "rounded-l-none border-l border-border/60 px-1.5 hover:bg-accent/50",
             source ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")}
         >
@@ -73,149 +82,324 @@ export function AssistSourcePicker({ meetingId }: { meetingId: string }) {
           {source && <>{label}<ChevronDown className="size-3" aria-hidden="true" /></>}
         </button>
       </Tooltip>
-      <Popover
-        key={list ?? "sources"}
-        anchorRef={anchor} align="end" open={open} onClose={close}
-        label={list ? t(`assist.${list}`) : title}
-        className={cn("flex flex-col p-1.5", list ? "w-64" : "w-52")}
-      >
-        <div className="flex min-h-0 flex-col" onKeyDown={(e) => e.stopPropagation()}>
-          {list ? (
-            <WindowList mode={list} source={source} choose={choose} back={() => setMode(null)} />
-          ) : (
-            <>
-              <div className="flex items-center justify-between gap-1 pl-2">
-                <TruncatedText className="ui-meta min-w-0 font-semibold text-muted-foreground" text={title} />
-                <HelpTip label={title} body={t("assist.hint")} />
-              </div>
-              {refusal && <p className="ui-meta px-2 py-1 text-muted-foreground">{refusal}</p>}
-              {(["window", "application", "area"] as const).map((kind) => {
-                const Glyph = icons[kind];
-                const active = source?.kind === kind;
-                return (
-                  <Button key={kind} size="sm" variant="ghost" disabled={!!refusal}
-                    aria-label={t(`assist.${kind}`)} aria-pressed={active}
-                    className={cn(row, active && "h-auto bg-accent/60 py-1")}
-                    onClick={() => kind === "area" ? void pickArea() : setMode(kind)}>
-                    <Glyph size={14} className={active ? "text-primary" : "text-muted-foreground"} aria-hidden />
-                    <span className="min-w-0 flex-1">
-                      {t(`assist.${kind}`)}
-                      {active && <TruncatedText text={description(source)} className="block text-meta text-muted-foreground" />}
-                    </span>
-                    {active ? <Check size={13} className="text-primary" aria-hidden />
-                      : kind !== "area" && <ChevronRight size={13} className="text-muted-foreground/60" aria-hidden />}
-                  </Button>
-                );
-              })}
-              {source && (
-                <div className="mt-1 border-t border-border/40 pt-1">
-                  <Button size="sm" variant="ghost" className={cn(row, "text-muted-foreground")} onClick={() => choose(null)}>
-                    <CircleOff size={14} aria-hidden />{t("assist.off")}
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </Popover>
+      {open && (
+        <Gallery source={source} refusal={refusal} close={() => setOpen(false)} choose={choose} pickArea={pickArea} />
+      )}
     </>
   );
 }
 
-/** Group by executable, then confirm the exact windows. A newly opened window is never opted in. */
-function WindowList({ mode, source, choose, back }: {
-  mode: WindowMode;
-  source: AssistSource | null;
-  choose: (source: AssistSource) => void;
-  back: () => void;
+/** Only visible cards get a local preview. Unmounting drops the cache and stops the queue. */
+function WindowTiles({ items, application, selected, toggle }: {
+  items: AssistWindow[];
+  application: boolean;
+  selected: AssistWindow[];
+  toggle: (item: AssistWindow, checked: boolean) => void;
 }) {
   const t = useT("images");
-  const [items, setItems] = useState<AssistWindow[] | null>(null);
-  const [error, setError] = useState(false);
-  const [revision, setRevision] = useState(0);
-  const [filter, setFilter] = useState("");
-  const [selection, setSelection] = useState<AssistWindow[]>([]);
+  const grid = useRef<HTMLDivElement>(null);
+  const [images, setImages] = useState<Record<string, AssistPreview>>({});
+  const loaded = useRef(new Set<string>());
   useEffect(() => {
-    let stale = false;
-    setItems(null);
-    setError(false);
-    setSelection([]);
-    listAssistWindows().then((windows) => {
-      if (stale) return;
-      setItems(windows);
-      if (mode === "application" && source?.kind === mode) {
-        setSelection(windows.filter((w) => !w.minimized && source.windows.some((s) => s.id === w.id)));
+    if (!grid.current || typeof IntersectionObserver === "undefined") return;
+    let gone = false;
+    let busy = false;
+    const visible = new Set<string>();
+    const load = async () => {
+      if (busy || gone) return;
+      const ids = [...visible].filter((id) => !loaded.current.has(id)).slice(0, 4);
+      if (!ids.length) return;
+      busy = true;
+      const batch = await previewAssistWindows(ids).catch(() => []);
+      if (gone) return;
+      ids.forEach((id) => loaded.current.add(id));
+      setImages((prev) => ({ ...prev, ...Object.fromEntries(batch.map((p) => [p.id, p])) }));
+      busy = false;
+      void load();
+    };
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const id = entry.target.getAttribute("data-window");
+        if (id) entry.isIntersecting ? visible.add(id) : visible.delete(id);
       }
-    }).catch(() => { if (!stale) setError(true); });
-    return () => { stale = true; };
-  }, [mode, source, revision]);
+      void load();
+    });
+    for (const node of grid.current.children) observer.observe(node);
+    return () => { gone = true; observer.disconnect(); };
+  }, [items]);
 
-  const groups = new Map<string, AssistWindow[]>();
-  const query = filter.trim().toLowerCase();
-  for (const w of items ?? []) {
-    if (!`${w.app} ${w.title}`.toLowerCase().includes(query)) continue;
-    const group = groups.get(w.group) ?? [];
-    group.push(w);
-    groups.set(w.group, group);
-  }
-  const application = mode === "application";
-  const toggle = (w: AssistWindow, checked: boolean) => {
-    if (!application) return choose({ kind: "window", window: w });
-    if (checked) setSelection(selection.filter((s) => s.id !== w.id));
-    else setSelection(selection[0]?.group === w.group ? [...selection, w] : [w]);
-  };
-  const title = t(`assist.${mode}`);
   return (
-    <>
-      <div className="flex shrink-0 items-center gap-1">
-        <IconButton aria-label={t("assist.back")} onClick={back}><ChevronLeft size={15} /></IconButton>
-        <span className="ui-meta font-semibold">{title}</span>
-        {application && <HelpTip label={title} body={t("assist.limit", { max: MAX_IMAGES })} />}
-        <Tooltip content={t("assist.refresh")}>
-          <IconButton className="ml-auto" aria-label={t("assist.refresh")} onClick={() => setRevision(revision + 1)}>
-            <RefreshCw size={13} />
-          </IconButton>
-        </Tooltip>
-      </div>
-      <div className="relative mx-1 my-1 shrink-0">
-        <Search size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <input autoFocus type="search" aria-label={t("assist.search")} placeholder={t("assist.search")}
-          className="ui-field ui-focus ui-meta h-7 w-full rounded-md border border-input pl-7 pr-2 outline-none"
-          value={filter} onChange={(e) => setFilter(e.target.value)} />
-      </div>
-      <div className="min-h-0 max-h-40 scroll-pt-5 overflow-y-auto overscroll-contain">
-        {groups.size === 0 && (
-          <p role="status" className="ui-meta p-2 text-muted-foreground">{error ? t("assist.pickFailed") : items ? t("assist.empty") : t("assist.loading")}</p>
+    <div ref={grid} className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8.125rem),1fr))] gap-2">
+      {items.map((w) => {
+        const checked = selected.some((s) => s.id === w.id);
+        const full = !checked && application && selected.length >= MAX_IMAGES && selected[0]?.group === w.group;
+        const image = images[w.id];
+        return (
+          <Tile key={w.id} windowId={w.id} label={w.title} icon={image?.icon} preview={image?.preview}
+            disabled={w.minimized || full} checked={checked} onClick={() => toggle(w, checked)}
+            fallback={w.minimized ? t("assist.minimized") : loaded.current.has(w.id) ? t("assist.noPreview") : t("assist.loading")} />
+        );
+      })}
+    </div>
+  );
+}
+
+function Tile({ windowId, label, detail, preview, icon, fallback, checked, disabled, onClick }: {
+  windowId?: string;
+  label: string;
+  detail?: string;
+  preview?: string | null;
+  icon?: string | null;
+  fallback: string;
+  checked: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const Glyph = windowId ? AppWindow : Monitor;
+  return (
+    <Button variant="ghost" size="sm" data-window={windowId} aria-label={label} aria-pressed={checked}
+      disabled={disabled} onClick={onClick}
+      className={cn("group relative h-auto min-w-0 flex-col gap-1.5 rounded-lg border p-1.5 text-foreground",
+        checked ? "border-primary bg-primary/10 hover:bg-primary/15" : "border-border/60 bg-muted/20 hover:border-primary/60")}>
+      <span className={cn("flex w-full items-center justify-center overflow-hidden rounded bg-background/80",
+        windowId ? "aspect-video [@media(max-height:300px)]:aspect-[2.5]"
+          : "h-[clamp(5rem,37vh,12rem)] [@media(max-height:350px)]:h-[clamp(2.25rem,calc(100vh-248px),6rem)]")}>
+        {preview ? <img alt="" draggable={false} src={preview} className="h-full w-full object-contain" /> : (
+          <span className="ui-meta flex flex-col items-center gap-1 whitespace-normal text-muted-foreground">
+            <Glyph size={20} strokeWidth={1.5} aria-hidden />{fallback}
+          </span>
         )}
-        {[...groups].map(([group, windows]) => (
-          <div key={group} role="group" aria-label={windows[0].app}>
-            <TruncatedText text={windows[0].app} className="sticky top-0 z-10 block h-5 bg-popover px-2 pt-0.5 text-meta font-semibold text-muted-foreground" />
-            {windows.map((w) => {
-              const checked = application ? selection.some((s) => s.id === w.id) : source?.kind === "window" && source.window.id === w.id;
-              const full = !checked && selection.length >= MAX_IMAGES && selection[0]?.group === w.group;
-              const Mark = checked ? SquareCheck : Square;
-              return (
-                <Button size="sm" variant="ghost" key={w.id} className={cn(row, "flex h-6", checked && "bg-accent/60")}
-                  disabled={w.minimized || full} aria-pressed={checked} onClick={() => toggle(w, checked)}>
-                  {application && <Mark size={14} className={checked ? "text-primary" : "text-muted-foreground/60"} aria-hidden />}
-                  <TruncatedText text={w.title} className="min-w-0 flex-1" />
-                  {!application && checked && <Check size={13} className="text-primary" aria-hidden />}
-                  {w.minimized && <span className="text-meta text-muted-foreground">{t("assist.minimized")}</span>}
-                </Button>
-              );
-            })}
-          </div>
-        ))}
+      </span>
+      <span className="flex w-full min-w-0 items-center justify-center gap-1.5 px-0.5">
+        {icon ? <img alt="" draggable={false} src={icon} className="size-3.5 shrink-0" />
+          : <Glyph size={14} className="shrink-0 text-muted-foreground" aria-hidden />}
+        <TruncatedText text={label} className={cn("ui-meta min-w-0", windowId && "flex-1 text-left")} />
+      </span>
+      {detail && <span className="text-meta tabular-nums text-muted-foreground [@media(max-height:300px)]:hidden">{detail}</span>}
+      {checked && <span className="ui-solid absolute right-2 top-2 rounded-full p-0.5 shadow">
+        <Check size={14} strokeWidth={3} aria-hidden />
+      </span>}
+    </Button>
+  );
+}
+
+function AreaDiagram({ area }: { area?: AssistArea }) {
+  const t = useT("images");
+  const { monitor, crop } = area ?? {};
+  const width = monitor ? monitor.right - monitor.left : 16;
+  const height = monitor ? monitor.bottom - monitor.top : 9;
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-2 text-center [@media(max-height:350px)]:gap-1 [@media(max-height:350px)]:py-0">
+      <div className="relative rounded-md border border-border bg-background/80 [@media(max-height:350px)]:hidden"
+        style={{ width: `min(100%, 14rem, ${Math.min(3, width / height) * 22}vh)`, aspectRatio: width / height }}>
+        <span className="absolute rounded-sm border-2 border-dashed border-primary bg-primary/15"
+          style={crop ? {
+            left: `${crop.left / width * 100}%`, top: `${crop.top / height * 100}%`,
+            width: `${(crop.right - crop.left) / width * 100}%`, height: `${(crop.bottom - crop.top) / height * 100}%`,
+          } : { inset: "18% 15% 25% 24%" }} />
       </div>
-      {application && (
-        <div className="mt-1 flex shrink-0 items-center gap-2 border-t border-border/40 pl-2 pt-1">
-          <span className="ui-meta tabular-nums text-muted-foreground" role="status">{selection.length} / {MAX_IMAGES}</span>
-          <Button className="ui-meta ml-auto" size="sm" variant="quiet" disabled={!selection.length}
-            onClick={() => choose({ kind: "application", windows: selection })}>
-            <Check size={13} aria-hidden />{t("assist.apply")}
-          </Button>
+      {area && <span className="ui-meta font-medium tabular-nums">{description({ kind: "area", area })}</span>}
+      <p className="ui-meta max-w-xs text-muted-foreground">{t("assist.areaHint")}</p>
+    </div>
+  );
+}
+
+function Gallery({ source, refusal, close, choose, pickArea }: {
+  source: AssistSource | null;
+  refusal: string | null;
+  close: () => void;
+  choose: (source: AssistSource | null) => void;
+  pickArea: () => void;
+}) {
+  const t = useT("images");
+  const title = t("assist.title");
+  const id = useId();
+  const [mode, setMode] = useState<Kind>(source?.kind ?? "window");
+  const [filter, setFilter] = useState("");
+  const [search, setSearch] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [windows, setWindows] = useState<AssistWindow[]>([]);
+  const [screens, setScreens] = useState<AssistScreen[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [draft, setDraft] = useState<AssistSource | null>(source);
+  const activeTab = useRef<HTMLButtonElement>(null);
+  const application = mode === "application";
+  const windowMode = mode === "window" || application;
+  const collection = windowMode ? "windows" : mode;
+  const selected = draft?.kind !== mode ? [] : draft.kind === "window" ? [draft.window]
+    : draft.kind === "application" ? draft.windows : [];
+  const items = useMemo(() => {
+    const query = filter.trim().toLowerCase();
+    const matches = windows.filter((w) => `${w.app} ${w.title}`.toLowerCase().includes(query));
+    return application ? matches.sort((a, b) => a.app.localeCompare(b.app) || a.group.localeCompare(b.group)) : matches;
+  }, [windows, filter, application]);
+
+  useEffect(() => {
+    if (refusal || collection === "area") return;
+    let stale = false;
+    setLoading(true);
+    setError(false);
+    // Defer until the panel is mounted. A discarded Strict Mode render must
+    // not reserve the exclusive desktop picker or read any pixels.
+    const load = async () => {
+      if (stale) return;
+      try {
+        if (collection === "screen") {
+          const result = await listAssistScreens();
+          if (!stale) setScreens(result);
+        } else {
+          const result = await listAssistWindows();
+          if (!stale) setWindows(result);
+        }
+      } catch {
+        if (!stale) setError(true);
+      } finally {
+        if (!stale) setLoading(false);
+      }
+    };
+    queueMicrotask(load);
+    return () => { stale = true; };
+  }, [collection, revision, refusal]);
+
+  const toggle = (w: AssistWindow, checked: boolean) => {
+    if (!application) return setDraft({ kind: "window", window: w });
+    const next = checked ? selected.filter((s) => s.id !== w.id)
+      : selected[0]?.group === w.group ? [...selected, w] : [w];
+    setDraft(next.length ? { kind: "application", windows: next } : null);
+  };
+  const switchTab = (kind: Kind) => {
+    if (kind === mode) return;
+    if (!windowMode || kind === "area" || kind === "screen") {
+      setFilter("");
+      setScreens([]);
+      setSearch(false);
+      setLoading(true);
+    }
+    setMode(kind);
+    setDraft(source?.kind === kind ? source : null);
+  };
+  const screenIndex = draft?.kind === "screen" ? screens.findIndex(({ area }) =>
+    area.display === draft.area.display && area.monitor.left === draft.area.monitor.left &&
+    area.monitor.top === draft.area.monitor.top && area.monitor.right === draft.area.monitor.right &&
+    area.monitor.bottom === draft.area.monitor.bottom) : -1;
+  const valid = mode === "screen" ? screenIndex >= 0
+    : selected.length > 0 && selected.every((s) => windows.some((w) => w.id === s.id && !w.minimized));
+  const status = error ? t("assist.pickFailed") : loading ? t("assist.loading")
+    : windowMode ? !items.length && t("assist.empty") : !screens.length && t("assist.pickFailed");
+
+  const header = (
+    <div className="-mt-2">
+      <div className="mb-1.5 flex h-7 items-center gap-1">
+        {search && windowMode ? (
+          <>
+            <Search size={14} className="shrink-0 text-muted-foreground" aria-hidden />
+            <input type="search" autoFocus aria-label={t("assist.search")} placeholder={t("assist.search")}
+              className="ui-field ui-focus ui-meta h-7 min-w-0 flex-1 rounded-md border border-input px-2 outline-none"
+              value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <IconButton aria-label={t("common:titleBar.close")} onClick={() => { setFilter(""); setSearch(false); }}>
+              <X size={14} />
+            </IconButton>
+          </>
+        ) : (
+          <>
+            <TruncatedText className="ui-body min-w-0 font-semibold" text={title} />
+            <HelpTip label={title} body={application ? t("assist.limit", { max: MAX_IMAGES }) : t("assist.hint")} />
+            <span className="flex-1" />
+            {!refusal && windowMode && (
+              <Tooltip content={t("assist.search")}>
+                <IconButton aria-label={t("assist.search")} onClick={() => setSearch(true)}><Search size={15} /></IconButton>
+              </Tooltip>
+            )}
+          </>
+        )}
+        {!refusal && mode !== "area" && (
+          <Tooltip content={t("assist.refresh")}>
+            <IconButton aria-label={t("assist.refresh")} disabled={loading}
+              onClick={() => { setDraft(null); setRevision(revision + 1); }}>
+              <RefreshCw size={14} className={loading ? "animate-spin" : undefined} />
+            </IconButton>
+          </Tooltip>
+        )}
+      </div>
+      {!refusal && (
+        <div className="-mb-2 flex border-b border-border" role="tablist" aria-label={title}>
+          {tabs.map((kind, index) => {
+            const active = kind === mode;
+            const Glyph = icons[kind];
+            const label = t(`assist.${kind}`);
+            return (
+              <Button key={kind} ref={active ? activeTab : undefined} size="sm" variant="ghost" role="tab"
+                id={id + kind} aria-selected={active} aria-controls={id} aria-label={label} tabIndex={active ? 0 : -1}
+                className={cn("ui-meta -mb-px h-8 min-w-0 flex-auto shrink gap-1 rounded-none border-b-2 px-1",
+                  active ? "border-primary text-foreground" : "border-transparent")}
+                onClick={() => switchTab(kind)}
+                onKeyDown={(event) => {
+                  const next = event.key === "ArrowRight" ? (index + 1) % tabs.length
+                    : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length
+                    : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
+                  if (next < 0) return;
+                  event.preventDefault();
+                  document.getElementById(id + tabs[next])?.focus();
+                  switchTab(tabs[next]);
+                }}>
+                <Glyph size={14} aria-hidden className="hidden shrink-0 min-[480px]:block" />
+                <TruncatedText text={label} className="min-w-0" />
+              </Button>
+            );
+          })}
         </div>
       )}
+    </div>
+  );
+
+  const footer = (
+    <>
+      {source && (
+        <Button size="sm" variant="ghost" aria-label={t("assist.off")} className="ui-meta mr-auto px-1.5"
+          onClick={() => choose(null)}>
+          <CircleOff size={14} aria-hidden /><span className="hidden min-[410px]:inline">{t("assist.off")}</span>
+        </Button>
+      )}
+      {!refusal && application && (
+        <span className="ui-meta mr-auto flex min-w-0 items-center gap-1.5 tabular-nums text-muted-foreground">
+          {selected[0] && <TruncatedText text={selected[0].app} className="hidden min-w-0 min-[470px]:block" />}
+          <span className="shrink-0" role="status">{selected.length} / {MAX_IMAGES}</span>
+        </span>
+      )}
+      <Button size="sm" variant="quiet" className="ui-meta" onClick={close}>{t("common:cancel")}</Button>
+      {!refusal && (mode === "area" ? (
+        <Button size="sm" variant="primary" className="ui-meta" onClick={pickArea}>{t("assist.draw")}</Button>
+      ) : (
+        <Button size="sm" variant="primary" className="ui-meta disabled:opacity-50"
+          disabled={loading || error || !valid} onClick={() => choose(draft)}>
+          {t("assist.apply")}
+        </Button>
+      ))}
     </>
+  );
+
+  return (
+    <div className="contents" onKeyDown={(event) => event.stopPropagation()}>
+      <Dialog open onClose={close} size="lg" title={title} initialFocusRef={activeTab} header={header} footer={footer}>
+        {refusal ? <p className="ui-body text-muted-foreground">{refusal}</p> : (
+          <div role="tabpanel" id={id} aria-labelledby={id + mode} className="max-h-[19rem] [@media(max-height:350px)]:-my-1">
+            {mode === "area" ? <AreaDiagram area={source?.kind === "area" ? source.area : undefined} />
+              : status ? <p className="ui-meta py-10 text-center text-muted-foreground" role="status">{status}</p>
+              : windowMode ? (
+                <WindowTiles items={items} application={application} selected={selected} toggle={toggle} />
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  {screens.map(({ area, preview }, i) => (
+                    <Tile key={area.display} label={t("assist.screenN", { n: i + 1 })} preview={preview}
+                      detail={`${area.crop.right} × ${area.crop.bottom}`} fallback={t("assist.noPreview")}
+                      checked={i === screenIndex} onClick={() => setDraft({ kind: "screen", area, number: i + 1 })} />
+                  ))}
+                </div>
+              )}
+          </div>
+        )}
+      </Dialog>
+    </div>
   );
 }

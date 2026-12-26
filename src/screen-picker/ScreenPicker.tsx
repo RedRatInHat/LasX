@@ -19,6 +19,8 @@ interface Props {
   hint: string;
   /** The monitor's picture. Without it the window stays dark (tests, or while loading). */
   frame?: PickerFrame | null;
+  /** A reusable Assist region is drawn directly over the live desktop. */
+  live?: boolean;
   /** Called once the picture is on screen. */
   onDrawn?: () => void;
   /** A rectangle was dropped. Resolves false when the backend found it too small. */
@@ -37,7 +39,7 @@ const SCRIM = "rgba(0, 0, 0, 0.5)";
  */
 export const DRAWN_FALLBACK_MS = 100;
 
-const rootStyle: CSSProperties = { position: "fixed", inset: 0, overflow: "hidden", cursor: "crosshair", background: "#08080a" };
+const rootStyle: CSSProperties = { position: "fixed", inset: 0, overflow: "hidden", cursor: "crosshair", backgroundColor: "#08080a" };
 const fill: CSSProperties = { position: "absolute", inset: 0 };
 
 function FrameCanvas({ frame, onDrawn }: { frame: PickerFrame; onDrawn?: () => void }) {
@@ -81,10 +83,17 @@ function FrameCanvas({ frame, onDrawn }: { frame: PickerFrame; onDrawn?: () => v
  * with its size), let go to take it; Enter takes the whole screen, Esc or a right
  * click cancels. A drag under 8 x 8 pixels is ignored and the picker stays open.
  */
-export function ScreenPicker({ hint, frame, onDrawn, onSelect, onWhole, onCancel }: Props) {
+export function ScreenPicker({ hint, frame, live = false, onDrawn, onSelect, onWhole, onCancel }: Props) {
   const [rect, setRect] = useState<PickRect | null>(null);
   const [dragging, setDragging] = useState(false);
   const start = useRef<Point | null>(null);
+  const scrim = live ? "rgba(0, 0, 0, 0.18)" : SCRIM;
+  const selectionBorder = live ? "2px solid rgba(53, 179, 255, 0.9)" : "1px solid rgba(255, 255, 255, 0.92)";
+  useLayoutEffect(() => {
+    if (!live) return;
+    const ready = setTimeout(() => onDrawn?.(), 0);
+    return () => clearTimeout(ready);
+  }, [live, onDrawn]);
   const finished = useRef(false);
   const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
 
@@ -165,7 +174,7 @@ export function ScreenPicker({ hint, frame, onDrawn, onSelect, onWhole, onCancel
       data-testid="screen-picker"
       role="application"
       aria-label={hint}
-      style={rootStyle}
+      style={live ? { ...rootStyle, backgroundColor: "transparent" } : rootStyle}
       onMouseDown={onMouseDown}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -183,13 +192,13 @@ export function ScreenPicker({ hint, frame, onDrawn, onSelect, onWhole, onCancel
             width: rect.width,
             height: rect.height,
             boxSizing: "border-box",
-            border: "1px solid rgba(255, 255, 255, 0.92)",
-            boxShadow: `0 0 0 100vmax ${SCRIM}`,
+            border: selectionBorder,
+            boxShadow: `0 0 0 100vmax ${scrim}`,
             pointerEvents: "none",
           }}
         />
       ) : (
-        <div style={{ ...fill, background: SCRIM, pointerEvents: "none" }} />
+        <div style={{ ...fill, background: scrim, pointerEvents: "none" }} />
       )}
       {rect && label && (
         <div

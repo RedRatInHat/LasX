@@ -1293,7 +1293,20 @@ export interface AssistArea {
   display: string;
 }
 
+/** Transient thumbnails belong to the open picker only. */
+export interface AssistPreview {
+  id: string;
+  icon: string | null;
+  preview: string | null;
+}
+
+export interface AssistScreen {
+  area: AssistArea;
+  preview: string | null;
+}
+
 export type AssistSource =
+  | { kind: "screen"; area: AssistArea; number: number }
   | { kind: "window"; window: AssistWindow }
   | { kind: "application"; windows: AssistWindow[] }
   | { kind: "area"; area: AssistArea };

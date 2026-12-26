@@ -632,7 +632,7 @@ pub(crate) fn past_transcript_changed(state: &AppState, meeting_id: &str) {
     });
 }
 
-fn live_meeting_is(state: &AppState, meeting_id: &str) -> bool {
+pub(super) fn live_meeting_is(state: &AppState, meeting_id: &str) -> bool {
     state.live_meeting.lock().ok().is_some_and(|m| m.as_ref().is_some_and(|m| m.id == meeting_id))
 }
 
@@ -907,6 +907,8 @@ pub async fn end_meeting(
     tauri::async_runtime::spawn_blocking(move || crate::voice_note::show_kept(&note_app));
     // An open screen area picker belongs to the meeting that just ended.
     state.screen_picker.cancel();
+    #[cfg(windows)]
+    super::assist_capture::clear_outline(&app);
     if let Ok(mut live) = state.live_meeting.lock() {
         if live.as_ref().map(|m| m.id == meeting_id).unwrap_or(true) {
             *live = None;
