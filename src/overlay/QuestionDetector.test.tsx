@@ -205,7 +205,7 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
     expect(runUserAction).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["assistant", "autonomous"] as const)("a click in %s takes over the same automatic question with agent access", async (mode) => {
+  it.each(["assistant", "autonomous"] as const)("a confirmed turn runs once in %s without a click or screen capture", async (mode) => {
     vi.useFakeTimers();
     setAutoTrigger(true);
     answersRunUntilStopped();
@@ -213,14 +213,16 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
     useLiveAgent.setState({ access: { request, voice: false } });
     render(<QuestionDetector />);
     const question = "Где находится проект?";
+    send(turnLine(question, "eager_end"));
+    await settle();
+    expect(runUserAction).not.toHaveBeenCalled();
     send(turnLine(question, "end"));
     await settle();
-    expect(vi.mocked(runUserAction).mock.calls[0][2]?.agent).toBeUndefined();
+    expect(runUserAction).toHaveBeenCalledWith("Assist", question, { requestId: expect.any(String), agent: request });
     fireEvent.click(screen.getByText(/Где находится проект/));
     await settle();
-    expect(cancelGeneration).toHaveBeenCalledWith(requestOf(0));
-    expect(runUserAction).toHaveBeenCalledTimes(2);
-    expect(runUserAction).toHaveBeenLastCalledWith("Assist", question, expect.objectContaining({ agent: request }));
+    expect(cancelGeneration).not.toHaveBeenCalled();
+    expect(runUserAction).toHaveBeenCalledTimes(1);
     expect(useQuestionStore.getState().questions[0].assisted).toBe(true);
   });
 
@@ -250,6 +252,31 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
 });
 
 describe("Auto-Answer without turn signals (Deepgram Nova and the others)", () => {
+  it.each(["assistant", "autonomous"] as const)("GigaAM silence triggers %s with the selected permission and working folder", async (mode) => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    const request = { meetingId: "m", provider: "codex_cli", mode, permission: "full", folder: "/example/project" } as const;
+    useLiveAgent.setState({ access: { request, voice: false } });
+    const question = "Где находится проект?";
+    useTranscriptStore.setState({ segments: [seg(question)] });
+    render(<QuestionDetector />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    await settle();
+    expect(runUserAction).toHaveBeenCalledExactlyOnceWith("Assist", question, { requestId: expect.any(String), agent: request });
+  });
+
+  it("does not grant new permissions to a pending question from Interview", async () => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    useTranscriptStore.setState({ segments: [seg("Где находится проект?")] });
+    render(<QuestionDetector />);
+    const request = { meetingId: "m", provider: "codex_cli", mode: "autonomous", permission: "full", folder: null } as const;
+    useLiveAgent.setState({ access: { request, voice: false } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    await settle();
+    expect(runUserAction).not.toHaveBeenCalled();
+  });
+
   it("a refused automatic answer leaves the question to click, not marked answered", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);

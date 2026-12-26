@@ -108,7 +108,9 @@ function startAutoAnswer(question: DetectedQuestion, segmentId: string | undefin
   }
   if (segmentId !== undefined) store.answerLine(question, segmentId);
   const requestId = crypto.randomUUID();
-  const done = runUserAction("Assist", question.text, { requestId }).catch((err) => {
+  // Share the active mode and its execution permissions, never the manual screen capture.
+  const agent = requestForAction("Assist");
+  const done = runUserAction("Assist", question.text, { requestId, ...(agent ? { agent } : {}) }).catch((err) => {
     // Refused: an answer started elsewhere in the meantime.
     if (!isRefused(err)) return;
     const now = useQuestionStore.getState();
@@ -116,13 +118,14 @@ function startAutoAnswer(question: DetectedQuestion, segmentId: string | undefin
     if (now.autoAnswer?.requestId === requestId) now.setAutoAnswer(null);
     logAutoAnswer("held");
   });
-  if (segmentId !== undefined) store.setAutoAnswer({ requestId, segmentId, question: question.text, early, done });
+  if (segmentId !== undefined) store.setAutoAnswer({ requestId, segmentId, question: question.text, early, done, agent: !!agent });
   logAutoAnswer(early ? "early" : "answered", detail);
 }
 
 /** Auto-Answer for a line that carries the provider's turn signal. */
 async function onTurnSignal(seg: TranscriptSegment, signalAt: number) {
   if (!seg.turn || !useAIActionsStore.getState().configs.globalDefaults.autoTrigger) return;
+  if (requestForAction("Assist") && seg.turn !== "end") return;
   const store = useQuestionStore.getState();
   const sentence = lastSentence(seg.text);
   const question = sentence && looksLikeQuestion(sentence) ? sentence : null;
@@ -193,7 +196,8 @@ export function QuestionDetector() {
       if (!segment.turn || !isOtherParty(segment.speaker)) return;
       useQuestionStore.getState().markTurnLine(segment.id);
       const at = Date.now();
-      void inTurn(() => onTurnSignal(segment, at));
+      const agent = requestForAction("Assist");
+      void inTurn(() => agent === requestForAction("Assist") ? onTurnSignal(segment, at) : undefined);
     };
     const updates = onTranscriptUpdate(onLine);
     const finals = onTranscriptFinal(onLine);
@@ -220,7 +224,7 @@ export function QuestionDetector() {
           store.setAutoAnswer(null);
           store.reviseLine(seg.id, sentence);
           logAutoAnswer("withdrawn");
-          void inTurn(() => stopAutoAnswer(ref));
+          if (!ref.agent) void inTurn(() => stopAutoAnswer(ref));
         }
       }
     }
@@ -234,10 +238,10 @@ export function QuestionDetector() {
   const handleAssist = useCallback((index: number) => {
     const question = questions[index];
     if (!question) return;
-    // An automatic answer never has computer access. A deliberate click in
-    // an agent mode is a different request even when the text is identical.
+    // Clicking the same card must not replay a running agent task.
     const store = useQuestionStore.getState();
-    if (autoAnswerRunning() && sameQuestion(store.autoAnswer?.question, question.text) && !requestForAction("Assist")) return;
+    if (sameQuestion(store.autoAnswer?.question, question.text) &&
+        (store.autoAnswer?.agent ? answerRunning() : autoAnswerRunning() && !requestForAction("Assist"))) return;
     store.markAssisted(index);
     runYourAction("Assist", question.text).catch((err) => {
       // No answer came, so it stays a card to click.
@@ -272,7 +276,10 @@ export function QuestionDetector() {
   }, []);
   useEffect(() => {
     if (!waiting) return;
-    const timer = setTimeout(() => void inTurn(autoAssist), AUTO_TRIGGER_DELAY_MS);
+    const agent = requestForAction("Assist");
+    const timer = setTimeout(() => void inTurn(() => {
+      if (agent === requestForAction("Assist")) autoAssist();
+    }), AUTO_TRIGGER_DELAY_MS);
     return () => clearTimeout(timer);
   }, [waiting, latest?.text, otherPartyActivity, autoAssist]);
 

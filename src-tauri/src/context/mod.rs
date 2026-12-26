@@ -710,14 +710,15 @@ impl ContextManager {
     /// documents (empty when `include_documents` is false: the Library pill
     /// was off). Together they are [`get_assembled_context_for`] (without the
     /// documents when they are left out).
-    pub fn assembled_parts_for(&self, ctx: &ScopedContext, include_documents: bool) -> (String, String) {
+    /// For agent requests only the reference data belongs in the preload.
+    pub fn assembled_parts_for(&self, ctx: &ScopedContext, include_documents: bool, include_instructions: bool) -> (String, String) {
         let mut head: Vec<String> = Vec::new();
-        if !self.custom_instructions.is_empty() {
+        if include_instructions && !self.custom_instructions.is_empty() {
             head.push(format!("## Custom Instructions
 {}
 ", self.custom_instructions));
         }
-        if !ctx.scope.instructions.trim().is_empty() {
+        if include_instructions && !ctx.scope.instructions.trim().is_empty() {
             head.push(format!("## Workspace Instructions
 {}
 ", ctx.scope.instructions.trim()));
@@ -983,16 +984,30 @@ mod tests {
     fn the_head_always_has_the_instructions_and_points_and_the_documents_leave_with_the_pill() {
         let m = manager_with(&[("a", "CANARY_DOC_A"), ("b", "CANARY_DOC_B")]);
         let ctx = scoped(&["a"], "CANARY_WS_RULES", &[("Opening", "CANARY_POINT")]);
-        let (head, docs) = m.assembled_parts_for(&ctx, true);
+        let (head, docs) = m.assembled_parts_for(&ctx, true, true);
         assert!(head.contains("CANARY_WS_RULES") && head.contains("CANARY_POINT") && !head.contains("CANARY_DOC_A"));
         assert!(docs.contains("CANARY_DOC_A") && !docs.contains("CANARY_DOC_B"), "another workspace's document never appears");
         // Knowledge off: no document text at all; the points and instructions stay
-        let (head, docs) = m.assembled_parts_for(&ctx, false);
+        let (head, docs) = m.assembled_parts_for(&ctx, false, true);
         assert!(docs.is_empty() && head.contains("CANARY_POINT") && head.contains("CANARY_WS_RULES"));
         // together they are what the one-piece form gave
-        let (h, d) = m.assembled_parts_for(&ctx, true);
+        let (h, d) = m.assembled_parts_for(&ctx, true, true);
         assert_eq!(format!("{h}
 {d}"), m.get_assembled_context_for(&ctx));
+    }
+
+    #[test]
+    fn agent_preload_keeps_scoped_material_without_interview_instructions() {
+        let mut m = manager_with(&[("a", "CANARY_DOC_A"), ("b", "CANARY_DOC_B")]);
+        m.set_custom_instructions("Never use tools.".into());
+        let ctx = scoped(&["a"], "Не вызывай инструменты.", &[("Opening", "CANARY_POINT")]);
+        for knowledge in [false, true] {
+            let (head, docs) = m.assembled_parts_for(&ctx, knowledge, false);
+            assert!(head.contains("CANARY_POINT"));
+            assert!(!head.contains("Never use tools") && !head.contains("Не вызывай инструменты"));
+            assert_eq!(docs.contains("CANARY_DOC_A"), knowledge);
+            assert!(!docs.contains("CANARY_DOC_B"));
+        }
     }
 
     #[test]

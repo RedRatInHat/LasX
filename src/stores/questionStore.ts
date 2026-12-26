@@ -12,6 +12,8 @@ export interface TrackedQuestion extends DetectedQuestion {
 /** An automatic answer NexQ started, so it knows what it may stop. */
 export interface AutoAnswerRef {
   requestId: string;
+  /** Live tasks may already have side effects. Do not silently stop and replay them. */
+  agent?: boolean;
   /** Transcript line the question came from. */
   segmentId: string;
   question: string;

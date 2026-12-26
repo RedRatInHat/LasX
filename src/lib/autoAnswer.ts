@@ -93,15 +93,15 @@ export async function stopAutoAnswer(ref: AutoAnswerRef): Promise<void> {
   await Promise.race([ref.done, new Promise((resolve) => setTimeout(resolve, RELEASE_WAIT_MS))]);
 }
 
-/** Whether the newest automatic answer is still being sent or streamed. */
+/** A live task must be stopped explicitly, even when started by Auto-Answer. */
 export function autoAnswerRunning(): boolean {
   const ref = useQuestionStore.getState().autoAnswer;
-  return !!ref && useStreamStore.getState().isRunning(ref.requestId);
+  return !!ref && !ref.agent && useStreamStore.getState().isRunning(ref.requestId);
 }
 
 /** The same, for a component: an automatic answer doesn't lock your actions. */
 export function useAutoAnswerRunning(): boolean {
-  const requestId = useQuestionStore((s) => s.autoAnswer?.requestId);
+  const requestId = useQuestionStore((s) => s.autoAnswer?.agent ? undefined : s.autoAnswer?.requestId);
   return useStreamStore((s) => requestId !== undefined && s.isRunning(requestId));
 }
 
@@ -109,7 +109,7 @@ export function useAutoAnswerRunning(): boolean {
 export async function makeWayForYou(replacingQuestion?: string): Promise<void> {
   const store = useQuestionStore.getState();
   const ref = store.autoAnswer;
-  if (!ref || !useStreamStore.getState().isRunning(ref.requestId)) return;
+  if (!ref || ref.agent || !useStreamStore.getState().isRunning(ref.requestId)) return;
   store.setAutoAnswer(null);
   // Its answer is dropped, so the question goes back to a card to click.
   if (!sameQuestion(replacingQuestion, ref.question)) store.holdBack(ref.segmentId, ref.question);

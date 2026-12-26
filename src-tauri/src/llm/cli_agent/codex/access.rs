@@ -363,10 +363,41 @@ mod tests {
         assert!(permits_item(Autonomous, &item));
     }
 
+    fn interview_config() -> crate::intelligence::action_config::AllActionConfigs {
+        let mut cfg = crate::intelligence::action_config::AllActionConfigs::default();
+        cfg.custom_instructions = "Не вызывай инструменты.".into();
+        for key in ["Assist", "AskQuestion"] {
+            let action = cfg.actions.get_mut(key).unwrap();
+            action.system_prompt = "Answer from notes only. Never run commands.".into();
+            action.include_custom_instructions = true;
+        }
+        cfg.instruction_presets.length = Some("brief".into());
+        cfg
+    }
+
+    #[test]
+    fn live_actions_keep_style_but_do_not_inherit_interview_tool_rules() {
+        use crate::commands::intelligence_commands::session_task;
+        use crate::llm::cli_agent::{live_agent::Request, CliAgentKind};
+        let cfg = interview_config();
+        for action in ["Assist", "AskQuestion"] {
+            assert!(session_task(action, None, &cfg, None).contains("Never run commands."));
+            for mode in [Assistant, Autonomous] {
+                let req = Request { meeting_id: "m".into(), provider: CliAgentKind::Codex,
+                    mode, permission: Inherit, folder: None };
+                let task = session_task(action, Some(&req), &cfg, Some("Scenario overrides"));
+                assert!(task.contains(req.instructions()) && task.contains("Brief responses."));
+                for unwanted in ["Never run commands.", "Не вызывай инструменты.", "Scenario overrides"] {
+                    assert!(!task.contains(unwanted));
+                }
+            }
+        }
+    }
+
     #[tokio::test]
     #[ignore = "uses the ChatGPT subscription with a synthetic live Assist request and temporary project"]
     async fn live_assist_finds_project_from_speech() {
-        use crate::commands::intelligence_commands::agent_task;
+        use crate::commands::intelligence_commands::session_task;
         use crate::llm::cli_agent::{context::Seg, live_agent::Request, routing::compose_delta, CliAgentKind};
         use crate::llm::provider::CancelToken;
         use crate::llm::cli_agent::live_agent::LocalCommands;
@@ -391,12 +422,23 @@ mod tests {
             let cwd = crate::llm::cli_agent::live_agent::folder(req.folder.as_deref()).unwrap();
             let spoken = if outside { &name } else { "Вектор" };
             let question = format!("Где находится проект «{spoken}»?");
-            let transcript = [
-                Seg { id: "1".into(), text: question.clone(), speaker: "Them".into(), timestamp_ms: 12000 },
-                Seg { id: "2".into(), text: "На локальном компьютере.".into(), speaker: "Them".into(), timestamp_ms: 16000 },
-            ];
-            let task = agent_task(&req, "");
-            let prompt = compose_delta(&transcript, &[], &task, None, Some(&question));
+            let transcript = [Seg { id: "1".into(), text: question.clone(), speaker: "Them".into(), timestamp_ms: 12000 }];
+            let task = session_task("Assist", Some(&req), &interview_config(), None);
+            let excerpt = format!("{name} — игровой проект на Unreal Engine. В материалах указан только состав команды.");
+            let docs = [("## Relevant document excerpts", excerpt.as_str())];
+            let mut library = crate::context::ContextManager::new();
+            library.set_custom_instructions("Never run tools.".into());
+            let mut ctx = crate::workspace::runtime::ScopedContext::unrestricted();
+            ctx.scope.instructions = "Не вызывай инструменты.".into();
+            let (head, _) = library.assembled_parts_for(&ctx, true, false);
+            let mut messages = crate::llm::cli_agent::routing::head_preload(&head);
+            messages.push(if mode == Assistant {
+                compose_delta(&transcript, &docs, &task, Some(&question), None)
+            } else {
+                compose_delta(&transcript, &docs, &task, None, Some(&question))
+            });
+            let prompt = messages.join("\n\n");
+            assert!(!prompt.contains("Never run") && !prompt.contains("Не вызывай инструменты"));
             assert!(!prompt.contains(&hidden) && !prompt.contains("Projects"));
             let model = ResolvedModel { model: std::env::var(format!("NEXQ_TEST_{tier}")).unwrap(), effort: None };
             let session = CodexHarness.open(cwd, model, mode, permission, Arc::new(|_, reply| reply(false))).await.unwrap();

@@ -12,6 +12,7 @@ use crate::db::meetings::{
 };
 use crate::llm::cli_agent::command::SourcesLaunch;
 use crate::llm::cli_agent::context::{build_preload_messages, Seg, SentLine};
+use crate::llm::cli_agent::live_agent;
 use crate::llm::cli_agent::manager::{tier_for, SessionInit, SessionKey, SessionScope, Tier};
 use crate::llm::cli_agent::protocol::AgentErrorKind;
 use crate::llm::cli_agent::routing::{self, SessionRecord, PRELOAD_MESSAGE_CHARS};
@@ -91,24 +92,27 @@ pub(crate) fn live_session_record(
     finals: &[Seg],
     with_sources: bool,
 ) -> Result<SessionRecord, String> {
-    live_session_record_flags(state, tier, finals, with_sources, false, false)
+    live_session_record_flags(state, tier, finals, with_sources, false, false, None)
 }
 
 /// [`live_session_record`] for the session `key` names (its pills' locks).
-pub(crate) fn live_session_record_for(state: &AppState, key: &SessionKey, finals: &[Seg]) -> Result<SessionRecord, String> {
-    live_session_record_flags(state, key.tier, finals, key.with_sources, key.no_library, key.no_tools)
+pub(crate) fn live_session_record_for(
+    state: &AppState, key: &SessionKey, finals: &[Seg], agent: Option<&live_agent::Request>,
+) -> Result<SessionRecord, String> {
+    live_session_record_flags(state, key.tier, finals, key.with_sources, key.no_library, key.no_tools, agent)
 }
 
 /// `no_library`: the session holds no documents, notes or folders (the
 /// Library pill was off); `no_tools`: a with-sources session without its servers.
-/// The workspace's instructions and context talking points are always in.
-pub(crate) fn live_session_record_flags(
+/// Agent sessions keep talking points and documents but have their own instructions.
+fn live_session_record_flags(
     state: &AppState,
     tier: Tier,
     finals: &[Seg],
     with_sources: bool,
     no_library: bool,
     no_tools: bool,
+    agent: Option<&live_agent::Request>,
 ) -> Result<SessionRecord, String> {
     // Stamp first: the generation and sources epoch this record is built under.
     // If the scope restarts while it is built, the record is refused at insert.
@@ -137,7 +141,7 @@ pub(crate) fn live_session_record_flags(
         .as_ref()
         .map(|c| crate::context::lock_library(c))
         .map(|c| {
-            let (head, documents) = c.assembled_parts_for(&scoped, !no_library);
+            let (head, documents) = c.assembled_parts_for(&scoped, !no_library, agent.is_none());
             (head, documents, c.document_rules_for(&scoped))
         })
         .unwrap_or_default();
@@ -161,15 +165,19 @@ pub(crate) fn live_session_record_flags(
     }
     let record = SessionRecord {
         // The spelling reference (custom vocabulary) closes the prompt and stays the same for the whole session.
-        system_prompt: crate::vocabulary::with_spelling_reference(
-            routing::live_system_prompt(
-                &scenario_prompt,
-                &speaker_context,
-                &runtime::instructions_with_workspace(&custom_instructions(state), &scoped.scope),
-                &document_rules,
-            ),
-            &crate::vocabulary::for_meeting(state, live_id.as_deref()),
-        ),
+        system_prompt: if let Some(agent) = agent {
+            agent.instructions().to_owned()
+        } else {
+            crate::vocabulary::with_spelling_reference(
+                routing::live_system_prompt(
+                    &scenario_prompt,
+                    &speaker_context,
+                    &runtime::instructions_with_workspace(&custom_instructions(state), &scoped.scope),
+                    &document_rules,
+                ),
+                &crate::vocabulary::for_meeting(state, live_id.as_deref()),
+            )
+        },
         preload,
         sent,
         rag_mode,
@@ -483,7 +491,7 @@ fn retry_sources_key(app: &AppHandle, key: SessionKey) {
     state.meeting_sessions.clear_sources(&key.scope);
     match key.scope.clone() {
         SessionScope::Live(_) => {
-            start_session_in_background(app, key.clone(), move |state| live_session_record_for(state, &key, &[]))
+            start_session_in_background(app, key.clone(), move |state| live_session_record_for(state, &key, &[], None))
         }
         SessionScope::Past(id) => {
             start_session_in_background(app, key.clone(), move |state| past_session_record_for(state, &id, &key))
