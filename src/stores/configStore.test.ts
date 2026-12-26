@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // In-memory plugin-store and a recording `invoke`.
 const saved = vi.hoisted(() => new Map<string, unknown>());
+const flush = vi.hoisted(() => vi.fn(async () => {}));
 const invoke = vi.hoisted(() => vi.fn(async (_cmd: string, _args?: unknown): Promise<unknown> => null));
 
 vi.mock("@tauri-apps/plugin-store", () => ({
   load: async () => ({
     get: async (key: string) => saved.get(key),
+    save: flush,
     set: async (key: string, value: unknown) => void saved.set(key, value),
     onKeyChange: async () => () => {},
   }),
@@ -55,6 +57,34 @@ describe("configStore: CLI agent config", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("loads a fresh store with the chosen mode and permissions without restoring meeting data", async () => {
+    const config = await freshStore();
+    const choice = { mode: "autonomous", permission: "full", folder: "/example/project" } as const;
+    const active = { ...choice, meetingId: "old", voice: true };
+    await config.getState().rememberLiveAgent("codex_cli", active);
+    expect(flush).toHaveBeenCalled();
+    expect(saved.get("liveAgentPreferences")).toEqual({ codex_cli: choice });
+    const restarted = await freshStore();
+    await restarted.getState().loadConfig();
+    expect(restarted.getState().liveAgentPreferences).toEqual({ codex_cli: choice });
+    await restarted.getState().rememberLiveAgent("codex_cli", null);
+    const interview = await freshStore();
+    await interview.getState().loadConfig();
+    expect(interview.getState().liveAgentPreferences).toEqual({});
+  });
+
+  it("ignores damaged agent settings, unrecognized modes and unknown providers", async () => {
+    saved.set("liveAgentPreferences", {
+      codex_cli: { mode: "autonomous", permission: "other", folder: null },
+      claude_cli: { mode: "root", permission: "full", folder: null },
+      unknown: { mode: "assistant", permission: "full", folder: null },
+      antigravity_cli: { mode: "assistant", permission: "inherit", folder: 10 },
+    });
+    const store = await freshStore();
+    await store.getState().loadConfig();
+    expect(store.getState().liveAgentPreferences).toEqual({});
   });
 
   it("starts with the defaults and the last active provider as fallback, and pushes every agent on load", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Bot, Check, ChevronDown, FolderOpen, MessageSquare, PencilLine, X } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useT } from "../i18n";
@@ -46,19 +46,35 @@ function useVoiceRequests(access: LiveAccess | null, online: boolean) {
   }, [access, online, t]);
 }
 
-interface Props { meetingId: string; online: boolean }
+interface Props { meetingId: string; online: boolean; remember: boolean }
 
-export function LiveAgentButton({ meetingId, online }: Props) {
+export function LiveAgentButton({ meetingId, online, remember }: Props) {
   const provider = useConfigStore((s) => s.llmProvider);
+  const loaded = useConfigStore((s) => s._loaded);
   const access = useLiveAgent((s) => s.access);
   const [open, setOpen] = useState(false);
   const t = useT("overlay");
   const active = access?.request.meetingId === meetingId && access.request.provider === provider ? access : null;
   useVoiceRequests(active, online);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setOpen(false);
+    const saved = remember && isCliAgent(provider)
+      ? useConfigStore.getState().liveAgentPreferences[provider] : undefined;
+    if (saved) {
+      // Bind before the first shortcut or automatic question. The backend checks
+      // the effective rights on every turn, including while this probe is in flight.
+      const restored: LiveAccess = { request: { ...saved, meetingId, provider }, voice: false };
+      useLiveAgent.setState({ access: restored });
+      void liveAgentCapabilities(provider, saved.folder).catch(() => null).then((caps) => {
+        if (useLiveAgent.getState().access !== restored) return;
+        if (!caps?.[saved.mode]?.includes(saved.permission)) {
+          useLiveAgent.setState({ access: null });
+          showToast(t("agent.restoreFailed"), "error");
+        }
+      });
+    }
     return () => { useLiveAgent.setState({ access: null }); };
-  }, [meetingId, provider]);
+  }, [meetingId, provider, remember, loaded]);
   const mode = active?.request.mode ?? "interview";
   const Icon = icons[mode];
   return <>
@@ -79,7 +95,7 @@ export function LiveAgentButton({ meetingId, online }: Props) {
     </button>
     </Tooltip>
     {active && <ApprovalDialog key={meetingId} meetingId={meetingId} readOnly={mode === "assistant"} />}
-    {open && <AccessDialog key={meetingId + provider} meetingId={meetingId} online={online}
+    {open && <AccessDialog key={meetingId + provider} meetingId={meetingId} online={online} remember={remember}
       provider={provider} access={active} onClose={() => setOpen(false)} />}
   </>;
 }
@@ -113,7 +129,7 @@ function ApprovalDialog({ meetingId, readOnly }: { meetingId: string; readOnly: 
   </Dialog>;
 }
 
-function AccessDialog({ meetingId, online, provider, access, onClose }: Props & {
+function AccessDialog({ meetingId, online, remember, provider, access, onClose }: Props & {
   provider: LLMProviderType; access: LiveAccess | null; onClose: () => void;
 }) {
   const t = useT("overlay");
@@ -149,10 +165,15 @@ function AccessDialog({ meetingId, online, provider, access, onClose }: Props & 
   };
   function apply() {
     if (busy || !valid) return;
-    useLiveAgent.setState({ access: mode === "interview" ? null : {
-      request: { mode, provider, permission, meetingId, folder },
+    const preference = mode === "interview" ? null : { mode, permission, folder };
+    useLiveAgent.setState({ access: preference && {
+      request: { ...preference, provider, meetingId },
       voice: online && voice,
     } });
+    if (remember && isCliAgent(provider)) {
+      void useConfigStore.getState().rememberLiveAgent(provider, preference)
+        .catch(() => showToast(t("agent.saveFailed"), "error"));
+    }
     onClose();
   }
 
@@ -209,6 +230,7 @@ function AccessDialog({ meetingId, online, provider, access, onClose }: Props & 
         {online && <Switch label={t("agent.voice")} description={t("agent.wake")} checked={voice} onChange={setVoice} />}
         <p className="text-xs text-muted-foreground">{t("agent.data")}</p>
       </>}
+      {remember && isCliAgent(provider) && <p className="text-xs text-muted-foreground">{t("agent.remember")}</p>}
       {busy && <p role="status">{t("agent.busy")}</p>}
     </div>
   </Dialog>;

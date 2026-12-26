@@ -5,7 +5,10 @@
     "decline": "Ablehnen",
     "allow": "Einmal erlauben",
     "title": "Agentenmodus",
-    "scope": "{{harness}} · Nur für dieses Gespräch und die Aktionen Assist und Ask.",
+    "scope": "{{harness}} · Für Assist, Ask und automatische Antworten.",
+    "remember": "NexQ speichert Modus, Berechtigungen und Ordner für diesen Anbieter. Sprachbefehle gelten nur für dieses Gespräch.",
+    "restoreFailed": "Der Agentenzugriff konnte nicht bestätigt werden. Interview ist aktiv. Prüfe Anbieter, Ordner und Berechtigungen.",
+    "saveFailed": "Der Agentenmodus konnte nicht gespeichert werden. Prüfe die Berechtigungen vor dem nächsten Gespräch.",
     "interview": "NexQ antwortet mit den aktuellen Quellen.",
     "assistant": "Dateien auf diesem Computer lesen und Code erklären.",
     "autonomous": "Auf Anfrage Befehle ausführen und Dateien bearbeiten.",
@@ -15,7 +18,7 @@
     "review": "Automatisch prüfen",
     "full": "Vollzugriff",
     "ceiling": "Assistant kann auch mit Vollzugriff nur lesen. Die Sandbox bleibt aktiv.",
-    "warning": "Der Agent kann ohne Rückfrage auf dem gesamten Computer Dateien ändern und Befehle ausführen.",
+    "warning": "Der Vollzugriff bleibt nach dem Neustart aktiv. Der Agent kann ohne Rückfrage Dateien ändern und Befehle ausführen, bei automatischen Antworten auch auf Fragen anderer Teilnehmer.",
     "auto": "Änderungen im Projekt sind erlaubt. Der Agent prüft zusätzliche Berechtigungen.",
     "manual": "Änderungen im Projekt sind erlaubt. Für zusätzliche Berechtigungen ist Ihre Zustimmung erforderlich.",
     "harness": "Es gelten die Einstellungen und Einschränkungen des Agenten.",
@@ -33,7 +36,7 @@
     "cancel": "Abbrechen",
     "voice": "Sprachbefehle über das Mikrofon",
     "wake": "Beginnen Sie mit „NexQ, …“. Prüfen Sie die Erkennung vor der Freigabe von Änderungen.",
-    "data": "Dateiinhalte können an den Anbieter gesendet werden. Automatische Antworten führen keine Befehle für andere Teilnehmer aus."
+    "data": "Bei automatischen Antworten starten Fragen anderer Teilnehmer den Agenten mit den gewählten Berechtigungen. Dateiinhalte können an den Anbieter gesendet werden."
   },
   "aiResponse": {
     "tabsLabel": "Registerkarten der KI-Antworten",

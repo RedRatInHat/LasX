@@ -56,6 +56,7 @@ import {
 } from "../lib/llmRequestOptions";
 import { sanitizePlacement, sanitizeSetups, type SetupEntry, type WindowPlacement } from "../lib/windowPlacement";
 import { CLI_AGENTS, cliAgentInfo, cliAgentName, isCliAgent } from "../lib/cliAgents";
+import { readAgentPreference, type AgentPreference } from "../lib/liveAgent";
 import { clampMinutes, DEFAULT_CONTEXT_SCOPE, SCOPE_KINDS } from "../lib/contextScope";
 import { DEFAULT_OVERLAY_OPACITY } from "../overlay/backing";
 import {
@@ -165,6 +166,18 @@ function cleanAgentModels(saved: unknown): Partial<Record<CliAgentKind, ClaudeMo
     if (Array.isArray(list) && list.length > 0) out[a.id] = list as ClaudeModelInfo[];
   }
   return out;
+}
+
+type AgentPreferences = Partial<Record<CliAgentKind, AgentPreference>>;
+
+function readAgentPreferences(saved: unknown): AgentPreferences {
+  const result: AgentPreferences = {};
+  if (!saved || typeof saved !== "object") return result;
+  for (const { id } of CLI_AGENTS) {
+    const preference = readAgentPreference((saved as Record<string, unknown>)[id]);
+    if (preference) result[id] = preference;
+  }
+  return result;
 }
 
 // Singleton store instance, lazily initialized
@@ -458,6 +471,8 @@ interface ConfigState {
 
   // CLI agent (subscription) settings by provider id; the backend gets a copy on load and on change.
   cliAgentConfigs: Record<CliAgentKind, ClaudeCliConfig>;
+  liveAgentPreferences: AgentPreferences;
+  rememberLiveAgent: (provider: CliAgentKind, preference: AgentPreference | null) => Promise<void>;
   /**
    * The user picked that agent's fallback themselves. Until then it follows
    * the last active non-CLI provider and its model.
@@ -828,6 +843,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   llmThinking: {},
   llmExtraRequestJson: {},
   cliAgentConfigs: DEFAULT_CLI_AGENT_CONFIGS,
+  liveAgentPreferences: {},
   cliFallbackPinned: {},
   cliAgentModels: {},
   customLlmBaseUrl: "",
@@ -1019,6 +1035,20 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     set({ llmExtraRequestJson: next });
     persistValue("llmExtraRequestJson", next);
     reapplyIfActive(provider);
+  },
+  rememberLiveAgent: async (provider, preference) => {
+    const next = { ...useConfigStore.getState().liveAgentPreferences };
+    if (preference) {
+      const { mode, permission, folder } = preference;
+      next[provider] = { mode, permission, folder };
+    } else {
+      delete next[provider];
+    }
+    set({ liveAgentPreferences: next });
+    const store = await getStore();
+    await store.set("liveAgentPreferences", next);
+    // Flush on Apply, even if the user immediately exits from the tray.
+    await store.save();
   },
   setCliAgentConfig: (kind, config) => {
     const { llmProvider, llmModel, cliAgentConfigs, cliAgentModels } = useConfigStore.getState();
@@ -1711,6 +1741,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const storedLastModels = await store.get<Record<string, string>>("lastModelByProvider");
       // Per-agent keys; configs saved before them hold Claude's under the old keys.
       const storedAgentConfigs = await store.get<Partial<Record<string, Partial<ClaudeCliConfig>>>>("cliAgentConfigs");
+      const liveAgentPreferences = readAgentPreferences(await store.get("liveAgentPreferences"));
       const storedClaudeCliConfig = await store.get<Partial<ClaudeCliConfig>>("claudeCliConfig");
       const storedFallbackPinned = await store.get<Record<string, boolean>>("cliFallbackPinned");
       const oldClaudeFallbackPinned = (await store.get<boolean>("claudeCliFallbackPinned")) ?? false;
@@ -1864,6 +1895,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         llmThinking,
         llmExtraRequestJson,
         cliAgentConfigs,
+        liveAgentPreferences,
         cliFallbackPinned,
         cliAgentModels,
         ...(customLlmBaseUrl != null && { customLlmBaseUrl }),
@@ -2021,6 +2053,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       });
       store.onKeyChange<Partial<Record<string, Partial<ClaudeCliConfig>>>>("cliAgentConfigs", (val) => {
         if (val != null) set({ cliAgentConfigs: mergeAgentConfigs(val) });
+      });
+      store.onKeyChange<unknown>("liveAgentPreferences", (val) => {
+        set({ liveAgentPreferences: readAgentPreferences(val) });
       });
       store.onKeyChange<unknown>("cliAgentModels", (val) => {
         const models = cleanAgentModels(val);

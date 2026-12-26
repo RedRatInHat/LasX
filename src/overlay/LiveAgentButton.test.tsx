@@ -12,6 +12,15 @@ import { useLiveAgent, voiceTask, type AgentCapabilities } from "../lib/liveAgen
 import type { TranscriptSegment } from "../lib/types";
 
 let caps: AgentCapabilities | null;
+const persisted = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("@tauri-apps/plugin-store", () => ({
+  load: async () => ({
+    get: async (key: string) => persisted.get(key),
+    set: async (key: string, value: unknown) => { persisted.set(key, structuredClone(value)); },
+    save: async () => {},
+    onKeyChange: async () => () => {},
+  }),
+}));
 const calls: Record<string, unknown>[] = [];
 const line = (id: string, text = "Некс Кью, открой demo.cpp"): TranscriptSegment => ({
   id, text, speaker: "User", is_final: true, timestamp_ms: 20, confidence: 0.98,
@@ -27,7 +36,8 @@ beforeEach(() => {
   }, { shouldMockEvents: true });
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   HTMLElement.prototype.scrollIntoView = vi.fn();
-  useConfigStore.setState({ llmProvider: "codex_cli" });
+  persisted.clear();
+  useConfigStore.setState({ llmProvider: "codex_cli", _loaded: true, liveAgentPreferences: {} });
   useStreamStore.setState(useStreamStore.getInitialState());
   useTranscriptStore.setState({ segments: [] });
   calls.length = 0;
@@ -40,8 +50,8 @@ async function choose(name: string) {
 }
 
 describe("live access in the overlay", () => {
-  it("keeps Interview unchanged and only forwards agent access on deliberate Assist and Ask requests", async () => {
-    const view = render(<LiveAgentButton meetingId="m" online />);
+  it("keeps Interview unchanged and rebinds the selected mode to the next meeting", async () => {
+    const view = render(<LiveAgentButton meetingId="m" online remember />);
     await runYourAction("AskQuestion", "interview");
     expect(calls[0]).not.toHaveProperty("agent");
     useStreamStore.setState(useStreamStore.getInitialState());
@@ -56,12 +66,14 @@ describe("live access in the overlay", () => {
     expect(calls[3]).not.toHaveProperty("agent");
     await runYourAction("Recap");
     expect(calls[4]).not.toHaveProperty("agent");
-    view.rerender(<LiveAgentButton meetingId="next" online />);
-    expect(useLiveAgent.getState().access).toBeNull();
+    view.rerender(<LiveAgentButton meetingId="next" online remember />);
+    expect(useLiveAgent.getState().access?.request).toEqual({ ...(calls[1].agent as object), meetingId: "next" });
+    await runYourAction("Assist", "next meeting");
+    expect(calls[5].agent).toMatchObject({ mode: "autonomous", permission: "inherit", meetingId: "next" });
   });
 
   it("limits choices to the harness, resets access on provider changes and never invents fallback rights", async () => {
-    render(<LiveAgentButton meetingId="m" online />);
+    render(<LiveAgentButton meetingId="m" online remember />);
     await choose("Assistant");
     fireEvent.click(screen.getByRole("combobox"));
     expect(screen.queryByRole("option", { name: "Auto-review" })).toBeNull();
@@ -74,10 +86,99 @@ describe("live access in the overlay", () => {
     fireEvent.click(screen.getByRole("button", { name: /Agent mode/ }));
     await screen.findByText(/supports Interview only/);
     expect(screen.queryByText("Autonomous")).toBeNull();
+    caps = { assistant: ["ask"], autonomous: [], inherited: null };
+    act(() => useConfigStore.setState({ llmProvider: "codex_cli" }));
+    expect(useLiveAgent.getState().access?.request).toMatchObject({ mode: "assistant", permission: "ask" });
+  });
+
+  it("restores explicit permissions and the folder, without carrying an outstanding approval or voice opt-in", async () => {
+    const saved = { mode: "autonomous", permission: "full", folder: "/example/project" } as const;
+    useConfigStore.setState({ liveAgentPreferences: { codex_cli: saved } });
+    const view = render(<LiveAgentButton meetingId="first" online remember />);
+    await act(() => emit("live_agent_approval", { meetingId: "first", id: "abc", details: "first only" }));
+    expect(screen.getByText("first only")).toBeTruthy();
+    view.rerender(<LiveAgentButton meetingId="second" online remember />);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(useLiveAgent.getState().access).toEqual({
+      request: { ...saved, meetingId: "second", provider: "codex_cli" }, voice: false,
+    });
+    expect(screen.getByRole("button", { name: /Agent mode.*Autonomous/ })).toBeTruthy();
+  });
+
+  it("disables unsupported saved rights instead of selecting a different grant", async () => {
+    const saved = { mode: "assistant", permission: "review", folder: null } as const;
+    useConfigStore.setState({ liveAgentPreferences: { codex_cli: saved } });
+    render(<LiveAgentButton meetingId="m" online remember />);
+    await waitFor(() => expect(useLiveAgent.getState().access).toBeNull());
+    expect(screen.getByRole("button", { name: /Agent mode.*Interview/ })).toBeTruthy();
+    expect(useConfigStore.getState().liveAgentPreferences.codex_cli).toEqual(saved);
+  });
+
+  it("keeps an explicit switch back to Interview after remounting", async () => {
+    useConfigStore.setState({ liveAgentPreferences: {
+      codex_cli: { mode: "assistant", permission: "full", folder: null },
+    } });
+    const view = render(<LiveAgentButton meetingId="m" online remember />);
+    await choose("Interview");
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(persisted.get("liveAgentPreferences")).toEqual({}));
+    view.unmount();
+    render(<LiveAgentButton meetingId="next" online remember />);
+    expect(useLiveAgent.getState().access).toBeNull();
+  });
+
+  it("uses the saved selection on the first request after a cold start", async () => {
+    persisted.set("llmProvider", "codex_cli");
+    const first = render(<LiveAgentButton meetingId="one" online remember />);
+    await choose("Assistant");
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "Ask me" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(persisted.has("liveAgentPreferences")).toBe(true));
+    first.unmount();
+    useConfigStore.setState(useConfigStore.getInitialState());
+    expect(useLiveAgent.getState().access).toBeNull();
+    await useConfigStore.getState().loadConfig();
+    render(<LiveAgentButton meetingId="two" online remember />);
+    await runYourAction("AskQuestion", "Where is the project?");
+    expect(calls[0].agent).toEqual({
+      mode: "assistant", permission: "ask", provider: "codex_cli", meetingId: "two", folder: null,
+    });
+  });
+
+  it("ignores an old capability check when the next meeting has already opened", async () => {
+    const ipc = await import("../lib/ipc");
+    let finish!: (value: null) => void;
+    const probe = vi.spyOn(ipc, "liveAgentCapabilities").mockImplementationOnce(
+      () => new Promise<AgentCapabilities | null>((resolve) => { finish = resolve; }),
+    );
+    try {
+      useConfigStore.setState({ liveAgentPreferences: {
+        codex_cli: { mode: "assistant", permission: "ask", folder: null },
+      } });
+      const view = render(<LiveAgentButton meetingId="old" online remember />);
+      view.rerender(<LiveAgentButton meetingId="new" online remember />);
+      await act(async () => finish(null));
+      expect(useLiveAgent.getState().access?.request).toMatchObject({ mode: "assistant", permission: "ask", meetingId: "new" });
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
+  it("does not load or change saved permissions in the launcher demo", async () => {
+    useConfigStore.setState({ liveAgentPreferences: {
+      codex_cli: { mode: "autonomous", permission: "full", folder: null },
+    } });
+    render(<LiveAgentButton meetingId="demo" online remember={false} />);
+    expect(useLiveAgent.getState().access).toBeNull();
+    await choose("Assistant");
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(useConfigStore.getState().liveAgentPreferences.codex_cli?.mode).toBe("autonomous");
+    expect(persisted.has("liveAgentPreferences")).toBe(false);
   });
 
   it("asks inside the overlay, keeps decisions separate and dismisses expired requests", async () => {
-    render(<LiveAgentButton meetingId="m" online />);
+    render(<LiveAgentButton meetingId="m" online remember />);
     await choose("Autonomous");
     fireEvent.click(screen.getByRole("button", { name: "Enable full access" }));
     const received: boolean[] = [];
@@ -99,7 +200,7 @@ describe("live access in the overlay", () => {
 
   it("only runs new confirmed voice requests from the mic after explicit opt-in, once per line", async () => {
     useTranscriptStore.setState({ segments: [line("old")] });
-    render(<LiveAgentButton meetingId="m" online />);
+    const view = render(<LiveAgentButton meetingId="m" online remember />);
     await choose("Assistant");
     fireEvent.click(screen.getByRole("switch"));
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -114,5 +215,10 @@ describe("live access in the overlay", () => {
     act(() => useTranscriptStore.setState({ segments: [line("a", "NexQ, edit"), line("b", "Example")] }));
     expect(calls).toHaveLength(1);
     expect(voiceTask({ ...line("x"), pending_text: "more" })).toBeUndefined();
+    expect(persisted.get("liveAgentPreferences")).toEqual({
+      codex_cli: { mode: "assistant", permission: "inherit", folder: null },
+    });
+    view.rerender(<LiveAgentButton meetingId="new" online remember />);
+    expect(useLiveAgent.getState().access?.voice).toBe(false);
   });
 });

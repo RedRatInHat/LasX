@@ -17,12 +17,25 @@ export interface AgentRequest {
   folder: string | null;
 }
 
+// A working folder can change the harness policy. Keep it with the choice,
+// but never carry a meeting id, voice activation or one-time approvals over.
+export type AgentPreference = Pick<AgentRequest, "mode" | "permission" | "folder">;
+
+export function readAgentPreference(value: unknown): AgentPreference | null {
+  if (!value || typeof value !== "object") return null;
+  const { mode, permission, folder } = value as Partial<AgentPreference>;
+  if (mode !== "assistant" && mode !== "autonomous") return null;
+  if (permission !== "inherit" && permission !== "ask" && permission !== "review" && permission !== "full") return null;
+  if (folder !== null && (typeof folder !== "string" || !folder.trim())) return null;
+  return { mode, permission, folder };
+}
+
 export interface LiveAccess {
   request: AgentRequest;
   voice: boolean;
 }
 
-// Deliberately local to the overlay, never persisted or broadcast to other windows.
+// The active request belongs exclusively to the current meeting.
 export const useLiveAgent = create<{ access: LiveAccess | null }>(() => ({ access: null }));
 
 /** Same tier as live_agent::Request::tier. Both image entry points use this choice. */

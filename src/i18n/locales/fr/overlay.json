@@ -5,7 +5,10 @@
     "decline": "Refuser",
     "allow": "Autoriser une fois",
     "title": "Mode agent",
-    "scope": "{{harness}} · Pour cette réunion uniquement, avec Assist et Ask.",
+    "scope": "{{harness}} · Pour Assist, Ask et les réponses automatiques.",
+    "remember": "NexQ mémorise le mode, les autorisations et le dossier de ce fournisseur. Les commandes vocales s’appliquent uniquement à cette réunion.",
+    "restoreFailed": "Impossible de vérifier l’accès de l’agent. Le mode Interview est actif. Vérifiez le fournisseur, le dossier et les autorisations.",
+    "saveFailed": "Impossible d’enregistrer le mode de l’agent. Vérifiez les autorisations avant la prochaine réunion.",
     "interview": "Réponses habituelles de NexQ avec les sources actuelles.",
     "assistant": "Lire les fichiers accessibles sur cet ordinateur et expliquer le code.",
     "autonomous": "Exécuter des commandes et modifier les fichiers sur demande.",
@@ -15,7 +18,7 @@
     "review": "Vérification automatique",
     "full": "Accès complet",
     "ceiling": "Assistant reste en lecture seule, même avec un accès complet. Le bac à sable reste actif.",
-    "warning": "L’agent pourra modifier des fichiers sur tout l’ordinateur et exécuter des commandes sans confirmation.",
+    "warning": "L’accès complet reste actif après le redémarrage. L’agent peut modifier des fichiers et exécuter des commandes sans confirmation, même à la demande d’autres participants si les réponses automatiques sont activées.",
     "auto": "Modification du projet autorisée. L’agent examine les demandes d’accès supplémentaires.",
     "manual": "Modification du projet autorisée. Vous examinez les demandes d’accès supplémentaires.",
     "harness": "Les paramètres et restrictions de l’agent s’appliquent.",
@@ -33,7 +36,7 @@
     "cancel": "Annuler",
     "voice": "Commandes vocales au micro",
     "wake": "Commencez par « NexQ, … ». Vérifiez la transcription avant d’autoriser les modifications.",
-    "data": "Le contenu des fichiers peut être envoyé au fournisseur. Les réponses automatiques n’exécutent aucune action pour les autres participants."
+    "data": "Si les réponses automatiques sont activées, les questions des autres participants lancent l’agent avec les autorisations choisies. Le contenu des fichiers peut être envoyé au fournisseur."
   },
   "aiResponse": {
     "tabsLabel": "Onglets de réponse de l'IA",

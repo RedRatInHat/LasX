@@ -5,7 +5,10 @@
     "decline": "Recusar",
     "allow": "Permitir uma vez",
     "title": "Modo do agente",
-    "scope": "{{harness}} · Só nesta reunião, para as ações Assist e Ask.",
+    "scope": "{{harness}} · Para Assist, Ask e respostas automáticas.",
+    "remember": "O NexQ memoriza o modo, as permissões e a pasta deste provedor. Os comandos de voz valem apenas para esta reunião.",
+    "restoreFailed": "Não foi possível verificar o acesso do agente. O modo Interview está ativo. Verifique o provedor, a pasta e as permissões.",
+    "saveFailed": "Não foi possível salvar o modo do agente. Verifique as permissões antes da próxima reunião.",
     "interview": "Respostas padrão do NexQ com as fontes atuais.",
     "assistant": "Ler arquivos acessíveis no computador e explicar o código.",
     "autonomous": "Executar comandos e editar arquivos quando solicitado.",
@@ -15,7 +18,7 @@
     "review": "Revisão automática",
     "full": "Acesso total",
     "ceiling": "O Assistant só pode ler, mesmo com acesso total. O ambiente isolado permanece ativo.",
-    "warning": "O agente poderá editar arquivos em todo o computador e executar comandos sem pedir confirmação.",
+    "warning": "O acesso total continua ativo após a reinicialização. O agente pode alterar arquivos e executar comandos sem confirmação, inclusive a pedido de outros participantes se as respostas automáticas estiverem ativadas.",
     "auto": "Pode editar o projeto. O agente avalia solicitações de acesso adicional.",
     "manual": "Pode editar o projeto. Você avalia solicitações de acesso adicional.",
     "harness": "Valem as configurações e restrições do agente.",
@@ -33,7 +36,7 @@
     "cancel": "Cancelar",
     "voice": "Comandos de voz pelo microfone",
     "wake": "Comece com “NexQ, …”. Confira a transcrição antes de permitir edições.",
-    "data": "O conteúdo dos arquivos pode ser enviado ao provedor. As respostas automáticas não executam ações para outros participantes."
+    "data": "Com as respostas automáticas ativadas, as perguntas de outros participantes acionam o agente com as permissões escolhidas. O conteúdo dos arquivos pode ser enviado ao provedor."
   },
   "aiResponse": {
     "tabsLabel": "Abas de respostas da IA",

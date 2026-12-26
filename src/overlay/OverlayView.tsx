@@ -496,7 +496,7 @@ export function OverlayView() {
             {scenarioName}
           </span>
           {meetingId && <MeetingWorkspaceChip meetingId={meetingId} />}
-          {meetingId && <LiveAgentButton meetingId={meetingId} online={audioMode === "online"} />}
+          {meetingId && <LiveAgentButton meetingId={meetingId} online={audioMode === "online"} remember={writable} />}
           <ElapsedClock />
         </div>
 
