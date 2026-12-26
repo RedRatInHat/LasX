@@ -18,7 +18,7 @@
     "screen": "Écran entier",
     "screenN": "Écran {{n}}",
     "draw": "Sélectionner la zone",
-    "areaHint": "Tracez la zone à la souris. Le cadre reste visible jusqu’au changement de source ou à la désactivation des captures.",
+    "areaHint": "Déplacez la zone avec la barre et redimensionnez-la par les bords ou les coins. Le bouton du cadre désactive les captures.",
     "outlineFailed": "Windows n’a pas pu exclure le cadre de la capture. La source reste inchangée.",
     "noPreview": "Aperçu indisponible",
     "search": "Rechercher une fenêtre ou une application",

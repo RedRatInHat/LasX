@@ -1377,8 +1377,9 @@ export function listAssistScreens(): Promise<AssistScreen[]> {
   return invoke("list_assist_screens");
 }
 
-export function setAssistOutline(meetingId: string, area: AssistArea | null): Promise<void> {
-  return invoke("set_assist_outline", { meetingId, area });
+export function setAssistOutline(meetingId: string, area: AssistArea | null, offLabel: string): Promise<void> {
+  const dark = document.documentElement.classList.contains("dark");
+  return invoke("set_assist_outline", { meetingId, area, dark, offLabel });
 }
 
 export function pickAssistArea(pickerHint: string): Promise<AssistArea | null> {

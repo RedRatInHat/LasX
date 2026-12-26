@@ -17,7 +17,7 @@
     "screen": "Entire screen",
     "screenN": "Screen {{n}}",
     "draw": "Select area",
-    "areaHint": "Drag to select an area. The frame stays visible until you change sources or turn off screenshots.",
+    "areaHint": "Drag the bar to move the area or drag an edge or corner to resize it. Select “Turn off” to stop attaching screenshots to Assist.",
     "outlineFailed": "Windows couldn’t protect the area frame from screen capture. The source was not changed.",
     "noPreview": "Preview unavailable",
     "search": "Find a window or app",

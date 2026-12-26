@@ -5,7 +5,31 @@ import { useMeetingStore } from "../stores/meetingStore";
 import { isCliAgent, resolveListedModel } from "./cliAgents";
 import { imageRefusal } from "./imageAttachments";
 import { captureAssistSource } from "./ipc";
-import type { ImageAttachment } from "./types";
+import { listen } from "@tauri-apps/api/event";
+import type { AssistArea, ImageAttachment } from "./types";
+
+interface AreaEdit {
+  meetingId: string;
+  previous: AssistArea;
+  area: AssistArea | null;
+}
+
+function sameRect(a: AssistArea["crop"], b: AssistArea["crop"]) {
+  return a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
+}
+
+/** Replacing the source object also invalidates an in-flight image of the old region. */
+export function watchAssistAreaEdits() {
+  return listen<AreaEdit>("assist_area_changed", ({ payload }) => {
+    const { activeMeeting, assistSource } = useMeetingStore.getState();
+    if (activeMeeting?.id !== payload.meetingId || assistSource?.kind !== "area") return;
+    const current = assistSource.area;
+    const { previous, area } = payload;
+    if (current.display !== previous.display || !sameRect(current.monitor, previous.monitor)
+      || !sameRect(current.crop, previous.crop)) return;
+    useMeetingStore.setState({ assistSource: area ? { kind: "area", area } : null });
+  });
+}
 
 /** Callers restore the question card or the selected lines on a failed request. */
 export class AssistCaptureError extends Error {}
