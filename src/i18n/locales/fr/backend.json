@@ -742,6 +742,7 @@
     "gigaamFileMissing": "Un fichier du modèle GigaAM est manquant : {{name}} (recherché dans {{dir}}). Téléchargez de nouveau le modèle dans Paramètres, Fournisseurs STT.",
     "gigaamModelFailed": "GigaAM n'a pas pu charger son modèle : {{reason}}",
     "gigaamNotInstalled": "Le modèle GigaAM n'est pas installé pour « {{side}} ». Téléchargez-le dans Paramètres, Fournisseurs STT.",
+    "gigaamCudaFallback": "CUDA indisponible pour {{side}}. GigaAM continue sur le processeur en une passe. Vérifiez le paquet cuda-stt et le pilote NVIDIA.",
     "gigaamStopped": "GigaAM a cessé de transcrire. Arrêtez la capture, puis relancez-la.",
     "keepAliveFailed": "La connexion au service de reconnaissance vocale a été interrompue.",
     "keyMissing": "Ajoutez votre clé d'API {{provider}} dans Paramètres, Fournisseurs STT.",

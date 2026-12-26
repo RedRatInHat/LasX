@@ -931,6 +931,8 @@ export interface PartyAudioConfig {
   local_model_id?: string;
   /** GigaAM streaming chunk duration for this audio source; defaults to 160 ms. */
   gigaam_context_ms?: 160 | 320 | 640;
+  /** CUDA streaming + selected local full-context model. Absent uses the original ONNX stream. */
+  gigaam_cuda?: "v4" | "multilingual_v2";
   /**
    * Transcription language for this side only (an STT_LANGUAGES value, "auto"
    * included). Absent means the shared transcription language, as in configs

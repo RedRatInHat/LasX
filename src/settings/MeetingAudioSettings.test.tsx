@@ -370,6 +370,24 @@ describe("a language for each side", () => {
 });
 
 
+it("keeps CUDA passes per source and preserves a manually selected interval", async () => {
+  useConfigStore.setState({
+    meetingAudioConfig: { ...initialConfig, you: { ...initialConfig.you, stt_provider: "gigaam" }, them: { ...initialConfig.them, stt_provider: "gigaam" } },
+  });
+  const user = userEvent.setup();
+  render(<MeetingAudioSettings />);
+  const cfg = () => useConfigStore.getState().meetingAudioConfig!;
+  expect(screen.getByRole("combobox", { name: "You two-pass recognition" })).toHaveTextContent("CPU");
+  await choose(user, "Them GigaAM processing interval", /^640/);
+  await choose(user, "You two-pass recognition", /Full Context/);
+  await choose(user, "Them two-pass recognition", /Multilingual/);
+  expect(cfg().you).toMatchObject({ gigaam_cuda: "v4", gigaam_context_ms: 320 });
+  expect(cfg().them).toMatchObject({ gigaam_cuda: "multilingual_v2", gigaam_context_ms: 640 });
+  await choose(user, "You two-pass recognition", /CPU/);
+  expect(cfg().you.gigaam_cuda).toBeUndefined();
+  expect(cfg().them.gigaam_cuda).toBe("multilingual_v2");
+});
+
 it("stores the GigaAM interval independently for each source", async () => {
   useConfigStore.setState({
     meetingAudioConfig: { ...initialConfig, you: { ...initialConfig.you, stt_provider: "gigaam" }, them: { ...initialConfig.them, stt_provider: "gigaam" } },

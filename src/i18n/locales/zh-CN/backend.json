@@ -742,6 +742,7 @@
     "gigaamFileMissing": "缺少 GigaAM 模型文件：{{name}}（查找位置：{{dir}}）。请在“设置”的“STT 提供商”中重新下载该模型。",
     "gigaamModelFailed": "GigaAM 无法加载其模型：{{reason}}",
     "gigaamNotInstalled": "尚未为“{{side}}”安装 GigaAM 模型。请在“设置”的“STT 提供商”中下载它。",
+    "gigaamCudaFallback": "{{side}} 无法使用 CUDA。GigaAM 将继续在 CPU 上进行单次识别。请检查 cuda-stt 软件包和 NVIDIA 驱动程序。",
     "gigaamStopped": "GigaAM 已停止转录。请停止捕获后重新开始。",
     "keepAliveFailed": "与语音服务的连接已断开。",
     "keyMissing": "请在“设置”的“STT 提供商”中添加你的 {{provider}} API 密钥。",

@@ -742,6 +742,7 @@
     "gigaamFileMissing": "Eine GigaAM-Modelldatei fehlt: {{name}} (gesucht in {{dir}}). Laden Sie das Modell in den Einstellungen unter „STT-Anbieter“ erneut herunter.",
     "gigaamModelFailed": "GigaAM konnte sein Modell nicht laden: {{reason}}",
     "gigaamNotInstalled": "Das GigaAM-Modell ist für „{{side}}“ nicht installiert. Laden Sie es in den Einstellungen unter „STT-Anbieter“ herunter.",
+    "gigaamCudaFallback": "CUDA für {{side}} nicht verfügbar. GigaAM läuft auf der CPU mit einem Durchlauf weiter. Prüfe das Paket cuda-stt und den NVIDIA-Treiber.",
     "gigaamStopped": "GigaAM hat die Transkription beendet. Beenden Sie die Aufnahme und starten Sie sie neu.",
     "keepAliveFailed": "Die Verbindung zum Sprachdienst ist abgebrochen.",
     "keyMissing": "Geben Sie Ihren API-Schlüssel für {{provider}} in den Einstellungen unter „STT-Anbieter“ ein.",

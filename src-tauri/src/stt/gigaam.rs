@@ -1,4 +1,7 @@
 // Stateful GigaAM v4 streaming RNN-T, matching the model's stream_test.py.
+mod cuda;
+pub use cuda::CudaModel;
+
 use super::provider::{STTProvider, STTProviderType, TranscriptResult};
 use crate::audio::AudioChunk;
 use crate::user_error::UserError;
@@ -400,6 +403,7 @@ fn queue_chunk(tx: &std_mpsc::SyncSender<AudioChunk>, chunk: AudioChunk, dropped
 pub struct GigaAmSTT {
     context_ms: u32,
     model_dir: PathBuf,
+    cuda: Option<(CudaModel, cuda::Warn)>,
     language: String,
     tx: Option<std_mpsc::SyncSender<AudioChunk>>,
     /// Chunks dropped because the model was behind, in this stream.
@@ -422,12 +426,16 @@ impl GigaAmSTT {
         Self {
             context_ms,
             model_dir: PathBuf::new(),
+            cuda: None,
             language: "ru".into(),
             tx: None,
             dropped_chunks: 0,
             thread: None,
             _local_session: crate::stt::local_threads::LocalSession::register(),
         }
+    }
+    pub fn set_cuda(&mut self, model: CudaModel, warn: impl Fn() + Send + Sync + 'static) {
+        self.cuda = Some((model, std::sync::Arc::new(warn)));
     }
     pub fn set_model_dir(&mut self, dir: PathBuf) {
         self.model_dir = dir;
@@ -448,6 +456,7 @@ impl STTProvider for GigaAmSTT {
         let dir = self.model_dir.clone();
         context_frames(self.context_ms)?;
         let context_ms = self.context_ms;
+        let cuda = self.cuda.clone();
         let language = super::provider::reported_language(&self.language);
         validate(&dir)?;
         let (tx, rx) = std_mpsc::sync_channel::<AudioChunk>(AUDIO_QUEUE_CHUNKS);
@@ -455,7 +464,7 @@ impl STTProvider for GigaAmSTT {
         let handle = thread::Builder::new()
             .name("gigaam-stream".into())
             .spawn(move || {
-                let mut stream = match Stream::new(&dir, context_ms) {
+                let cpu = match Stream::new(&dir, context_ms) {
                     Ok(s) => {
                         let _ = ready_tx.send(Ok(()));
                         s
@@ -465,6 +474,7 @@ impl STTProvider for GigaAmSTT {
                         return;
                     }
                 };
+                let mut stream = cuda::Decoder::new(cpu, cuda, context_ms, language.as_deref().unwrap_or("auto"));
                 let mut start = 0;
                 let detector = super::vad::create();
                 log::info!("GigaAM endpointing uses {} VAD", detector.name());
@@ -491,30 +501,34 @@ impl STTProvider for GigaAmSTT {
                             .saturating_sub(chunk.pcm_data.len() as u64 / 16);
                     }
                     endpoint.feed(&chunk.pcm_data);
-                    if let Err(e) = stream.accept(&chunk.pcm_data, false) {
-                        log::error!("GigaAM inference: {e}");
-                        return;
-                    }
+                    let text = match stream.accept(&chunk.pcm_data, false, &last_text) {
+                        Ok(text) => text,
+                        Err(e) => {
+                            log::error!("GigaAM inference: {e}");
+                            return;
+                        }
+                    };
                     // The count starts with the first word, not with the silence before it.
-                    if stream.tokens.is_empty() {
+                    if text.is_empty() {
                         segment_samples = 0;
                     } else {
                         segment_samples += chunk.pcm_data.len();
                     }
-                    let text = stream.text();
                     if !text.is_empty() && text != last_text {
                         endpoint.recognized();
                         let _ = results.try_send(emit(text.clone(), false, start, segment));
                         last_text = text;
                     }
                     if (endpoint.should_finish() || segment_samples >= MAX_SEGMENT_SAMPLES)
-                        && !stream.tokens.is_empty()
+                        && !last_text.is_empty()
                     {
-                        if let Err(e) = stream.accept(&[], true) {
-                            log::error!("GigaAM flush: {e}");
-                            return;
-                        }
-                        let text = stream.text();
+                        let text = match stream.accept(&[], true, &last_text) {
+                            Ok(text) => text,
+                            Err(e) => {
+                                log::error!("GigaAM flush: {e}");
+                                return;
+                            }
+                        };
                         if !text.is_empty() {
                             let _ = results.blocking_send(emit(text, true, start, segment));
                         }
@@ -529,11 +543,13 @@ impl STTProvider for GigaAmSTT {
                         }
                     }
                 }
-                if let Err(e) = stream.accept(&[], true) {
-                    log::error!("GigaAM final flush: {e}");
-                    return;
-                }
-                let text = stream.text();
+                let text = match stream.accept(&[], true, &last_text) {
+                    Ok(text) => text,
+                    Err(e) => {
+                        log::error!("GigaAM final flush: {e}");
+                        return;
+                    }
+                };
                 if !text.is_empty() {
                     let _ = results.blocking_send(emit(text, true, start, segment));
                 }
@@ -568,6 +584,10 @@ impl STTProvider for GigaAmSTT {
                 .map_err(|_| UserError::new("stt.gigaamStopped"))?;
         }
         Ok(())
+    }
+    // Saving a meeting must wait for the corrected last line, even on a mid-sentence stop.
+    fn transcribes_after_stop(&self) -> bool {
+        self.cuda.is_some()
     }
     async fn test_connection(&self) -> Result<bool, Error> {
         context_frames(self.context_ms)?;

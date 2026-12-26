@@ -742,6 +742,7 @@
     "gigaamFileMissing": "GigaAMのモデルファイル「{{name}}」が見つかりません（検索場所は{{dir}}）。設定の「STTプロバイダー」でモデルをもう一度ダウンロードしてください。",
     "gigaamModelFailed": "GigaAMがモデルを読み込めませんでした。{{reason}}",
     "gigaamNotInstalled": "{{side}}用のGigaAMモデルがインストールされていません。設定の「STTプロバイダー」でダウンロードしてください。",
+    "gigaamCudaFallback": "{{side}} で CUDA を利用できないため、GigaAM は CPU で 1 段階認識を継続します。cuda-stt と NVIDIA ドライバーを確認してください。",
     "gigaamStopped": "GigaAMが文字起こしを停止しました。取り込みを停止してから、もう一度開始してください。",
     "keepAliveFailed": "音声認識サービスとの接続が切れました。",
     "keyMissing": "設定の「STTプロバイダー」で、{{provider}}のAPIキーを入力してください。",

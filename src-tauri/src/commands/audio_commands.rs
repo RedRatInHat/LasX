@@ -2311,6 +2311,14 @@ async fn create_stt_provider_for_party(
             let dir = get_local_model_path(state, "gigaam", crate::stt::local_engines::model_registry::GIGAAM_MODEL_ID)
                 .map_err(|_| UserError::new("stt.gigaamNotInstalled").with("side", party_role))?;
             p.set_model_dir(dir);
+            if let Some(model) = config.gigaam_cuda {
+                let app = app.clone();
+                let side = party_role.to_string();
+                p.set_cuda(model, move || {
+                    let warning = UserError::new("stt.gigaamCudaFallback").with("side", side.as_str());
+                    let _ = app.emit("capture_warning", &warning);
+                });
+            }
             p.set_language(&stt_language);
             Ok(Some(Box::new(p)))
         }
@@ -3545,6 +3553,7 @@ mod tests {
             stt_provider: stt_provider.to_string(),
             local_model_id: None,
             gigaam_context_ms: None,
+            gigaam_cuda: None,
             language: None,
         }
     }
