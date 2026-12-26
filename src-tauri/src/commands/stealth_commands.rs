@@ -252,6 +252,7 @@ pub async fn set_stealth_mode(app: AppHandle, enabled: bool) -> Result<(), UserE
         let windows: Vec<(String, Window)> = app
             .webview_windows()
             .into_iter()
+            .filter(|(label, _)| !super::screen_picker_commands::live_picker(label))
             .map(|(label, w)| (label, w.as_ref().window()))
             .collect();
         for (_, window) in &windows {
@@ -317,6 +318,10 @@ fn transition<W>(
 /// Apply the current stealth setting to a window that was just created
 /// (e.g. the dev log window), so it is never captured before it is hidden.
 pub fn apply_to_new_window<R: Runtime>(window: &Window<R>) {
+    // Protected independently before show. The normal show hook would undo it when stealth is off.
+    if super::screen_picker_commands::live_picker(window.label()) {
+        return;
+    }
     let _guard = TRANSITION.lock().unwrap_or_else(|e| e.into_inner());
     track_visibility(window);
     if stealth_enabled() {

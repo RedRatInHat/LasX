@@ -42,6 +42,19 @@ describe("ScreenPicker drawn signal", () => {
     vi.restoreAllMocks();
   });
 
+  it("selects a live Assist region without painting a frozen frame", async () => {
+    const onDrawn = vi.fn();
+    const { area, onSelect } = setup({ live: true, onDrawn });
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(onDrawn).toHaveBeenCalledTimes(1);
+    expect(area.style.backgroundColor).toBe("transparent");
+    expect(area.querySelector("canvas")).toBeNull();
+    await act(async () => drag(area, [40, 25], [240, 125]));
+    expect(onSelect).toHaveBeenCalledWith({
+      x: 40, y: 25, width: 200, height: 100, viewportWidth: 1000, viewportHeight: 600,
+    });
+  });
+
   it("in a window not shown yet (no animation frames in WebKit) says the picture is drawn without waiting", () => {
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");

@@ -11,6 +11,9 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
   readScreenText: vi.fn(),
   captureScreenUnderCursor: vi.fn(),
   listAssistWindows: vi.fn(),
+  listAssistScreens: vi.fn(),
+  previewAssistWindows: vi.fn(async () => []),
+  setAssistOutline: vi.fn(async () => {}),
   captureAssistSource: vi.fn(),
   pickAssistArea: vi.fn(),
   cancelScreenPicker: vi.fn(() => Promise.resolve()),
@@ -27,7 +30,7 @@ vi.mock("../lib/stealthSupport", async (importOriginal) => ({
 vi.mock("../lib/windows", () => ({ showMeetingOverlay: vi.fn(() => Promise.resolve()) }));
 
 import { ModeButtons } from "./ModeButtons";
-import { cancelGeneration, cancelScreenPicker, captureScreenUnderCursor, readScreenText, listAssistWindows, captureAssistSource, pickAssistArea } from "../lib/ipc";
+import { cancelGeneration, cancelScreenPicker, captureScreenUnderCursor, readScreenText, listAssistWindows, listAssistScreens, setAssistOutline, captureAssistSource, pickAssistArea } from "../lib/ipc";
 import { runUserAction } from "../lib/userAction";
 import { useQuestionStore } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
@@ -63,12 +66,18 @@ describe("the source beside Assist on Windows", () => {
     id: String(i), title, app: i === 5 ? "Web" : "IDE", group: i === 5 ? "web" : "dev", minimized: i === 4,
   }));
   const open = () => fireEvent.click(button(/^Screen for Assist/));
+  const tab = (name: string) => screen.getByRole("tab", { name });
+  const draw = async () => {
+    fireEvent.click(tab("Area"));
+    await act(async () => { fireEvent.click(button(/^Select area$/)); });
+  };
   const providerBefore = useConfigStore.getState().llmProvider;
 
   beforeEach(() => {
     vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
     useConfigStore.setState({ llmProvider: "codex_cli" });
     useMeetingStore.getState().setActiveMeeting({ id: "m1" } as never);
+    vi.mocked(setAssistOutline).mockClear();
     vi.mocked(listAssistWindows).mockResolvedValue(windows);
     vi.mocked(captureAssistSource).mockResolvedValue([{ media_type: "image/png", data: "AQ==" }]);
   });
@@ -83,10 +92,12 @@ describe("the source beside Assist on Windows", () => {
   it("only the main button sends, and disabling restores ordinary Assist", async () => {
     render(<ModeButtons />);
     open();
-    fireEvent.click(button(/^Window$/));
+    expect(tab("Window").getAttribute("aria-selected")).toBe("true");
     fireEvent.click(await screen.findByRole("button", { name: "Editor" }));
     expect(captureAssistSource).not.toHaveBeenCalled();
     expect(runUserAction).not.toHaveBeenCalled();
+    expect(useMeetingStore.getState().assistSource).toBeNull();
+    fireEvent.click(button(/^Apply$/));
     expect(button(/^Screen for Assist/).textContent).toContain("Window");
     fireEvent.click(button(/^Assist/));
     await waitFor(() => expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, expect.objectContaining({
@@ -117,22 +128,24 @@ describe("the source beside Assist on Windows", () => {
     act(() => useTranscriptStore.getState().clearSegments());
   });
 
-  it("keeps help available and lets you back out of a filtered list without changing the active source", async () => {
+  it("keeps help available and lets you cancel a filtered gallery without changing the active source", async () => {
     const source = { kind: "window" as const, window: windows[0] };
     useMeetingStore.setState({ assistSource: source });
     render(<ModeButtons />);
     open();
     expect(button(/^About Screen for Assist$/)).toBeTruthy();
-    expect(button(/^Window$/).getAttribute("aria-pressed")).toBe("true");
-    expect(button(/^Window$/).textContent).toContain("Editor");
-    fireEvent.click(button(/^Application$/));
+    expect(tab("Window").getAttribute("aria-selected")).toBe("true");
+    expect((await screen.findByRole("button", { name: "Editor" })).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(tab("Window"), { key: "ArrowRight" });
+    expect(tab("Application").getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(button(/^Find a window or app$/));
     const search = screen.getByRole("searchbox");
     expect(document.activeElement).toBe(search);
     fireEvent.change(search, { target: { value: "term" } });
     fireEvent.click(await screen.findByRole("button", { name: "Terminal" }));
     expect(screen.getByRole("status").textContent).toBe("1 / 3");
-    fireEvent.click(button(/^Back$/));
-    expect(button(/^Window$/).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(button(/^Cancel$/));
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(useMeetingStore.getState().assistSource).toBe(source);
     expect(captureAssistSource).not.toHaveBeenCalled();
   });
@@ -140,7 +153,7 @@ describe("the source beside Assist on Windows", () => {
   it("checks up to three windows of the same app and never adds unselected ones", async () => {
     render(<ModeButtons />);
     open();
-    fireEvent.click(button(/^Application$/));
+    fireEvent.click(tab("Application"));
     fireEvent.click(await screen.findByRole("button", { name: "Browser" }));
     fireEvent.click(button(/^Editor$/));
     expect(button(/^Browser$/).getAttribute("aria-pressed")).toBe("false");
@@ -154,15 +167,54 @@ describe("the source beside Assist on Windows", () => {
     expect(captureAssistSource).not.toHaveBeenCalled();
   });
 
+  it("only applies the confirmed display, without its preview, and clears the area border", async () => {
+    const crop = { left: 0, top: 0, right: 800, bottom: 1200 };
+    const area = { monitor: { ...crop, left: -800, right: 0 }, crop, display: "vertical" };
+    useMeetingStore.setState({ assistSource: { kind: "area", area } });
+    vi.mocked(listAssistScreens).mockResolvedValue([
+      { area: { monitor: crop, crop, display: "other" }, preview: null },
+      { area, preview: "data:image/png;base64,AAAA" },
+    ]);
+    render(<ModeButtons />);
+    open();
+    fireEvent.click(tab("Entire screen"));
+    const tile = await screen.findByRole("button", { name: "Screen 2" });
+    expect(tile.querySelector("img")?.src).toBe("data:image/png;base64,AAAA");
+    expect(button(/^Apply$/).disabled).toBe(true);
+    fireEvent.click(tile);
+    expect(setAssistOutline).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(button(/^Apply$/)); });
+    expect(setAssistOutline).toHaveBeenCalledWith("m1", null);
+    expect(useMeetingStore.getState().assistSource).toEqual({ kind: "screen", area, number: 2 });
+    expect(captureAssistSource).not.toHaveBeenCalled();
+    fireEvent.click(button(/^Assist/));
+    await waitFor(() => expect(captureAssistSource).toHaveBeenCalledWith({ kind: "screen", area, number: 2 }));
+  });
+
+  it("keeps the old source if the system cannot protect the new frame", async () => {
+    const bounds = { left: 0, top: 0, right: 400, bottom: 200 };
+    const original = { kind: "window" as const, window: windows[0] };
+    useMeetingStore.setState({ assistSource: original });
+    vi.mocked(pickAssistArea).mockResolvedValueOnce({ monitor: bounds, crop: bounds, display: "screen" });
+    vi.mocked(setAssistOutline).mockRejectedValueOnce(new Error("protection refused"));
+    render(<ModeButtons />);
+    open();
+    await draw();
+    expect(useMeetingStore.getState().assistSource).toBe(original);
+    expect(captureAssistSource).not.toHaveBeenCalled();
+  });
+
   it("retains only the bounds after picking an area and leaves the old choice on cancel", async () => {
     const bounds = { left: 0, top: 0, right: 100, bottom: 80 };
     const area = { monitor: bounds, crop: bounds, display: "screen" };
     vi.mocked(pickAssistArea).mockResolvedValueOnce(area).mockResolvedValueOnce(null);
     render(<ModeButtons />);
     open();
-    await act(async () => { fireEvent.click(button(/^Area$/)); });
+    await draw();
     open();
-    await act(async () => { fireEvent.click(button(/^Area$/)); });
+    await draw();
+    expect(setAssistOutline).toHaveBeenCalledTimes(1);
+    expect(setAssistOutline).toHaveBeenCalledWith("m1", area);
     expect(useMeetingStore.getState().assistSource).toEqual({ kind: "area", area });
     expect(runUserAction).not.toHaveBeenCalled();
     fireEvent.click(button(/^Assist/));

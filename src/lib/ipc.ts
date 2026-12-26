@@ -6,7 +6,7 @@
 import { invoke } from "./invoke";
 import { codedText } from "./sourcesText";
 import type {
-  AssistArea, AssistSource, AssistWindow, ImageAttachment,
+  AssistArea, AssistPreview, AssistScreen, AssistSource, AssistWindow, ImageAttachment,
   AutomaticModel, BriefHistoryOnly, BriefSettings, BriefSheet, BriefState, NotetakerState, ChatCapabilities, DbIntegrityFinding, DbProblem, RetryOpenResult, ItemPref, ChatItemPrefValue, ChatMeetingPref, DeleteWorkspaceMode, ContextReport, ContextBudget, ContextDepth, IndexStatus, LibraryItem, MeetingScope, NoteText,
   MemoryAutoRun, MemoryItem, MemorySettings, NoteDoc, NoteEdit, NotetakerSettings, PointProgress, PointSaid,
   TalkingPoint, TalkingPointPatch, WorkspaceChat, WorkspaceChatPatch, WorkspaceDetail, WorkspaceInput, WorkspaceItemKind, CloneWorkspaceInput, CloneSelection, WorkspaceContents,
@@ -1369,6 +1369,18 @@ export function listAssistWindows(): Promise<AssistWindow[]> {
   return invoke("list_assist_windows");
 }
 
+export function previewAssistWindows(ids: string[]): Promise<AssistPreview[]> {
+  return invoke("preview_assist_windows", { ids });
+}
+
+export function listAssistScreens(): Promise<AssistScreen[]> {
+  return invoke("list_assist_screens");
+}
+
+export function setAssistOutline(meetingId: string, area: AssistArea | null): Promise<void> {
+  return invoke("set_assist_outline", { meetingId, area });
+}
+
 export function pickAssistArea(pickerHint: string): Promise<AssistArea | null> {
   return invoke("pick_assist_area", { pickerHint });
 }
@@ -1377,7 +1389,7 @@ export function captureAssistSource(selection: AssistSource): Promise<ImageAttac
   const { kind } = selection;
   const source = kind === "window" ? { kind, id: selection.window.id }
     : kind === "application" ? { kind, ids: selection.windows.map((w) => w.id) }
-    : selection;
+    : { kind, area: selection.area };
   return invoke("capture_assist_source", { source });
 }
 

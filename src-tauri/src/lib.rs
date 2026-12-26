@@ -1017,6 +1017,12 @@ pub fn run() {
             #[cfg(windows)]
             commands::assist_capture::list_assist_windows,
             #[cfg(windows)]
+            commands::assist_capture::preview_assist_windows,
+            #[cfg(windows)]
+            commands::assist_capture::list_assist_screens,
+            #[cfg(windows)]
+            commands::assist_capture::set_assist_outline,
+            #[cfg(windows)]
             commands::assist_capture::pick_assist_area,
             #[cfg(windows)]
             commands::assist_capture::capture_assist_source,
@@ -1252,6 +1258,10 @@ pub fn run() {
             // How NexQ ends up quitting, for bug reports (a window closing,
             // an exit request, or the OS terminating the app).
             if let tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = &event {
+                #[cfg(windows)]
+                if label == "overlay" {
+                    commands::assist_capture::clear_outline(app);
+                }
                 log::info!("Window '{label}' closed");
             }
             // Tray Quit (`app.exit(0)`) and any other exit request: install a
