@@ -306,22 +306,9 @@ impl Outline {
                     let _ = EndPaint(self.hwnd, &ps);
                 }
                 WM_ERASEBKGND => return Some(LRESULT(1)),
-                WM_SETCURSOR => {
-                    let mut p = POINT::default();
-                    GetCursorPos(&mut p).ok()?;
-                    p.x -= layout.monitor.left;
-                    p.y -= layout.monitor.top;
-                    let cursor = match self.drag.get().map(|d| d.action).or_else(|| layout.hit(p))? {
-                        Action::Stop => IDC_HAND,
-                        Action::Move => IDC_SIZEALL,
-                        Action::Resize(0, _) => IDC_SIZENS,
-                        Action::Resize(_, 0) => IDC_SIZEWE,
-                        Action::Resize(x, y) if x == y => IDC_SIZENWSE,
-                        Action::Resize(..) => IDC_SIZENESW,
-                    };
-                    SetCursor(Some(LoadCursorW(None, cursor).ok()?));
-                    return Some(LRESULT(1));
-                }
+                // Keep the cursor the underlying app was using. Windows would
+                // otherwise replace it on the bar, resize handles and stop button.
+                WM_SETCURSOR => return Some(LRESULT(1)),
                 WM_LBUTTONDOWN => {
                     let action = hit?;
                     if self.drag.get().is_some() {

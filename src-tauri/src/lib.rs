@@ -1260,6 +1260,7 @@ pub fn run() {
             if let tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = &event {
                 #[cfg(windows)]
                 if label == "overlay" {
+                    app.state::<AppState>().screen_picker.cancel();
                     commands::assist_capture::clear_outline(app);
                 }
                 log::info!("Window '{label}' closed");
