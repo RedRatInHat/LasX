@@ -635,21 +635,59 @@ async fn live_real_codex_starts_fast_and_answers_or_reports_the_limit() {
     s.close().await;
 }
 
+// The colors exist only in the pixels. No desktop capture, file path or image tool.
+fn stripes(colors: [[u8; 3]; 3]) -> ImageAttachment {
+    use base64::Engine;
+    let image = image::RgbImage::from_fn(384, 128, |x, _| image::Rgb(colors[x as usize / 128]));
+    let mut png = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    ImageAttachment {
+        media_type: "image/png".into(),
+        data: base64::engine::general_purpose::STANDARD.encode(png.into_inner()),
+    }
+}
+
+#[tokio::test]
+#[ignore = "sends a synthetic transcript and synthetic PNG to the user's ChatGPT subscription"]
+async fn live_assist_combines_conversation_and_image() {
+    use nexq_lib::intelligence::prompt_templates::{ASSIST_PROMPT, ASSIST_SCREEN_CONTEXT};
+    use nexq_lib::llm::cli_agent::{context::Seg, routing::compose_delta};
+
+    // Neither the conversation nor the image alone contains the answer.
+    let transcript = [Seg {
+        id: "s1".into(),
+        speaker: "Them".into(),
+        timestamp_ms: 1000,
+        text: "Договорились считать полосы слева направо, а назвать их в порядке вторая, третья, первая.".into(),
+    }];
+    let prompt = compose_delta(
+        &transcript,
+        &[],
+        &format!("{ASSIST_PROMPT}{ASSIST_SCREEN_CONTEXT}"),
+        None,
+        Some("Какие цвета на экране в оговорённом порядке? Ответь только тремя русскими словами через пробел."),
+    );
+    let (program, prefix) = find_codex().expect("Codex CLI is required for the live test");
+    let model = std::env::var("NEXQ_TEST_CODEX_MODEL").unwrap_or_default();
+    let mut launch = CodexLaunch::new(program, prefix, scratch("assist-screen"), model);
+    launch.effort = Some("low".into());
+    launch.system_prompt = "Follow the meeting task and answer format. Do not use tools.".into();
+    let session = CodexSession::spawn(launch).await.expect("start subscription session");
+    let images = [stripes([[0, 0, 255], [255, 255, 0], [255, 0, 0]])];
+    let (deltas, on_delta) = collector();
+    let started = Instant::now();
+    let result = SessionHandle::ask_with_images(&session, &prompt, &images, on_delta, token()).await;
+    let elapsed = started.elapsed();
+    session.close().await;
+    let text = result.expect("answer with image and transcript").text;
+    eprintln!("Assist: {} answered in {elapsed:?}: {text}", session.model());
+    assert_eq!(text_of(&deltas).trim(), text.trim());
+    assert_eq!(text.trim().to_lowercase().replace('ё', "е"), "желтый красный синий");
+}
+
 #[tokio::test]
 #[ignore = "sends two synthetic PNGs to the user's ChatGPT subscription"]
 async fn live_real_codex_reads_inline_images_in_order() {
-    use base64::Engine;
-
-    // The colors exist only in the pixels. No desktop capture, file path or image tool.
-    fn stripes(colors: [[u8; 3]; 3]) -> ImageAttachment {
-        let image = image::RgbImage::from_fn(384, 128, |x, _| image::Rgb(colors[x as usize / 128]));
-        let mut png = std::io::Cursor::new(Vec::new());
-        image.write_to(&mut png, image::ImageFormat::Png).unwrap();
-        ImageAttachment {
-            media_type: "image/png".into(),
-            data: base64::engine::general_purpose::STANDARD.encode(png.into_inner()),
-        }
-    }
 
     let (program, prefix) = find_codex().expect("Codex CLI is required for the live test");
     let model = std::env::var("NEXQ_TEST_CODEX_MODEL").unwrap_or_default();

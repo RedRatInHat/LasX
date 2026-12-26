@@ -1,3 +1,4 @@
+import { liveImageTier, useLiveAgent } from "../lib/liveAgent";
 import { useCallback, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { ImageAttachment } from "../lib/types";
@@ -36,10 +37,11 @@ export function useAskImages() {
   // A request with these images is on its way: they aren't shown meanwhile.
   const [sending, setSending] = useState(false);
   const [announcement, setAnnouncement] = useState("");
-  const canAttach = useConfigStore((s) => canAttachImages(s));
+  const tier = useLiveAgent((s) => liveImageTier(s.access));
+  const canAttach = useConfigStore((s) => canAttachImages(s, tier));
   // Selected as plain strings: an object built per call would never compare equal.
-  const noteText = useConfigStore((s) => imageNote(s)?.text ?? "");
-  const noteTone = useConfigStore((s) => imageNote(s)?.tone ?? "info");
+  const noteText = useConfigStore((s) => imageNote(s, tier)?.text ?? "");
+  const noteTone = useConfigStore((s) => imageNote(s, tier)?.tone ?? "info");
   // Slots taken so far, including images still being prepared. A slot is reserved
   // before the (async) work starts, so a quick second paste sees it.
   const count = useRef(0);
@@ -52,7 +54,7 @@ export function useAskImages() {
    */
   const attach = useCallback((files: File[]): boolean => {
     if (files.length === 0) return false;
-    const refusal = imageRefusal(useConfigStore.getState());
+    const refusal = imageRefusal(useConfigStore.getState(), liveImageTier());
     if (refusal) {
       showToast(refusal, "warning");
       return false;

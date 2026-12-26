@@ -158,7 +158,7 @@ fn display_bytes(frame: &Frame) -> Vec<u8> {
 
 /// How a pick ended.
 pub enum Outcome {
-    Picked(Frame),
+    Picked { frame: Frame, monitor: Rect, crop: Rect },
     Cancelled,
     Failed,
 }
@@ -407,10 +407,11 @@ impl PickerSlot {
             return Submitted::TooSmall;
         };
         let cropped = crop_frame(&shot.frame, area);
+        let monitor = shot.rect;
         let session = guard.take().expect("checked above");
         drop(guard);
         self.changed.notify_waiters();
-        let _ = session.tx.send(Outcome::Picked(cropped));
+        let _ = session.tx.send(Outcome::Picked { frame: cropped, monitor, crop: area });
         Submitted::Accepted
     }
 
@@ -427,7 +428,8 @@ impl PickerSlot {
         drop(guard);
         self.changed.notify_waiters();
         let shot = session.shots.swap_remove(monitor);
-        let _ = session.tx.send(Outcome::Picked(shot.frame));
+        let crop = Rect { left: 0, top: 0, right: shot.frame.width as i32, bottom: shot.frame.height as i32 };
+        let _ = session.tx.send(Outcome::Picked { frame: shot.frame, monitor: shot.rect, crop });
         Submitted::Accepted
     }
 
@@ -492,6 +494,16 @@ pub async fn pick_area(
     slot: &PickerSlot,
     hint: String,
 ) -> Result<Option<Frame>, UserError> {
+    Ok(pick_with_bounds(app, slot, hint).await?.map(|(frame, _, _)| frame))
+}
+
+/// The same picker for a reusable region. The crop is relative to the selected
+/// monitor in physical pixels, including when the selection is the whole monitor.
+pub(super) async fn pick_with_bounds(
+    app: &AppHandle,
+    slot: &PickerSlot,
+    hint: String,
+) -> Result<Option<(Frame, Rect, Rect)>, UserError> {
     let Some(turn) = slot.begin() else {
         focus_open_picker(app, slot);
         return Ok(None);
@@ -574,7 +586,7 @@ pub async fn pick_area(
     platform::restore_foreground(previous_focus);
     drop(turn);
     match outcome {
-        Outcome::Picked(frame) => Ok(Some(frame)),
+        Outcome::Picked { frame, monitor, crop } => Ok(Some((frame, monitor, crop))),
         Outcome::Cancelled => Ok(None),
         Outcome::Failed => Err(failed()),
     }
@@ -1172,10 +1184,12 @@ mod tests {
         let (id, mut rx) = open_session(&slot, &turn, two_monitors(), 1, "hint");
         assert!(slot.is_open());
         assert_eq!(slot.submit_whole(id, 1), Submitted::Accepted);
-        let Ok(Outcome::Picked(frame)) = rx.try_recv() else {
+        let Ok(Outcome::Picked { frame, monitor, crop }) = rx.try_recv() else {
             panic!("expected a picked frame")
         };
         assert_eq!((frame.width, frame.height), (40, 30));
+        assert_eq!(monitor, two_monitors()[1].0);
+        assert_eq!(crop, Rect { left: 0, top: 0, right: 40, bottom: 30 });
         assert!(!slot.is_open(), "the frames are gone once picked");
         assert_eq!(slot.submit_whole(id, 1), Submitted::Stale);
     }
@@ -1190,11 +1204,13 @@ mod tests {
             slot.submit(id, 0, &sel(10.0, 5.0, 20.0, 10.0, 50.0, 25.0)),
             Submitted::Accepted
         );
-        let Ok(Outcome::Picked(frame)) = rx.try_recv() else {
+        let Ok(Outcome::Picked { frame, monitor, crop }) = rx.try_recv() else {
             panic!("expected a picked frame")
         };
         assert_eq!((frame.width, frame.height), (40, 20));
         assert_eq!(&frame.bgra[..4], &[20, 10, 7, 0]);
+        assert_eq!(monitor, two_monitors()[0].0);
+        assert_eq!(crop, Rect { left: 20, top: 10, right: 60, bottom: 30 });
     }
 
     #[test]

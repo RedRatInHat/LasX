@@ -9,6 +9,7 @@
 import { cancelGeneration } from "./ipc";
 import { logToFile } from "./logger";
 import { runUserAction } from "./userAction";
+import { prepareAssistCapture } from "./assistCapture";
 import { requestToggles } from "../stores/assistSourcesStore";
 import type { ImageAttachment, SelectionAbout, TurnSignal } from "./types";
 import { useQuestionStore, type AutoAnswerRef } from "../stores/questionStore";
@@ -127,8 +128,15 @@ export function runYourAction(mode: string, question?: string, images?: ImageAtt
   const agent = requestForAction(mode);
   // The pills as they are when you ask: a flip while this answer streams is for the next one.
   const sources = requestToggles();
+  // Only a deliberate Assist. Auto-Answer never passes here, and Ask owns its attachments.
+  const capture = mode === "Assist" ? prepareAssistCapture() : null;
   return inTurn(async () => {
     if (autoAnswerRunning()) await makeWayForYou();
+    if (capture) {
+      const frames = await capture(answerRunning());
+      if (!frames) return;
+      images = frames;
+    }
     const opts = {
       ...(agent ? { agent } : {}),
       ...(images && images.length > 0 ? { images } : {}),

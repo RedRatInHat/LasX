@@ -27,7 +27,7 @@ export const imageTooLarge = (): string => say("tooLarge");
 
 /**
  * Whether the provider can carry pasted images and screenshots.
- * For the individual Fast model, see `imageVision`.
+ * For the active meeting model, see `imageVision`.
  */
 export function providerReadsImages(provider: string): boolean {
   return provider === "claude_cli" || provider === "codex_cli" || provider === "opencode_cli";
@@ -39,36 +39,38 @@ export type ImageVision = "reads" | "blind" | "unknown";
 /** The part of the saved settings that decides it (the config store satisfies this). */
 export interface ImageProviderState {
   llmProvider: string;
-  cliAgentConfigs?: Partial<Record<string, { fast_model?: string }>>;
+  cliAgentConfigs?: Partial<Record<string, { fast_model?: string; deep_model?: string }>>;
   cliAgentModels?: Partial<Record<string, ClaudeModelInfo[]>>;
 }
 
-/** A live question uses Fast. Codex falls back to the first listed model, like Rust's usable_model. */
-export function imageVision(state: ImageProviderState): ImageVision {
+type ImageTier = "fast_model" | "deep_model";
+
+/** Codex falls back to the first listed model, like Rust's usable_model. */
+export function imageVision(state: ImageProviderState, tier: ImageTier = "fast_model"): ImageVision {
   const provider = state.llmProvider;
   if (provider === "claude_cli") return "reads";
   if (provider !== "opencode_cli" && provider !== "codex_cli") return "blind";
-  const fast = state.cliAgentConfigs?.[provider]?.fast_model;
+  const model = state.cliAgentConfigs?.[provider]?.[tier];
   const catalog = state.cliAgentModels?.[provider];
-  const takes = resolveListedModel(catalog, fast ?? "", provider)?.takes_images;
+  const takes = resolveListedModel(catalog, model ?? "", provider)?.takes_images;
   return takes === true ? "reads" : takes === false ? "blind" : "unknown";
 }
 
 /** Whether an image may be attached now: the provider carries images and its model is not known to be blind. */
-export function canAttachImages(state: ImageProviderState): boolean {
-  return providerReadsImages(state.llmProvider) && imageVision(state) !== "blind";
+export function canAttachImages(state: ImageProviderState, tier: ImageTier = "fast_model"): boolean {
+  return providerReadsImages(state.llmProvider) && imageVision(state, tier) !== "blind";
 }
 
 /** Why an image is refused, or `null` when it can be attached. */
-export function imageRefusal(state: ImageProviderState): string | null {
+export function imageRefusal(state: ImageProviderState, tier: ImageTier = "fast_model"): string | null {
   if (!providerReadsImages(state.llmProvider)) return say("needProvider");
-  if (imageVision(state) === "blind") return say("blind");
+  if (imageVision(state, tier) === "blind") return say("blind");
   return null;
 }
 
 /** The note under attached images: a model that cannot see them, or OpenCode's warning that it drops them. */
-export function imageNote(state: ImageProviderState): { tone: "warning" | "info"; text: string } | null {
-  const vision = imageVision(state);
+export function imageNote(state: ImageProviderState, tier: ImageTier = "fast_model"): { tone: "warning" | "info"; text: string } | null {
+  const vision = imageVision(state, tier);
   if (providerReadsImages(state.llmProvider) && vision === "blind") return { tone: "warning", text: say("blind") };
   if (state.llmProvider === "opencode_cli" && vision === "unknown") return { tone: "info", text: say("drops") };
   return null;

@@ -21,11 +21,13 @@ vi.mock("../lib/userAction", () => ({ runUserAction: vi.fn(() => Promise.resolve
 vi.mock("../lib/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/ipc")>()),
   cancelGeneration: vi.fn(() => Promise.resolve()),
+  captureAssistSource: vi.fn(),
 }));
 
 import { AUTO_TRIGGER_DELAY_MS, QuestionDetector, QuestionPanel, lastSentence, looksLikeQuestion } from "./QuestionDetector";
 import { runUserAction } from "../lib/userAction";
-import { cancelGeneration } from "../lib/ipc";
+import { cancelGeneration, captureAssistSource } from "../lib/ipc";
+import { useMeetingStore } from "../stores/meetingStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useQuestionStore } from "../stores/questionStore";
@@ -473,19 +475,47 @@ describe("Personal sources and automatic answers", () => {
 
   afterEach(() => {
     useConfigStore.setState({ llmProvider: providerBefore });
+    useMeetingStore.getState().setActiveMeeting(null);
+    vi.mocked(captureAssistSource).mockReset();
     useSourcesStore.setState({ config: DEFAULT_SOURCES_CONFIG, toggles: { library: false, tools: false } });
+  });
+
+  function withScreen() {
+    useMeetingStore.setState({
+      activeMeeting: { id: "m1" } as never,
+      assistSource: { kind: "window", window: { id: "w1", title: "Editor", app: "IDE", group: "g", minimized: false } },
+    });
+  }
+
+  it("keeps the question card available when its window is missing", async () => {
+    vi.useFakeTimers();
+    setAutoTrigger(false);
+    bothPillsOn();
+    withScreen();
+    vi.mocked(captureAssistSource).mockRejectedValueOnce(new Error("closed"));
+    useQuestionStore.getState().addQuestion(
+      { text: "Which database did you pick?", confidence: 1, timestamp_ms: 1, source: "Them" }, "them_old");
+    render(<QuestionDetector />);
+    fireEvent.click(screen.getByText(/Which database did you pick\?/));
+    await settle();
+    expect(runUserAction).not.toHaveBeenCalled();
+    expect(screen.queryByText("Answered")).toBeNull();
+    expect(useToastStore.getState().toasts.some((t) => t.message.startsWith("Nothing sent"))).toBe(true);
   });
 
   it("Auto-Answer never sends sources, even with both pills on", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
     bothPillsOn();
+    withScreen();
     render(<QuestionDetector />);
     send(turnLine("Thanks. What would you do first?", "end"));
     await settle();
     expect(askedFor()).toEqual(["What would you do first?"]);
     const opts = vi.mocked(runUserAction).mock.calls[0][2] as Record<string, unknown>;
     expect(opts).not.toHaveProperty("sources");
+    expect(opts).not.toHaveProperty("images");
+    expect(captureAssistSource).not.toHaveBeenCalled();
   });
 
   it("clicking a question card is your own request, so it sends the pills that are on", async () => {

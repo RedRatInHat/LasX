@@ -67,6 +67,18 @@ Voice notes are off while a meeting is running: the meeting's own transcription 
 
 A note that saves right away is never written to disk as a recording: NexQ keeps its audio in memory until then. Some speech engines on this PC need each piece of speech as a short-lived temporary file, which is deleted right after.
 
+## Screenshots with Assist on Windows
+
+In an active meeting, open the arrow next to **Assist**. Choose a source once for this meeting.
+
+- **Window** captures the selected window even when another window covers it. Switching tabs changes what the agent sees.
+- **Application** lets you check up to three windows of the same application. Click **Apply**. Each selected window sends a separate image. New windows stay out of the selection.
+- **Area** captures whatever is visible inside a fixed rectangle on one display. Drag to select it. Pressing Esc keeps the previous choice.
+
+The source appears beside **Assist**. Click **Assist**, press **Space** in the overlay or **Ctrl+Shift+Space** from another app. NexQ takes a fresh screenshot and sends it to the selected image-capable agent with the meeting context. You can also select transcript lines or click a detected question. No typing or preview confirmation is required. With Codex, the image goes to OpenAI.
+
+If a selected window closes or is minimized, NexQ stops the request. Restore the window or choose a new source. To stop sharing images, open the arrow and click **Turn off**. The choice clears when the meeting ends. **Ask** keeps its own attachments. **Auto-Answer** never triggers this capture.
+
 ## Meeting Shortcuts
 
 These shortcuts work when a meeting is active and the NexQ window (launcher or overlay) is focused. They do not trigger when typing in input fields, text areas, or dropdowns.

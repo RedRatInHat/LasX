@@ -25,6 +25,11 @@ export interface LiveAccess {
 // Deliberately local to the overlay, never persisted or broadcast to other windows.
 export const useLiveAgent = create<{ access: LiveAccess | null }>(() => ({ access: null }));
 
+/** Same tier as live_agent::Request::tier. Both image entry points use this choice. */
+export function liveImageTier(access: LiveAccess | null = useLiveAgent.getState().access) {
+  return access?.request.mode === "autonomous" ? "deep_model" : "fast_model";
+}
+
 export function requestForAction(action: string): AgentRequest | undefined {
   if (action !== "AskQuestion" && action !== "Assist") return;
   return useLiveAgent.getState().access?.request;

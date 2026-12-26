@@ -1014,6 +1014,12 @@ pub fn run() {
             login_item::set_login_item,
             login_item::launched_hidden,
             // == COMMANDS: screen capture ==
+            #[cfg(windows)]
+            commands::assist_capture::list_assist_windows,
+            #[cfg(windows)]
+            commands::assist_capture::pick_assist_area,
+            #[cfg(windows)]
+            commands::assist_capture::capture_assist_source,
             screen_capture_commands::capture_screen_under_cursor,
             screen_capture_commands::read_screen_text,
             screen_picker_commands::screen_picker_cancel,

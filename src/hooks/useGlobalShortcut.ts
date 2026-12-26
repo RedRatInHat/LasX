@@ -1,3 +1,4 @@
+import { liveImageTier, useLiveAgent } from "../lib/liveAgent";
 import { useCallback, useEffect, useRef } from "react";
 import { register, unregister } from "../lib/globalShortcut";
 import { emit, listen } from "@tauri-apps/api/event";
@@ -7,6 +8,7 @@ import { useDemoStore } from "../demo/demoStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { isQuitPending } from "../lib/ipc";
 import { runYourAction } from "../lib/autoAnswer";
+import { AssistCaptureError } from "../lib/assistCapture";
 import { meetingIsStarting } from "../lib/meetingRuns";
 import { TOGGLE_SETTINGS_EVENT, isOverlayVisible, isWindowShown, meetingShortcutAction, showLauncherWindow, showMeetingOverlay, switchShortcutTarget } from "../lib/windows";
 import { endMeetingFromThisWindow } from "./useUpdater";
@@ -152,6 +154,10 @@ function pressStealth(): void {
   toggleStealthMode().catch(() => {});
 }
 
+function showCaptureError(error: unknown) {
+  if (error instanceof AssistCaptureError) showToast(error.message, "error");
+}
+
 function modeVisible(mode: IntelligenceMode): boolean {
   return useAIActionsStore.getState().configs.actions[mode]?.visible !== false;
 }
@@ -174,7 +180,7 @@ function pressMode(mode: IntelligenceMode, global: boolean): void {
     return;
   }
   if ((SELECTION_MODES as readonly string[]).includes(mode) && askAboutSelection(mode)) return;
-  runYourAction(mode).catch(() => {});
+  runYourAction(mode).catch(showCaptureError);
 }
 
 function pressCapture(): void {
@@ -264,7 +270,8 @@ export function useGlobalShortcut() {
   const portalRef = useRef(portal);
   portalRef.current = portal;
   const configLoaded = useConfigStore((s) => s._loaded);
-  const canReadImages = useConfigStore((s) => canAttachImages(s));
+  const tier = useLiveAgent((s) => liveImageTier(s.access));
+  const canReadImages = useConfigStore((s) => canAttachImages(s, tier));
   const providerTakesImages = useConfigStore((s) => providerReadsImages(s.llmProvider));
   const meetingActive = useMeetingStore((s) => !!s.activeMeeting);
   const windowLabel = getCurrentWebviewWindow().label;

@@ -2,6 +2,7 @@
 // box as an attachment. The picture stays in memory (a `File` that
 // is attached or dropped); nothing is saved or logged.
 
+import { liveImageTier } from "./liveAgent";
 import { captureScreenUnderCursor } from "./ipc";
 import { canAttachImages } from "./imageAttachments";
 import { showMeetingOverlay } from "./windows";
@@ -113,12 +114,13 @@ export async function captureScreenIntoAsk(): Promise<void> {
   if (capturing) return;
   const meetingId = useMeetingStore.getState().activeMeeting?.id;
   // The shortcut is registered only for these, but a press can race the change.
-  if (!meetingId || !canAttachImages(useConfigStore.getState())) return;
+  const tier = liveImageTier();
+  if (!meetingId || !canAttachImages(useConfigStore.getState(), tier)) return;
   // The meeting ended or changed, or the AI no longer reads images, while we waited:
   // whatever came back belongs to a state the user has left. Drop it quietly.
   const stale = () =>
     useMeetingStore.getState().activeMeeting?.id !== meetingId ||
-    !canAttachImages(useConfigStore.getState());
+    liveImageTier() !== tier || !canAttachImages(useConfigStore.getState(), tier);
   capturing = true;
   try {
     let png: ArrayBuffer | null;

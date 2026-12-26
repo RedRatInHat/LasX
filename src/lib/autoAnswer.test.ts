@@ -1,13 +1,15 @@
+import { useLiveAgent } from "./liveAgent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./ipc")>()),
   cancelGeneration: vi.fn(() => Promise.resolve()),
+  captureAssistSource: vi.fn(),
 }));
 vi.mock("./userAction", () => ({ runUserAction: vi.fn(() => Promise.resolve()) }));
 
 import { decideTurnStep, makeWayForYou, runYourAction } from "./autoAnswer";
-import { cancelGeneration } from "./ipc";
+import { cancelGeneration, captureAssistSource } from "./ipc";
 import { runUserAction } from "./userAction";
 import { useQuestionStore, type AutoAnswerRef } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
@@ -174,11 +176,116 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
   }
 
   afterEach(() => {
+    useLiveAgent.setState({ access: null });
     useConfigStore.setState({ llmProvider: providerBefore });
     useSourcesStore.setState({ toggles: { library: true, tools: true } });
     useAssistSourcesStore.setState({ pills: {}, info: {} });
-    useMeetingStore.setState({ activeMeeting: null });
+    useMeetingStore.getState().setActiveMeeting(null);
+    vi.mocked(captureAssistSource).mockReset();
     vi.mocked(runUserAction).mockClear();
+  });
+
+  const window = { id: "a", app: "IDE", group: "g", title: "Source", minimized: false };
+  const image = { media_type: "image/png", data: "AQ==" };
+
+  it("each manual Assist keeps its question, transcript selection and knowledge alongside the fresh frame", async () => {
+    setUp("codex_cli");
+    useMeetingStore.setState({ assistSource: { kind: "window", window } });
+    const next = { ...image, data: "Ag==" };
+    vi.mocked(captureAssistSource).mockResolvedValueOnce([image]).mockResolvedValueOnce([next]);
+    const about = { segmentIds: ["s1"], count: 1 };
+    await runYourAction("Assist", "Detected?");
+    await runYourAction("Assist", undefined, undefined, about);
+    const sources = { library: true, tools: false };
+    expect(runUserAction).toHaveBeenNthCalledWith(1, "Assist", "Detected?", { images: [image], sources });
+    expect(runUserAction).toHaveBeenNthCalledWith(2, "Assist", undefined, { images: [next], sources, about });
+  });
+
+  it("checks the actual agent model before taking a frame and routes it to the same agent", async () => {
+    setUp("codex_cli");
+    const { cliAgentConfigs, cliAgentModels } = useConfigStore.getState();
+    const model = (value: string, takes_images: boolean) => ({
+      value, resolved_model: value, display_name: value, description: "", supports_effort: false, effort_levels: [], takes_images,
+    });
+    const request = { meetingId: "m1", provider: "codex_cli", mode: "autonomous", permission: "ask", folder: null } as const;
+    useLiveAgent.setState({ access: { request, voice: false } });
+    useMeetingStore.setState({ assistSource: { kind: "window", window } });
+    try {
+      useConfigStore.setState({
+        cliAgentConfigs: { ...cliAgentConfigs, codex_cli: { ...cliAgentConfigs.codex_cli, fast_model: "fast", deep_model: "deep" } },
+        cliAgentModels: { ...cliAgentModels, codex_cli: [model("fast", true), model("deep", false)] },
+      });
+      await expect(runYourAction("Assist")).rejects.toThrow();
+      expect(captureAssistSource).not.toHaveBeenCalled();
+      useConfigStore.setState({
+        cliAgentModels: { ...cliAgentModels, codex_cli: [model("fast", false), model("deep", true)] },
+      });
+      vi.mocked(captureAssistSource).mockResolvedValueOnce([image]);
+      await runYourAction("Assist", "Check this code");
+      expect(runUserAction).toHaveBeenCalledWith("Assist", "Check this code", expect.objectContaining({
+        agent: request, images: [image],
+      }));
+      await runYourAction("AskQuestion", "Manual", [image]);
+      expect(captureAssistSource).toHaveBeenCalledTimes(1);
+      expect(runUserAction).toHaveBeenCalledWith("AskQuestion", "Manual", expect.objectContaining({
+        agent: request, images: [image],
+      }));
+    } finally {
+      useConfigStore.setState({ cliAgentConfigs, cliAgentModels });
+    }
+  });
+
+  it("discards a frame when changing permissions mid-capture", async () => {
+    setUp("codex_cli");
+    const request = { meetingId: "m1", provider: "codex_cli", mode: "assistant", permission: "ask", folder: null } as const;
+    useLiveAgent.setState({ access: { request, voice: false } });
+    useMeetingStore.setState({ assistSource: { kind: "window", window } });
+    vi.mocked(captureAssistSource).mockImplementationOnce(async () => {
+      useLiveAgent.setState({ access: { request: { ...request, permission: "full" }, voice: false } });
+      return [image];
+    });
+    await expect(runYourAction("Assist")).rejects.toThrow(/Nothing sent/);
+    expect(runUserAction).not.toHaveBeenCalled();
+  });
+
+  it("never substitutes text-only or a partial application when capture fails", async () => {
+    setUp("codex_cli");
+    useMeetingStore.setState({ assistSource: { kind: "application", windows: [window, { ...window, id: "b" }] } });
+    vi.mocked(captureAssistSource).mockRejectedValueOnce(new Error("closed")).mockResolvedValueOnce([image]);
+    await expect(runYourAction("Assist")).rejects.toThrow(/Nothing sent/);
+    await expect(runYourAction("Assist")).rejects.toThrow(/Nothing sent/);
+    expect(captureAssistSource).toHaveBeenCalledTimes(2);
+    expect(runUserAction).not.toHaveBeenCalled();
+  });
+
+  it.each(["meeting", "target", "provider"])("drops a capture when the %s changes", async (change) => {
+    setUp("codex_cli");
+    useMeetingStore.setState({ assistSource: { kind: "window", window } });
+    vi.mocked(captureAssistSource).mockImplementationOnce(async () => {
+      if (change === "meeting") useMeetingStore.getState().setActiveMeeting({ id: "other" } as never);
+      if (change === "target") useMeetingStore.setState({ assistSource: null });
+      if (change === "provider") useConfigStore.setState({ llmProvider: "claude_cli" });
+      return [image];
+    });
+    const request = runYourAction("Assist");
+    if (change === "meeting") await request;
+    else await expect(request).rejects.toThrow(/Nothing sent/);
+    expect(captureAssistSource).toHaveBeenCalledTimes(1);
+    expect(runUserAction).not.toHaveBeenCalled();
+    if (change === "meeting") expect(useMeetingStore.getState().assistSource).toBeNull();
+  });
+
+  it("checks the provider before capture and leaves Ask and other actions alone", async () => {
+    setUp("openai");
+    useMeetingStore.setState({ assistSource: { kind: "window", window } });
+    await expect(runYourAction("Assist")).rejects.toThrow(/Images work/);
+    expect(runUserAction).not.toHaveBeenCalled();
+    useConfigStore.setState({ llmProvider: "codex_cli" });
+    await runYourAction("AskQuestion", "Typed", [image]);
+    await runYourAction("Recap");
+    expect(captureAssistSource).not.toHaveBeenCalled();
+    expect(runUserAction).toHaveBeenCalledWith("AskQuestion", "Typed", expect.objectContaining({ images: [image] }));
+    expect(runUserAction).toHaveBeenCalledTimes(2);
   });
 
   it("an action button sends the pills as the meeting has them", async () => {

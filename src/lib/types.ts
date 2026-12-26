@@ -1276,6 +1276,28 @@ export interface SelectionAbout {
   count: number;
 }
 
+/** Only the selection lives in the overlay, for one meeting. Never cache a captured frame. */
+export interface AssistWindow {
+  id: string;
+  app: string;
+  group: string;
+  title: string;
+  minimized: boolean;
+}
+
+interface PixelRect { left: number; top: number; right: number; bottom: number }
+
+export interface AssistArea {
+  monitor: PixelRect;
+  crop: PixelRect;
+  display: string;
+}
+
+export type AssistSource =
+  | { kind: "window"; window: AssistWindow }
+  | { kind: "application"; windows: AssistWindow[] }
+  | { kind: "area"; area: AssistArea };
+
 /** One image sent with a question. Mirrors Rust `cli_agent::protocol::ImageAttachment`. */
 export interface ImageAttachment {
   /** `image/png`, `image/jpeg`, `image/gif` or `image/webp`. */
