@@ -48,6 +48,7 @@ import type {
   UpdateInfo,
   UpdateDownloadFailed,
   UpdaterPrefsChangedEvent,
+  StopMeetingEvent,
   WindowMeetingEndedEvent,
   MeetingTitleChangedEvent,
   OverlayMeetingReadyEvent,
@@ -65,10 +66,12 @@ export function onPortalShortcutsChanged(handler: (status: PortalShortcuts) => v
 
 // This gate precedes every consumer, including turn signals that can trigger
 // tools without a transcript row. Never attribute an unowned payload to the UI.
-function listenSpeech<T extends SpeechOwner>(name: string, handler: (event: T) => void) {
-  return listen<T>(name, ({ payload }) => {
+type PendingSpeech = (owner: string, deliver: () => void) => void;
+
+function listenSpeech<T extends SpeechOwner>(name: string, handler: (event: T) => void, pending?: PendingSpeech) {
+  function deliver(payload: T) {
     const { activeMeeting, speechCapture } = useMeetingStore.getState();
-    if (!activeMeeting || !payload.meeting_id || activeMeeting.id !== payload.meeting_id) return;
+    if (!activeMeeting || activeMeeting.id !== payload.meeting_id) return;
     const generation = payload.capture_id;
     if (generation !== undefined) {
       if (!Number.isSafeInteger(generation) || generation < 1) return;
@@ -79,19 +82,24 @@ function listenSpeech<T extends SpeechOwner>(name: string, handler: (event: T) =
       }
     }
     handler(payload);
+  }
+  return listen<T>(name, ({ payload }) => {
+    if (!payload?.meeting_id) return;
+    if (payload.meeting_id === useMeetingStore.getState().activeMeeting?.id) deliver(payload);
+    else pending?.(payload.meeting_id, () => deliver(payload));
   });
 }
 
 export function onTranscriptUpdate(
-  handler: (event: TranscriptUpdateEvent) => void
+  handler: (event: TranscriptUpdateEvent) => void, pending?: PendingSpeech,
 ): Promise<UnlistenFn> {
-  return listenSpeech("transcript_update", handler);
+  return listenSpeech("transcript_update", handler, pending);
 }
 
 export function onTranscriptFinal(
-  handler: (event: TranscriptUpdateEvent) => void
+  handler: (event: TranscriptUpdateEvent) => void, pending?: PendingSpeech,
 ): Promise<UnlistenFn> {
-  return listenSpeech("transcript_final", handler);
+  return listenSpeech("transcript_final", handler, pending);
 }
 
 // == LLM STREAM EVENTS ==
@@ -468,8 +476,8 @@ export function onOverlayMeetingReady(
 }
 
 /** Ask every window to end the meeting (same path as the tray's Stop). */
-export function emitStopMeeting(): Promise<void> {
-  return emit("tray_stop_meeting");
+export function emitStopMeeting(meetingId: string): Promise<void> {
+  return emit("tray_stop_meeting", { meetingId } satisfies StopMeetingEvent);
 }
 
 // == CLAUDE CLI EVENTS ==

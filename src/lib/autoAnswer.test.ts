@@ -101,7 +101,7 @@ describe("decideTurnStep", () => {
 
 describe("an answer you ask for", () => {
   afterEach(() => {
-    vi.mocked(cancelGeneration).mockReset().mockImplementation(() => Promise.resolve());
+    vi.mocked(cancelGeneration).mockReset().mockResolvedValue(true);
     vi.mocked(runUserAction).mockReset().mockImplementation(() => Promise.resolve());
     useStreamStore.getState().resetForMeeting();
     useQuestionStore.getState().clear();
@@ -113,7 +113,10 @@ describe("an answer you ask for", () => {
     stream.appendToken("Half an ans");
     useQuestionStore.getState().setAutoAnswer(ref({ requestId: "auto-1", early: false }));
     // The backend's cancelled end event, as cancel_generation sends it.
-    vi.mocked(cancelGeneration).mockImplementation(async () => useStreamStore.getState().endStream(0));
+    vi.mocked(cancelGeneration).mockImplementation(async () => {
+      useStreamStore.getState().endStream(0, true);
+      return true;
+    });
 
     await makeWayForYou();
     expect(cancelGeneration).toHaveBeenCalledWith("auto-1");
@@ -127,7 +130,10 @@ describe("an answer you ask for", () => {
     useQuestionStore.getState().beginAnswer(question, "line", "auto-1");
     useStreamStore.getState().startStream("Assist", "m", "p", { requestId: "auto-1" });
     useQuestionStore.getState().setAutoAnswer(ref({ requestId: "auto-1" }));
-    vi.mocked(cancelGeneration).mockImplementation(async () => useStreamStore.getState().endStream(0));
+    vi.mocked(cancelGeneration).mockImplementation(async () => {
+      useStreamStore.getState().endStream(0, true);
+      return true;
+    });
 
     await makeWayForYou();
     expect(useQuestionStore.getState().questions[0]).toMatchObject({ assisted: false, heldBack: true });
@@ -141,7 +147,10 @@ describe("an answer you ask for", () => {
   it("stops a running automatic answer, then runs yours", async () => {
     useStreamStore.getState().startStream("Assist", "m", "p", { requestId: "auto-1" });
     useQuestionStore.getState().setAutoAnswer(ref({ requestId: "auto-1" }));
-    vi.mocked(cancelGeneration).mockImplementation(async () => useStreamStore.getState().endStream(0));
+    vi.mocked(cancelGeneration).mockImplementation(async () => {
+      useStreamStore.getState().endStream(0, true);
+      return true;
+    });
 
     await runYourAction("WhatToSay");
     expect(cancelGeneration).toHaveBeenCalledWith("auto-1");
@@ -379,7 +388,8 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
     vi.mocked(cancelGeneration).mockImplementation(async () => {
       // The pill is flipped while your request waits for the automatic answer to stop.
       useAssistSourcesStore.getState().setPill("m1", "library", false);
-      useStreamStore.getState().endStream(0);
+      useStreamStore.getState().endStream(0, true);
+      return true;
     });
     await runYourAction("Assist");
     expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, { request: expect.any(Object), sources: { library: true, tools: false } });

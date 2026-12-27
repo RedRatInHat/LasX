@@ -31,6 +31,15 @@ pub struct QuestionDetectedPayload {
 /// The generation currently in flight: its request id and cancel token.
 type InFlight = Option<(String, Arc<CancelToken>)>;
 
+/// A stop that overtakes admission has no stream to end. An earlier
+/// winner (including normal completion) retains its own terminal event.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum GenerationStop {
+    Prevented,
+    Interrupted(String, Option<String>),
+    Unchanged,
+}
+
 /// Background generations (the automatic summary): request id and cancel token.
 /// They never take the foreground slot, so a question asked meanwhile is not refused.
 type Background = Arc<Mutex<std::collections::HashMap<String, Arc<CancelToken>>>>;
@@ -127,6 +136,12 @@ fn side_index(speaker: &str) -> usize {
     usize::from(!(speaker.eq_ignore_ascii_case("you") || speaker.eq_ignore_ascii_case("user")))
 }
 
+/// A timestamp describes when someone spoke, not which line owns a question.
+struct ActiveQuestion {
+    line_id: Option<String>,
+    question: DetectedQuestion,
+}
+
 /// Orchestrates: read transcript -> detect question -> load context -> build prompt -> LLM stream
 pub struct IntelligenceEngine {
     pub transcript_buffer: TranscriptBuffer,
@@ -140,14 +155,9 @@ pub struct IntelligenceEngine {
     /// A live request ID is consumed on admission or a stop that overtakes
     /// admission. No retry, duplicate IPC or late event can run it twice.
     consumed_requests: std::collections::HashSet<(String, String)>,
-    last_detected_question: Option<DetectedQuestion>,
-    /// Start time of the paragraph from Them whose questions Assist stopped
-    /// using because a newer question started. A final that re-sends that
-    /// paragraph must not bring any of them back.
-    dismissed_paragraph: Option<u64>,
-    /// Id of the last final line from Them, to tell a line that continues from
-    /// one that starts.
-    them_final_line: Option<String>,
+    current_question: Option<ActiveQuestion>,
+    /// A provider can resend an old paragraph after it started a newer one.
+    superseded_lines: std::collections::HashSet<String>,
     action_configs: AllActionConfigs,
 }
 
@@ -167,9 +177,8 @@ impl IntelligenceEngine {
             in_flight: Arc::new(Mutex::new(None)),
             consumed_requests: Default::default(),
             background: Arc::new(Mutex::new(std::collections::HashMap::new())),
-            last_detected_question: None,
-            dismissed_paragraph: None,
-            them_final_line: None,
+            current_question: None,
+            superseded_lines: Default::default(),
             action_configs: AllActionConfigs::default(),
         }
     }
@@ -227,8 +236,29 @@ impl IntelligenceEngine {
         is_final: bool,
         speaker_tag: Option<&str>,
     ) -> Vec<DetectedQuestion> {
+        self.observe_line(None, &text, &speaker, timestamp_ms, is_final, speaker_tag)
+    }
+
+    /// Both Web Speech and native live recognition carry the same stable
+    /// segment ID. A correction replaces the text and its question together.
+    pub(crate) fn observe_line(
+        &mut self,
+        id: Option<&str>,
+        text: &str,
+        speaker: &str,
+        timestamp_ms: u64,
+        is_final: bool,
+        speaker_tag: Option<&str>,
+    ) -> Vec<DetectedQuestion> {
+        let remote = id.filter(|_| speaker == "Them");
+        if let Some(line) = remote {
+            if self.superseded_lines.contains(line) {
+                return Vec::new();
+            }
+            self.note_them_line(line, text);
+        }
         self.transcript_buffer
-            .push_segment(text.clone(), speaker.clone(), timestamp_ms, is_final);
+            .push_line(id, text.into(), speaker.into(), timestamp_ms, is_final);
 
         // Only detect questions on final segments
         if !is_final {
@@ -237,58 +267,92 @@ impl IntelligenceEngine {
 
         let mut questions = self
             .question_detector
-            .detect_questions_in(&text, timestamp_ms, &speaker, self.question_language(&speaker));
+            .detect_questions_in(text, timestamp_ms, speaker, self.question_language(speaker));
         if let Some(tag) = speaker_tag.filter(|t| !t.is_empty()) {
             for q in &mut questions {
                 q.speaker_tag = Some(tag.to_string());
             }
         }
 
-        // Store the most recent high-confidence question, unless it is one
-        // Assist already dropped (the final re-sends its old line)
-        let dismissed = self.dismissed_paragraph;
-        let best = questions
-            .iter()
-            .filter(|q| !(q.source == "Them" && dismissed == Some(q.timestamp_ms)))
-            .max_by(|a, b| {
-                a.confidence
-                    .partial_cmp(&b.confidence)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .cloned();
-        if let Some(q) = best {
-            self.last_detected_question = Some(q);
+        if let Some(line) = remote {
+            // The same sentence must drive manual Assist and Auto-Answer.
+            // A correction into a statement retires only its own question.
+            let last = questions
+                .pop()
+                .filter(|q| text.trim_end().ends_with(&q.text));
+            if let Some(q) = last {
+                self.retire_other_line(line);
+                self.current_question = Some(ActiveQuestion {
+                    line_id: Some(line.to_owned()),
+                    question: q.clone(),
+                });
+                return vec![q];
+            }
+            if self
+                .current_question
+                .as_ref()
+                .is_some_and(|q| q.line_id.as_deref() == Some(line))
+            {
+                self.current_question = None;
+            }
+            return Vec::new();
         }
 
+        // Preserve ranking for non-live callers with no segment identity.
+        if let Some(question) = questions
+            .iter()
+            .max_by(|a, b| a.confidence.total_cmp(&b.confidence))
+        {
+            self.current_question = Some(ActiveQuestion {
+                line_id: None,
+                question: question.clone(),
+            });
+        }
         questions
     }
 
-    /// Tell the engine about a line from Them (interim or final) with the
-    /// accumulator's line id and text. When an interim starts a new line that
-    /// reads as a question, the question detected from the earlier line of
-    /// Them is stale: Assist stops using it until a final detects a new one.
-    /// Other talk ("Mm-hmm", an answer) keeps it. Interims grow, so each one
-    /// is checked; a final that starts a line is checked too. Call this before
-    /// `push_transcript` so a question in that final becomes the new one. Without a question Assist works from the recent transcript.
-    pub fn note_them_line(&mut self, line_id: &str, text: &str, is_final: bool) {
-        // A line that continues the last final one (also the old paragraph a
-        // new final re-sends) changes nothing. Providers that only send
-        // placeholder interims reach a new line through its final.
-        let continues = self.them_final_line.as_deref() == Some(line_id);
-        if is_final {
-            self.them_final_line = Some(line_id.to_string());
-        }
-        if continues {
-            return;
-        }
-        if !question_detector::looks_like_new_question(text, self.question_language("Them")) {
-            return;
-        }
-        if self.last_detected_question.as_ref().is_some_and(|q| q.source == "Them") {
-            if let Some(q) = self.last_detected_question.take() {
-                self.dismissed_paragraph = Some(q.timestamp_ms);
+    fn retire_other_line(&mut self, line: &str) {
+        if self.current_question.as_ref().is_some_and(|q| {
+            q.question.source == "Them" && q.line_id.as_deref() != Some(line)
+        }) {
+            if let Some(ActiveQuestion { line_id: Some(old), .. }) = self.current_question.take() {
+                self.superseded_lines.insert(old);
             }
         }
+    }
+
+    /// An interim that already reads as a new question displaces the old
+    /// target before a final exists. Acknowledgements leave the target alone.
+    fn note_them_line(&mut self, line_id: &str, text: &str) {
+        if question_detector::looks_like_new_question(text, self.question_language("Them")) {
+            self.retire_other_line(line_id);
+        }
+    }
+
+    /// A growing paragraph is one revision, not a collection of pending
+    /// commands. The newest sentence owns both manual Assist and the native
+    /// detection hint carried by the transcript. A different line may still
+    /// be a simple acknowledgement of the previous question.
+    pub(crate) fn observe_remote_line(
+        &mut self,
+        id: &str,
+        text: &str,
+        timestamp_ms: u64,
+        is_final: bool,
+        speaker_tag: Option<&str>,
+    ) -> Option<String> {
+        // The UI already handles an explicit question mark. Otherwise
+        // forward the language-aware native detector's exact sentence.
+        if !is_final {
+            if !self.superseded_lines.contains(id) {
+                self.note_them_line(id, text);
+            }
+            return None;
+        }
+        self.observe_line(Some(id), text, "Them", timestamp_ms, true, speaker_tag)
+            .pop()
+            .filter(|_| !text.trim_end().ends_with(['?', '？']))
+            .map(|q| q.text)
     }
 
     /// Main entry point: generate AI assistance in the given mode.
@@ -464,11 +528,19 @@ impl IntelligenceEngine {
     /// admission when the IPC carrying the request has not reached us yet.
     pub(crate) fn stop_generation(
         &mut self, request_id: Option<&str>, meeting_id: Option<&str>,
-    ) -> Option<(String, Option<String>)> {
+    ) -> GenerationStop {
         if let (Some(id), Some(owner)) = (request_id, meeting_id) {
-            self.consumed_requests.insert((owner.to_owned(), id.to_owned()));
+            if self
+                .consumed_requests
+                .insert((owner.to_owned(), id.to_owned()))
+            {
+                return GenerationStop::Prevented;
+            }
         }
-        self.stop_matching(request_id, meeting_id)
+        match self.stop_matching(request_id, meeting_id) {
+            Some((id, owner)) => GenerationStop::Interrupted(id, owner),
+            None => GenerationStop::Unchanged,
+        }
     }
 
     fn stop_matching(&self, request_id: Option<&str>, meeting_id: Option<&str>) -> Option<(String, Option<String>)> {
@@ -477,9 +549,12 @@ impl IntelligenceEngine {
             if request_id.is_none_or(|want| want == id)
                 && meeting_id == token.owner()
             {
-                let (id, token) = slot.take()?;
                 token.cancel();
-                return token.report_cancel().then(|| (id, token.owner().map(str::to_owned)));
+                if !token.report_cancel() {
+                    return None;
+                }
+                let (id, token) = slot.take()?;
+                return Some((id, token.owner().map(str::to_owned)));
             }
         }
         if meeting_id.is_some() { return None; }
@@ -521,7 +596,9 @@ impl IntelligenceEngine {
 
     /// Get the most recently detected question.
     pub fn last_detected_question(&self) -> Option<&DetectedQuestion> {
-        self.last_detected_question.as_ref()
+        self.current_question
+            .as_ref()
+            .map(|active| &active.question)
     }
 
     /// Get recent transcript text within the configured window.
@@ -565,9 +642,8 @@ impl IntelligenceEngine {
         }
         self.consumed_requests.clear();
         self.transcript_buffer.clear();
-        self.last_detected_question = None;
-        self.dismissed_paragraph = None;
-        self.them_final_line = None;
+        self.current_question = None;
+        self.superseded_lines.clear();
         log::info!("[intelligence] session cleared for new meeting");
     }
 }
@@ -582,7 +658,11 @@ mod tests {
         let first = engine.begin_owned_generation("id", Some("A")).unwrap();
         let token = first.cancel_token();
         assert!(token.try_finish());
-        assert_eq!(engine.stop_generation(Some("id"), Some("A")), None);
+        assert_eq!(
+            engine.stop_generation(Some("id"), Some("A")),
+            GenerationStop::Unchanged
+        );
+        assert!(engine.is_generating());
         assert!(token.report_finish());
         assert!(!token.report_finish());
         assert!(!token.is_cancelled());
@@ -596,21 +676,78 @@ mod tests {
     }
 
     #[test]
+    fn stop_command_and_success_claim_one_terminal_outcome_even_before_guard_drop() {
+        use std::sync::Barrier;
+        let mut engine = IntelligenceEngine::new();
+        for n in 0..128 {
+            let id = n.to_string();
+            let guard = engine.begin_owned_generation(&id, Some("M")).unwrap();
+            let token = guard.cancel_token();
+            let barrier = Arc::new(Barrier::new(2));
+            let worker = {
+                let barrier = barrier.clone();
+                let token = token.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    token.try_finish()
+                })
+            };
+            barrier.wait();
+            let outcome = engine.stop_generation(Some(&id), Some("M"));
+            let completed = worker.join().unwrap();
+            assert_eq!(
+                outcome,
+                if completed {
+                    GenerationStop::Unchanged
+                } else {
+                    GenerationStop::Interrupted(id.clone(), Some("M".into()))
+                }
+            );
+            assert_eq!(token.report_finish(), completed, "step {n}");
+            assert!(!token.report_cancel());
+            assert_eq!(
+                engine.stop_generation(Some(&id), Some("M")),
+                GenerationStop::Unchanged
+            );
+            drop(guard);
+            assert!(engine.begin_owned_generation(&id, Some("M")).is_err());
+        }
+    }
+
+    #[test]
     fn foreground_admission_and_stop_share_the_meeting_and_request() {
         let mut engine = IntelligenceEngine::new();
-        assert_eq!(engine.stop_generation(Some("A"), Some("first")), None);
+        assert_eq!(
+            engine.stop_generation(Some("A"), Some("first")),
+            GenerationStop::Prevented
+        );
         assert!(engine.begin_owned_generation("A", Some("first")).is_err());
         assert!(!engine.is_generating());
         let running = engine.begin_owned_generation("A", Some("second")).unwrap();
         let token = running.cancel_token();
         assert_eq!(token.owner(), Some("second"));
-        assert_eq!(engine.stop_generation(Some("A"), Some("first")), None);
+        assert_eq!(
+            engine.stop_generation(Some("A"), Some("first")),
+            GenerationStop::Unchanged
+        );
         assert!(!token.is_cancelled());
-        assert_eq!(engine.stop_generation(None, None), None);
-        assert_eq!(engine.stop_generation(Some("A"), None), None);
-        assert_eq!(engine.stop_generation(Some("A"), Some("second")), Some(("A".into(), Some("second".into()))));
+        assert_eq!(
+            engine.stop_generation(None, None),
+            GenerationStop::Unchanged
+        );
+        assert_eq!(
+            engine.stop_generation(Some("A"), None),
+            GenerationStop::Unchanged
+        );
+        assert_eq!(
+            engine.stop_generation(Some("A"), Some("second")),
+            GenerationStop::Interrupted("A".into(), Some("second".into()))
+        );
         assert!(token.is_cancelled());
-        assert_eq!(engine.stop_generation(Some("A"), Some("second")), None);
+        assert_eq!(
+            engine.stop_generation(Some("A"), Some("second")),
+            GenerationStop::Unchanged
+        );
         drop(running);
         assert!(engine.begin_owned_generation("A", Some("second")).is_err());
         engine.clear_session();
@@ -632,7 +769,10 @@ mod tests {
         let c = engine.begin_owned_generation("first", Some("two")).unwrap();
         drop(b);
         assert!(engine.begin_generation("other").is_none());
-        assert!(engine.stop_generation(Some("first"), Some("one")).is_none());
+        assert_eq!(
+            engine.stop_generation(Some("first"), Some("one")),
+            GenerationStop::Prevented
+        );
         assert!(!c.cancel_token().is_cancelled());
         drop(c);
         assert!(!engine.is_generating());
@@ -725,8 +865,100 @@ mod tests {
     }
 
     fn them_final(engine: &mut IntelligenceEngine, id: &str, text: &str, ts: u64) {
-        engine.note_them_line(id, text, true);
-        engine.push_transcript(text.to_string(), "Them".to_string(), ts, true);
+        engine.observe_remote_line(id, text, ts, true, None);
+    }
+
+    #[test]
+    fn native_hints_follow_the_latest_sentence_of_the_actual_accumulator() {
+        use crate::stt::provider::TranscriptResult;
+        use crate::stt::segment_accumulator::SegmentAccumulator;
+
+        for (first, second, expected, manual) in [
+            ("Найдёшь проект?", "Поиск уже отменён.", None, None),
+            (
+                "Где находится проект?",
+                "Где находится архив",
+                Some("Где находится архив"),
+                Some("Где находится архив"),
+            ),
+            (
+                "Где находится проект",
+                "для нашей игры",
+                Some("Где находится проект для нашей игры"),
+                Some("Где находится проект для нашей игры"),
+            ),
+            (
+                "Где находится проект?",
+                "Где находится архив?",
+                None,
+                Some("Где находится архив?"),
+            ),
+        ] {
+            let mut engine = IntelligenceEngine::new();
+            engine.set_side_language("Them", "ru-RU");
+            let mut paragraph = SegmentAccumulator::new(3000);
+            let mut hint = None;
+            let mut ids = std::collections::HashSet::new();
+            for (text, timestamp_ms) in [(first, 500), (second, 2400)] {
+                for output in paragraph.feed_result(TranscriptResult {
+                    text: text.into(),
+                    is_final: true,
+                    confidence: 1.0,
+                    timestamp_ms,
+                    speaker: Some("Them".into()),
+                    language: Some("ru".into()),
+                    duration_ms: Some(1150),
+                    speaker_tag: None,
+                    turn: None,
+                    segment_id: None,
+                }) {
+                    ids.insert(output.id.clone());
+                    hint = engine.observe_remote_line(
+                        &output.id,
+                        &output.text,
+                        output.timestamp_ms,
+                        output.is_final,
+                        None,
+                    );
+                }
+            }
+            assert_eq!(ids.len(), 1);
+            assert_eq!(hint.as_deref(), expected, "{first} / {second}");
+            assert_eq!(
+                engine.last_detected_question().map(|q| q.text.as_str()),
+                manual,
+                "{first} / {second}"
+            );
+        }
+    }
+
+    #[test]
+    fn different_lines_at_the_same_millisecond_have_independent_questions() {
+        let mut engine = IntelligenceEngine::new();
+        engine.set_side_language("Them", "ru-RU");
+        for (id, text) in [("one", "Где находится проект"), ("two", "Как устроен рендеринг")] {
+            let hint = engine.observe_remote_line(id, text, 0, true, None);
+            assert_eq!(hint.as_deref(), Some(text));
+            assert_eq!(
+                engine.last_detected_question().map(|q| q.text.as_str()),
+                Some(text)
+            );
+        }
+    }
+
+    #[test]
+    fn a_resent_dismissed_paragraph_cannot_rearm_the_overlay_or_replace_a_newer_question() {
+        let mut engine = IntelligenceEngine::new();
+        engine.set_side_language("Them", "ru-RU");
+        let old = "Где находится проект";
+        let latest = "Как устроен рендеринг";
+        engine.observe_remote_line("one", old, 10, true, None);
+        engine.observe_remote_line("two", latest, 20, true, None);
+        assert_eq!(engine.observe_remote_line("one", old, 10, true, None), None);
+        assert_eq!(
+            engine.last_detected_question().map(|q| q.text.as_str()),
+            Some(latest)
+        );
     }
 
     #[test]
@@ -735,10 +967,10 @@ mod tests {
         them_final(&mut engine, "acc_1", "Why do you want this job?", 1_000);
         assert!(engine.last_detected_question().is_some());
         // An interim that extends the same line keeps it.
-        engine.note_them_line("acc_1", "Why do you want this job? and", false);
+        engine.note_them_line("acc_1", "Why do you want this job? and");
         assert!(engine.last_detected_question().is_some());
         // A new line that is a question has started after a pause.
-        engine.note_them_line("acc_2", "So how did you handle that", false);
+        engine.note_them_line("acc_2", "So how did you handle that");
         assert!(engine.last_detected_question().is_none());
         // The final that starts that line re-sends the old line first: it must
         // not bring the question back.
@@ -755,7 +987,7 @@ mod tests {
         for text in ["Mm-hmm.", "Take your time with that.", "Yeah, that makes sense.", "Okay"] {
             let mut engine = IntelligenceEngine::new();
             them_final(&mut engine, "acc_1", "Why do you want this job?", 1_000);
-            engine.note_them_line("acc_2", text, false);
+            engine.note_them_line("acc_2", text);
             assert!(engine.last_detected_question().is_some(), "{text}");
             // The final of that line does not touch it either.
             them_final(&mut engine, "acc_1", "Why do you want this job?", 1_000);
@@ -772,14 +1004,14 @@ mod tests {
     fn a_short_question_drops_it_and_so_does_a_line_that_grows_into_one() {
         let mut engine = IntelligenceEngine::new();
         them_final(&mut engine, "acc_1", "Why do you want this job?", 1_000);
-        engine.note_them_line("acc_2", "Why?", false);
+        engine.note_them_line("acc_2", "Why?");
         assert!(engine.last_detected_question().is_none());
 
         let mut engine = IntelligenceEngine::new();
         them_final(&mut engine, "acc_1", "Why do you want this job?", 1_000);
-        engine.note_them_line("acc_2", "Okay", false);
+        engine.note_them_line("acc_2", "Okay");
         assert!(engine.last_detected_question().is_some());
-        engine.note_them_line("acc_2", "Okay, and what about the budget", false);
+        engine.note_them_line("acc_2", "Okay, and what about the budget");
         assert!(engine.last_detected_question().is_none());
     }
 
@@ -789,7 +1021,7 @@ mod tests {
         let old = "Why this company? And why now?";
         them_final(&mut engine, "acc_1", old, 1_000);
         assert!(engine.last_detected_question().is_some());
-        engine.note_them_line("acc_2", "How would you start", false);
+        engine.note_them_line("acc_2", "How would you start");
         assert!(engine.last_detected_question().is_none());
         // The final re-sends the old paragraph: neither of its questions returns.
         them_final(&mut engine, "acc_1", old, 1_000);
@@ -803,7 +1035,7 @@ mod tests {
         them_final(&mut engine, "acc_1", "Why do you want this job?", 1_000);
         them_final(&mut engine, "acc_1", "Why do you want this job?", 1_000);
         assert!(engine.last_detected_question().is_some(), "a re-send changes nothing");
-        engine.note_them_line("acc_2", "So why did you choose Rust.", true);
+        engine.note_them_line("acc_2", "So why did you choose Rust.");
         assert!(engine.last_detected_question().is_none());
         engine.push_transcript("So why did you choose Rust.".to_string(), "Them".to_string(), 62_000, true);
         assert!(engine.last_detected_question().is_none(), "no detected question in a plain sentence");
@@ -846,7 +1078,7 @@ mod tests {
     fn a_question_from_you_is_kept_when_them_starts_a_question() {
         let mut engine = IntelligenceEngine::new();
         engine.push_transcript("Can I ask about the team?".to_string(), "You".to_string(), 1_000, true);
-        engine.note_them_line("acc_1", "Why?", false);
+        engine.note_them_line("acc_1", "Why?");
         assert!(engine.last_detected_question().is_some());
     }
 
@@ -854,7 +1086,7 @@ mod tests {
     fn clearing_the_session_forgets_the_dropped_question() {
         let mut engine = IntelligenceEngine::new();
         them_final(&mut engine, "acc_1", "Why do you want this job?", 1_000);
-        engine.note_them_line("acc_2", "Why?", false);
+        engine.note_them_line("acc_2", "Why?");
         engine.clear_session();
         them_final(&mut engine, "acc_1", "Why do you want this job?", 1_000);
         assert!(engine.last_detected_question().is_some());
@@ -920,7 +1152,7 @@ mod tests {
         engine.set_side_language("Them", "de-DE");
         them_final(&mut engine, "acc_1", "Warum möchten Sie bei uns arbeiten", 1_000);
         assert!(engine.last_detected_question().is_some());
-        engine.note_them_line("acc_2", "So warum haben Sie gekündigt", false);
+        engine.note_them_line("acc_2", "So warum haben Sie gekündigt");
         assert!(engine.last_detected_question().is_none());
     }
 }

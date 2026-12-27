@@ -242,26 +242,19 @@ fn handle_auto_end(app: &AppHandle, event: AutoEndEvent) {
                 close_island(app);
             }
         }
-        AutoEndEvent::EndNow => {
+        AutoEndEvent::EndNow { meeting_id } => {
             log::info!("The call ended: ending the meeting");
-            stop_meeting(app);
+            if !crate::commands::meeting_commands::request_stop(app, Some(&meeting_id)) { return; }
             close_island(app);
         }
-        AutoEndEvent::NewCall(call) => {
+        AutoEndEvent::NewCall { meeting_id, call } => {
             log::info!("{} took over from the call: ending the meeting and offering the new call", call.app_name);
-            stop_meeting(app);
+            if !crate::commands::meeting_commands::request_stop(app, Some(&meeting_id)) { return; }
             // The new call is offered, or started, by its app's policy once NexQ is free.
             with_detector(|d| d.tracker.reoffer());
             close_island(app);
         }
     }
-}
-
-/// End the meeting like the tray's Stop: every window runs `endMeetingFlow` and
-/// saves what it holds (the summary, title and export follow in the launcher,
-/// which keeps running while hidden).
-fn stop_meeting(app: &AppHandle) {
-    let _ = app.emit("tray_stop_meeting", ());
 }
 
 fn prompt_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
@@ -503,17 +496,20 @@ pub async fn detected_meeting_started(app: AppHandle, meeting_id: String, detect
 
 /// "Keep going": this meeting is not ended when its call ends.
 #[command]
-pub fn keep_meeting_going(app: AppHandle) {
-    with_detector(|d| d.auto_end.keep_going());
-    close_island(&app);
+pub fn keep_meeting_going(app: AppHandle, meeting_id: String) {
+    if with_detector(|d| d.auto_end.counting_for(&meeting_id) && d.auto_end.keep_going()) {
+        close_island(&app);
+    }
 }
 
 /// "End now" while the countdown runs.
 #[command]
-pub fn end_detected_meeting_now(app: AppHandle) {
-    with_detector(|d| d.auto_end.unlink());
-    stop_meeting(&app);
-    close_island(&app);
+pub fn end_detected_meeting_now(app: AppHandle, meeting_id: String) {
+    if with_detector(|d| d.auto_end.counting_for(&meeting_id) && d.auto_end.unlink())
+        && crate::commands::meeting_commands::request_stop(&app, Some(&meeting_id))
+    {
+        close_island(&app);
+    }
 }
 
 /// The prompt was dismissed, timed out or finished (the pill's time is up).

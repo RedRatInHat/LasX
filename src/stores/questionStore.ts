@@ -1,6 +1,16 @@
 import { create } from "zustand";
 import type { DetectedQuestion } from "../lib/types";
 
+/** Ignore prose punctuation and casing. Preserve identifiers and operators:
+ * the final transcript may correct a language name or comparison symbol. */
+export function questionRevision(text: string): string {
+  return text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{S}\p{Pc}#]+/gu, " ").trim();
+}
+
+export function sameQuestion(a: string | null | undefined, b: string | null | undefined): boolean {
+  return a != null && b != null && questionRevision(a) === questionRevision(b);
+}
+
 export interface TrackedQuestion extends DetectedQuestion {
   assisted: boolean;
   /** Only this generation may complete this revision of the card. */
@@ -36,7 +46,8 @@ const sameAsker = (a?: string | null, b?: string | null): boolean => !a || !b ||
  * Receipts outlive the card, including a failed or explicitly stopped turn. */
 interface Line {
   checked?: string;
-  hasSignal?: boolean;
+  detections?: Map<string, string>;
+  turn?: symbol;
   handled?: Set<string>;
   answer?: AutoAnswerRef;
 }
@@ -65,16 +76,19 @@ interface QuestionState {
   settleRequest: (requestId: string, answered: boolean) => void;
   /** The question stays a card to click; Auto-Answer leaves it alone. */
   holdBack: (segmentId: string | undefined, text: string) => void;
-  /** The line's question became `text`: a new question, not answered yet. */
-  reviseLine: (segmentId: string, text: string) => void;
-  markTurnLine: (segmentId: string) => void;
+  /** Only Web Speech delivers its scored sentence separately. */
+  noteDetection: (id: string, text: string, line: string) => void;
+  detectionFor: (id: string, line: string) => string | undefined;
+  /** Apply the newest classification, returning exactly the superseded automatic owner. */
+  reconcileFinal: (id: string, question: DetectedQuestion | null) => AutoAnswerRef | undefined;
+  markTurnLine: (segmentId: string) => () => boolean;
   claimFinal: (segmentId: string, revision: string) => boolean;
   isTurnLine: (segmentId: string | undefined) => boolean;
 }
 
 // The panel unmounts on a layout switch and while Settings is open, so what it
 // has found and answered lives here, for the meeting.
-export const useQuestionStore = create<QuestionState>((set) => {
+export const useQuestionStore = create<QuestionState>((set, get) => {
   const lines = new Map<string, Line>();
   function line(id: string) {
     const value = lines.get(id) ?? {};
@@ -96,13 +110,16 @@ export const useQuestionStore = create<QuestionState>((set) => {
     addQuestion: (q, segmentId) =>
       set((state) => {
         const prev = state.questions;
-        // The same line grew: update its question in place (unless already answered).
+        // Eligibility belongs to this revision, not to the paragraph ID.
         if (segmentId) {
           const i = prev.findIndex((p) => p.segmentId === segmentId);
           if (i >= 0) {
             const known = withKey(prev[i], q);
-            if (prev[i].assisted || prev[i].pendingId || prev[i].text === q.text) return known === prev[i] ? state : { questions: prev.map((p, j) => (j === i ? known : p)) };
-            return { questions: prev.map((p, j) => (j === i ? { ...known, text: q.text, heldBack: false } : p)) };
+            if (sameQuestion(prev[i].text, q.text)) {
+              return known === prev[i] ? state : { questions: prev.map((p, j) => (j === i ? known : p)) };
+            }
+            const revised = { ...q, speakerKey: known.speakerKey, segmentId, assisted: false };
+            return { questions: prev.map((p, j) => j === i ? revised : p) };
           }
         }
         // The same words again from the same person (or from someone not told apart) are the
@@ -179,11 +196,35 @@ export const useQuestionStore = create<QuestionState>((set) => {
             : q),
       })),
 
-    reviseLine: (segmentId, text) =>
-      set((state) => ({
-        questions: state.questions.map((q) =>
-          q.segmentId === segmentId ? { ...q, text, pendingId: undefined, assisted: false, heldBack: false } : q),
-      })),
+    noteDetection: (id, text, source) => {
+      if (!source.trimEnd().endsWith(text)) return;
+      const entry = line(id);
+      const hints = entry.detections ??= new Map();
+      if (hints.get(source) === text) return;
+      hints.set(source, text);
+      if (entry.checked === source) entry.checked = undefined;
+    },
+    detectionFor: (id, text) => lines.get(id)?.detections?.get(text),
+
+    reconcileFinal: (id, question) => {
+      const state = get();
+      const entry = line(id);
+      if (question && entry.handled?.has(questionRevision(question.text))) return;
+      // Every final projects the same card, even with Auto-Answer off. An
+      // explicit turn signal owns its request until the queued turn decision
+      // can confirm or withdraw it. Quiet lines reconcile their request here.
+      const obsolete = !entry.turn && entry.answer && !sameQuestion(entry.answer.question, question?.text)
+        ? entry.answer : undefined;
+      if (obsolete) change(obsolete);
+      if (question) {
+        state.addQuestion(question, id);
+      } else if (state.questions.some(q => q.segmentId === id)) {
+        // Withdrawing the latest candidate must not arm a previous card.
+        if (state.questions[0]?.segmentId === id) state.holdBackUnanswered();
+        set(s => ({ questions: s.questions.filter(q => q.segmentId !== id) }));
+      }
+      return obsolete;
+    },
 
     hasFinal: (id, revision) => !!lines.get(id)?.handled?.has(revision),
     claimFinal: (id, revision) => {
@@ -192,7 +233,11 @@ export const useQuestionStore = create<QuestionState>((set) => {
       seen.add(revision);
       return true;
     },
-    markTurnLine: (id) => { line(id).hasSignal = true; },
-    isTurnLine: (id) => id !== undefined && !!lines.get(id)?.hasSignal,
+    markTurnLine: (id) => {
+      const token = Symbol();
+      line(id).turn = token;
+      return () => lines.get(id)?.turn === token;
+    },
+    isTurnLine: (id) => id !== undefined && !!lines.get(id)?.turn,
   };
 });

@@ -1,8 +1,8 @@
 import { NO_USER_REQUESTS, type LastUserRequests } from "../lib/contextScope";
-import type { AIResponse, LiveTurnOrigin, SourceActivity } from "../lib/types";
+import type { AIResponse, LiveDialogue, LiveTurnOrigin, SourceActivity } from "../lib/types";
 
-/** Keep payloads for the panel, its pins and the ancestors the model can use.
- * Timestamps and dependency edges live until the meeting ends. */
+/** The panel retains rich responses for its tabs and pins. Dialogue text and
+ * causal edges have the lifetime of the meeting, including after eviction. */
 export const RESPONSE_HISTORY_CAP = 100;
 const CONTEXT_DEPTH = 4;
 const EARLY_ACTIVITY_KEPT = 16;
@@ -10,6 +10,9 @@ const EARLY_ACTIVITY_KEPT = 16;
 interface Turn {
   at: number;
   mode: string;
+  meetingId?: string;
+  exchange: LiveDialogue["turns"][number];
+  panel?: AIResponse;
   previous?: string;
   depends?: boolean;
   preview?: string;
@@ -20,7 +23,6 @@ interface Turn {
 export class MeetingTurns {
   private readonly turns = new Map<string, Turn>();
   private readonly withdrawn = new Set<string>();
-  private readonly payload = new Map<string, AIResponse>();
   private readonly recent: string[] = [];
   private readonly pinned = new Set<string>();
   private readonly earlyActivity = new Map<string, SourceActivity[]>();
@@ -89,28 +91,33 @@ export class MeetingTurns {
 
   complete(answer: AIResponse) {
     const id = answer.requestId ?? answer.id;
-    const { origin } = answer;
+    const { origin, requestId, content } = answer;
     if (this.closed(id) || this.missingSubject(origin)) return false;
     this.turns.set(id, {
       at: answer.requestedAt ?? answer.timestamp, mode: answer.mode,
+      meetingId: origin?.meetingId,
+      exchange: {
+        requestId, answer: content, question: origin?.question, hadImages: !!origin?.snapshot,
+        ...(origin?.withSources ? { withSources: true } : {}),
+      },
+      panel: answer,
       previous: origin?.parentId, depends: origin?.dependsOnParent, preview: origin?.previewId,
     });
-    this.payload.set(id, answer);
     this.recent.unshift(id);
     if (this.recent.length > RESPONSE_HISTORY_CAP) {
-      this.recent.pop();
-      this.compact();
+      const evicted = this.recent.pop()!;
+      if (!this.pinned.has(evicted)) this.releasePanel(evicted);
     }
     return true;
   }
 
   confirm(preview: string) {
-    for (const [id, turn] of this.turns) {
+    for (const turn of this.turns.values()) {
       if (turn.preview !== preview) continue;
       turn.preview = undefined;
-      const answer = this.payload.get(id);
+      const answer = turn.panel;
       if (answer?.origin) {
-        this.payload.set(id, { ...answer, origin: { ...answer.origin, previewId: undefined } });
+        turn.panel = { ...answer, origin: { ...answer.origin, previewId: undefined } };
       }
     }
   }
@@ -125,23 +132,22 @@ export class MeetingTurns {
           !(turn.depends && turn.previous && this.withdrawn.has(turn.previous))) continue;
       this.withdrawn.add(key);
       this.turns.delete(key);
-      this.payload.delete(key);
       this.pinned.delete(key);
     }
     for (let i = this.recent.length - 1; i >= 0; --i) {
       if (this.withdrawn.has(this.recent[i])) this.recent.splice(i, 1);
     }
-    this.compact();
   }
 
   /** Freeze eligible completions at the click. A revocation while queued
    * still removes its timestamp, including an evicted one. */
   clock() {
-    const stamps = Array.from(this.turns).filter(([, t]) => !t.preview);
+    const stamps = Array.from(this.turns, ([id, { at, mode, preview }]) => ({ id, at, mode, preview }))
+      .filter(t => !t.preview);
     return (): LastUserRequests => {
       if (stamps.length === 0) return NO_USER_REQUESTS;
       const last: LastUserRequests = { anyAt: null, byMode: {} };
-      for (const [id, { at, mode }] of stamps) {
+      for (const { id, at, mode } of stamps) {
         if (this.withdrawn.has(id)) continue;
         last.anyAt = at;
         last.byMode[mode] = at;
@@ -150,36 +156,29 @@ export class MeetingTurns {
     };
   }
 
-  private *chain(id: string | undefined) {
-    for (let depth = 0; id && depth < CONTEXT_DEPTH; ++depth) {
+  /** A selection and an automatic answer follow the same edges. The panel
+   * controls which images are available, never which valid text survives. */
+  branch(meetingId: string, id: string | undefined, onlyHead: boolean, automatic: boolean) {
+    const rows: LiveDialogue["turns"] = [];
+    while (id && rows.length < CONTEXT_DEPTH) {
       const turn = this.turns.get(id);
-      if (!turn) return;
-      yield id;
+      if (!turn || turn.meetingId !== meetingId || (automatic && turn.preview) || !turn.exchange.answer.trim()) break;
+      rows.push({ ...turn.exchange });
+      if (onlyHead) break;
       id = turn.previous;
     }
-  }
-
-  /** The exact same ancestry budget for a pin, a history tab and Current. */
-  branch(head: AIResponse, onlyHead: boolean) {
-    if (onlyHead) return [head];
-    return this.answers(this.chain(head.requestId ?? head.id));
+    return rows;
   }
 
   confirmedHead() {
-    // More than a panel of speculative responses must not displace the
-    // conversation or promote a pinned (potentially much older) answer.
     let latest: string | undefined;
     for (const [id, turn] of this.turns) if (!turn.preview) latest = id;
-    return latest ? this.payload.get(latest) : undefined;
+    return latest;
   }
 
-  private compact() {
-    const head = this.confirmedHead();
-    const keep = new Set(this.chain(head?.requestId ?? head?.id));
-    for (const key of [...this.recent, ...this.pinned]) {
-      for (const id of this.chain(key)) keep.add(id);
-    }
-    for (const id of this.payload.keys()) if (!keep.has(id)) this.payload.delete(id);
+  private releasePanel(id: string) {
+    const turn = this.turns.get(id);
+    if (turn) turn.panel = undefined;
   }
 
   pin(answer: AIResponse, pinned: boolean) {
@@ -187,14 +186,14 @@ export class MeetingTurns {
     if (pinned) this.pinned.add(key);
     else {
       this.pinned.delete(key);
-      this.compact();
+      if (!this.recent.includes(key)) this.releasePanel(key);
     }
   }
 
   private answers(keys: Iterable<string>) {
     const rows: AIResponse[] = [];
     for (const key of keys) {
-      const row = this.payload.get(key);
+      const row = this.turns.get(key)?.panel;
       if (row) rows.push(row);
     }
     return rows;

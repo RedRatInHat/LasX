@@ -256,7 +256,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
   // The launcher mirrors streams requested by the overlay without its own click.
   canStart: (requestId) => {
     const state = get();
-    return !state.isStreaming && !state.stopping && !state.turns.closed(requestId)
+    return !state.isStreaming && !state.turns.closed(requestId)
       && (state.pendingRequestId === null || state.pendingRequestId === requestId);
   },
   isDiscarded: (id) => get().turns.discarded(id),
@@ -382,8 +382,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     // stopped and asked to drop.
     const dropped = (state.streamRequestId !== null && state.turns.discarded(state.streamRequestId))
       || state.turns.missingSubject(state.requestOrigin);
-    const stopped = cancelled || state.stopping;
-    const keep = !stopped && !dropped && content.trim().length > 0 && state.turns.complete(response);
+    const keep = !cancelled && !dropped && content.trim().length > 0 && state.turns.complete(response);
     if (!keep && state.streamRequestId) state.turns.withdraw(state.streamRequestId);
 
     set({
@@ -393,7 +392,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       latencyMs: keep ? latencyMs : null,
       ...IDLE_PROGRESS,
       currentId: keep ? response.id : null,
-      responseTab: stopped && !dropped ? previousTab(state) : state.responseTab,
+      responseTab: cancelled && !dropped ? previousTab(state) : state.responseTab,
       ...state.turns.view(),
     });
   },

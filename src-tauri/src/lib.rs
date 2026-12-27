@@ -661,7 +661,7 @@ pub fn run() {
                         let _ = _app.emit("tray_start_meeting", ());
                     }
                     "stop_meeting" => {
-                        let _ = _app.emit("tray_stop_meeting", ());
+                        meeting_commands::request_stop(_app, None);
                     }
                     "toggle_mic" => {
                         let _ = _app.emit("tray_toggle_mic", ());

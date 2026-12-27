@@ -225,6 +225,38 @@ pub struct LiveMeeting {
     /// Start time, Unix epoch milliseconds (transcript times are relative to it).
     pub start_ms: i64,
     pub capture: Option<u64>,
+    phase: MeetingPhase,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MeetingPhase {
+    Open,
+    Draining,
+    Drained,
+}
+
+/// Next operation under the meeting transition lock. Two windows can end
+/// the same meeting. A retry resumes at the first unconfirmed operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CloseStep {
+    Drain,
+    Save,
+    Finished,
+}
+
+impl LiveMeeting {
+    pub(crate) fn new(id: String, start_ms: i64) -> Self {
+        Self {
+            id,
+            start_ms,
+            capture: None,
+            phase: MeetingPhase::Open,
+        }
+    }
+
+    pub(crate) fn accepting(&self) -> bool {
+        self.phase == MeetingPhase::Open
+    }
 }
 
 mod speech;

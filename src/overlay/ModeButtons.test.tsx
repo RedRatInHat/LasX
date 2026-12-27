@@ -50,7 +50,10 @@ function automaticAnswerRunning() {
   useQuestionStore.getState().setAutoAnswer({
     requestId: "auto-1", segmentId: "line", question: "Why?", early: false, done: Promise.resolve(),
   });
-  vi.mocked(cancelGeneration).mockImplementation(async () => useStreamStore.getState().endStream(0));
+  vi.mocked(cancelGeneration).mockImplementation(async () => {
+    useStreamStore.getState().endStream(0, true);
+    return true;
+  });
 }
 
 beforeEach(() => {
@@ -59,13 +62,16 @@ beforeEach(() => {
     // Complete the reserved capture just as the real request's terminal event would.
     if (opts?.request) useStreamStore.getState().clearPending(opts.request.id);
   });
-  vi.mocked(cancelGeneration).mockReset().mockImplementation(() => Promise.resolve());
+  vi.mocked(cancelGeneration).mockReset().mockResolvedValue(true);
 });
 
 afterEach(() => {
   cleanup();
   useStreamStore.getState().resetForMeeting();
   useQuestionStore.getState().clear();
+  // A model's image capability is shared by the source picker and Ask.
+  const { llmProvider, cliAgentConfigs, cliAgentModels } = useConfigStore.getInitialState();
+  useConfigStore.setState({ llmProvider, cliAgentConfigs, cliAgentModels });
 });
 
 describe("the source beside Assist on Windows", () => {

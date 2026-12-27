@@ -36,7 +36,7 @@ import { useQuestionStore } from "../stores/questionStore";
 import { BackendError } from "../lib/backendMessage";
 import { useToastStore } from "../stores/toastStore";
 import { useConfigStore } from "../stores/configStore";
-import { DEFAULT_SOURCES_CONFIG, useSourcesStore } from "../stores/sourcesStore";
+import { DEFAULT_SOURCES_CONFIG, DEFAULT_SOURCE_TOGGLES, useSourcesStore } from "../stores/sourcesStore";
 import { resetMeetingScopedStores } from "../stores/resetMeeting";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useSpeakerStore } from "../stores/speakerStore";
@@ -102,6 +102,7 @@ function answersRunUntilStopped() {
   vi.mocked(cancelGeneration).mockImplementation(async (id) => {
     useStreamStore.setState({ isStreaming: false, streamRequestId: null });
     if (id) running.get(id)?.();
+    return true;
   });
 }
 
@@ -623,7 +624,7 @@ afterEach(() => {
     useConfigStore.setState({ llmProvider: providerBefore });
     useMeetingStore.getState().setActiveMeeting(null);
     vi.mocked(captureAssistSource).mockReset();
-    useSourcesStore.setState({ config: DEFAULT_SOURCES_CONFIG, toggles: { library: false, tools: false } });
+    useSourcesStore.setState({ config: DEFAULT_SOURCES_CONFIG, toggles: DEFAULT_SOURCE_TOGGLES });
   });
 
   function withScreen() {

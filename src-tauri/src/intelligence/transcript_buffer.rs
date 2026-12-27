@@ -8,6 +8,8 @@ const GROWN_LOOKBACK: usize = 16;
 /// A single transcript segment stored in the buffer.
 #[derive(Debug, Clone)]
 pub struct BufferSegment {
+    /// The live segment id survives revisions and timestamp corrections.
+    line_id: Option<String>,
     pub text: String,
     pub speaker: String,
     pub timestamp_ms: u64,
@@ -46,18 +48,39 @@ impl TranscriptBuffer {
         timestamp_ms: u64,
         is_final: bool,
     ) {
-        // A paragraph that grew is pushed again as a final with the same
-        // speaker and start time: replace it instead of keeping both copies.
+        self.push_line(None, text, speaker, timestamp_ms, is_final);
+    }
+
+    pub(super) fn push_line(
+        &mut self,
+        id: Option<&str>,
+        text: String,
+        speaker: String,
+        timestamp_ms: u64,
+        is_final: bool,
+    ) {
+        // Identified live lines are unique across the entire bounded buffer.
+        // Legacy segments without an ID can only match other anonymous ones.
         if is_final {
-            if let Some(existing) = self.segments.iter_mut().rev().take(GROWN_LOOKBACK).find(|s| {
-                s.is_final && s.timestamp_ms == timestamp_ms && s.speaker == speaker
+            let limit = if id.is_some() {
+                self.max_segments
+            } else {
+                GROWN_LOOKBACK
+            };
+            if let Some(existing) = self.segments.iter_mut().rev().take(limit).find(|s| {
+                s.is_final
+                    && s.speaker == speaker
+                    && s.line_id.as_deref() == id
+                    && (id.is_some() || s.timestamp_ms == timestamp_ms)
             }) {
                 existing.text = text;
+                existing.timestamp_ms = timestamp_ms;
                 return;
             }
         }
 
         let segment = BufferSegment {
+            line_id: id.map(str::to_owned),
             text,
             speaker,
             timestamp_ms,
@@ -161,6 +184,28 @@ impl TranscriptBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identified_revisions_do_not_coalesce_by_timestamp_or_expire_after_a_short_lookback() {
+        let mut buf = TranscriptBuffer::new();
+        let speaker = "Them";
+        buf.push_line(Some("a"), "first".into(), speaker.into(), 0, true);
+        buf.push_line(Some("b"), "second".into(), speaker.into(), 0, true);
+        for n in 0..GROWN_LOOKBACK {
+            buf.push_line(
+                Some(&format!("other-{n}")),
+                "other".into(),
+                speaker.into(),
+                0,
+                true,
+            );
+        }
+        buf.push_line(Some("a"), "revised".into(), speaker.into(), 1, true);
+        assert_eq!(buf.len(), GROWN_LOOKBACK + 2);
+        assert_eq!(buf.segments[0].text, "revised");
+        assert_eq!(buf.segments[1].text, "second");
+        assert_eq!(buf.segments[0].timestamp_ms, 1);
+    }
 
     #[test]
     fn a_grown_paragraph_replaces_its_earlier_copy() {

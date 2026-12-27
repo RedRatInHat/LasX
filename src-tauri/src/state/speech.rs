@@ -1,6 +1,6 @@
 //! Ownership is fixed before a recognizer can produce output. Never infer the
 //! recipient from the foreground meeting when a result finally arrives.
-use super::AppState;
+use super::{AppState, CloseStep, MeetingPhase};
 use crate::user_error::UserError;
 use serde::Serialize;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -41,7 +41,10 @@ impl SpeechOwner {
         state.live_meeting.lock().is_ok_and(|live| {
             live.as_ref().is_some_and(|m| {
                 m.id == self.meeting_id
-                    && (self.capture_id.is_none() || self.capture_id == m.capture)
+                    && match self.capture_id {
+                        Some(id) => m.capture == Some(id),
+                        None => m.accepting(),
+                    }
             })
         })
     }
@@ -66,6 +69,23 @@ impl SpeechOwner {
 }
 
 impl AppState {
+    /// Closing fences new work but leaves the current capture attached until
+    /// the drain completes. Repeating End after a failed save is idempotent.
+    pub(crate) fn begin_close(&self, id: &str) -> Result<CloseStep, UserError> {
+        let mut live = self.live_meeting.lock().map_err(|_| UserError::busy())?;
+        let Some(meeting) = live.as_mut() else {
+            return Ok(CloseStep::Finished);
+        };
+        if meeting.id != id {
+            return Err(UserError::new("ai.cancelled"));
+        }
+        if meeting.phase == MeetingPhase::Drained {
+            return Ok(CloseStep::Save);
+        }
+        meeting.phase = MeetingPhase::Draining;
+        Ok(CloseStep::Drain)
+    }
+
     // Callers hold meeting_transition from admission to the end of device
     // setup/teardown. Old workers can finish during the drain, never after it.
     pub(crate) fn require_meeting(&self, id: &str) -> Result<(), UserError> {
@@ -74,7 +94,7 @@ impl AppState {
             .lock()
             .map_err(|_| UserError::busy())?
             .as_ref()
-            .is_some_and(|m| m.id == id)
+            .is_some_and(|m| m.id == id && m.accepting())
         {
             Ok(())
         } else {
@@ -87,7 +107,7 @@ impl AppState {
         let mut live = self.live_meeting.lock().map_err(|_| UserError::busy())?;
         let m = live
             .as_mut()
-            .filter(|m| m.id == id)
+            .filter(|m| m.id == id && m.accepting())
             .ok_or_else(|| UserError::new("ai.cancelled"))?;
         m.capture = Some(NEXT.fetch_add(1, Ordering::Relaxed));
         Ok(SpeechOwner {
@@ -109,6 +129,9 @@ impl AppState {
         if let Ok(mut live) = self.live_meeting.lock() {
             if let Some(m) = live.as_mut().filter(|m| m.id == id) {
                 m.capture = None;
+                if m.phase == MeetingPhase::Draining {
+                    m.phase = MeetingPhase::Drained;
+                }
             }
         }
     }
@@ -138,11 +161,7 @@ mod tests {
             .lock()
             .unwrap()
             .clear_session();
-        *state.live_meeting.lock().unwrap() = Some(LiveMeeting {
-            id: id.into(),
-            start_ms: 0,
-            capture: None,
-        });
+        *state.live_meeting.lock().unwrap() = Some(LiveMeeting::new(id.into(), 0));
         state.begin_capture(id).unwrap()
     }
 
@@ -193,6 +212,77 @@ mod tests {
             text.contains("current voice") && !text.contains("late") && !text.contains("drain"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn closing_fences_new_work_before_drain_and_a_retry_cannot_close_the_next_owner() {
+        let state = fixture();
+        let a = open(&state, "A");
+        state.begin_close("A").unwrap();
+        assert!(state.require_meeting("A").is_err());
+        assert!(state.begin_capture("A").is_err());
+        assert!(line(&a, &state, "drain"));
+        state.finish_capture("A");
+        assert!(!line(&a, &state, "retired"));
+        state.begin_close("A").unwrap();
+        state.detach_meeting("A").unwrap();
+        let b = open(&state, "B");
+        assert!(state.begin_close("A").is_err());
+        assert!(state.require_meeting("B").is_ok());
+        assert!(line(&b, &state, "fresh"));
+    }
+
+    #[test]
+    fn simultaneous_windows_resume_close_without_repeating_confirmed_work() {
+        let state = fixture();
+        let a = open(&state, "A");
+        let browser = SpeechOwner::browser("A".into());
+        assert!(browser.current(&state));
+        assert_eq!(state.begin_close("A").unwrap(), CloseStep::Drain);
+        assert!(!browser.current(&state));
+        // Timeout before the last native frame. Asking again must still drain.
+        assert_eq!(state.begin_close("A").unwrap(), CloseStep::Drain);
+        assert!(a.current(&state));
+        state.finish_capture("A");
+        assert!(!a.current(&state));
+        for _ in 0..2 {
+            // A failed write can retry without stopping the devices again.
+            assert_eq!(state.begin_close("A").unwrap(), CloseStep::Save);
+            assert!(state.begin_capture("A").is_err());
+        }
+        state.detach_meeting("A").unwrap();
+        assert_eq!(state.begin_close("A").unwrap(), CloseStep::Finished);
+        let b = open(&state, "B");
+        assert!(state.begin_close("A").is_err());
+        assert!(b.current(&state));
+    }
+
+    #[test]
+    fn a_racing_restart_is_either_drained_or_denied_and_never_attaches_to_the_next_meeting() {
+        let state = fixture();
+        for n in 0..64 {
+            let a = open(&state, "A");
+            let barrier = Arc::new(Barrier::new(2));
+            let restart = {
+                let barrier = barrier.clone();
+                let state = state.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    state.begin_capture("A").ok()
+                })
+            };
+            barrier.wait();
+            state.begin_close("A").unwrap();
+            let last = restart.join().unwrap().unwrap_or(a);
+            assert!(last.current(&state));
+            assert!(state.begin_capture("A").is_err());
+            state.finish_capture("A");
+            state.detach_meeting("A").unwrap();
+            let b = open(&state, "B");
+            assert!(!line(&last, &state, "retired"), "step {n}");
+            assert!(line(&b, &state, "new"));
+            state.detach_meeting("B").unwrap();
+        }
     }
 
     #[test]

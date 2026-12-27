@@ -173,29 +173,28 @@ pub(super) fn publish_line(
     if !owner.current(&state) {
         return;
     }
-    publish_segment(app, owner, accumulator_segment_json(id, speaker, output), output.is_final);
-    if speaker != "Them" || (!output.is_final && output.text.is_empty()) {
+    let mut segment = accumulator_segment_json(id, speaker, output);
+    let remote = speaker == "Them" && (output.is_final || !output.text.is_empty());
+    if remote {
+        // Pair the detector result with exactly the words it scored. A
+        // separate IPC message could arrive behind a newer revision.
+        let hint = owner.with_engine(&state, |engine| {
+            engine.observe_remote_line(
+                id,
+                &output.text,
+                output.timestamp_ms,
+                output.is_final,
+                output.speaker_tag.as_deref(),
+            )
+        });
+        if let Ok(Some(question)) = hint {
+            segment["detected_question"] = serde_json::Value::String(question);
+        }
+    }
+    publish_segment(app, owner, segment, output.is_final);
+    if !remote {
         return;
     }
-    let _ = owner.with_engine(&state, |engine| {
-        engine.note_them_line(id, &output.text, output.is_final);
-        if !output.is_final {
-            return;
-        }
-        let questions = engine.push_tagged_transcript(
-            output.text.clone(), speaker.to_string(), output.timestamp_ms, true, output.speaker_tag.as_deref(),
-        );
-        // The overlay handles explicit question marks. Only the last sentence
-        // of an accumulated line can trigger the bundled Russian detector.
-        let line = output.text.trim_end();
-        if engine.side_languages()[1].starts_with("ru") && !line.ends_with('?') {
-            if let Some(q) = questions.last().filter(|q| line.ends_with(q.text.as_str())) {
-                let mut event = serde_json::json!(q);
-                event["segment_id"] = serde_json::json!(id);
-                let _ = app.emit("question_detected", owner.event(event));
-            }
-        }
-    });
     if output.is_final {
         if let Some(rt) = crate::live_runtime::global() {
             rt.feed(&owner.meeting_id, speaker, &output.text, output.timestamp_ms);
@@ -602,13 +601,55 @@ pub async fn start_capture(
 /// Stop all audio capture. `keep_recording` (a device change mid-meeting)
 /// keeps the meeting's recording open for the capture that follows.
 #[command]
-pub async fn stop_capture(app: AppHandle, keep_recording: Option<bool>, meeting_id: String) -> Result<(), UserError> {
+pub async fn stop_capture(
+    app: AppHandle,
+    keep_recording: Option<bool>,
+    meeting_id: String,
+) -> Result<(), UserError> {
     let state = app.state::<AppState>();
     let _transition = state.meeting_transition.lock().await;
-    state.require_meeting(&meeting_id)?;
+    if keep_recording.unwrap_or(false) {
+        state.require_meeting(&meeting_id)?;
+        stop_devices(&app, &state, true, &meeting_id).await
+    } else {
+        finish_meeting_capture(&app, &state, &meeting_id)
+            .await
+            .map(|_| ())
+    }
+}
 
+/// Shared by stop_capture and end_meeting. Caller holds meeting_transition.
+/// Returns false if another window has already completed the whole close.
+pub(super) async fn finish_meeting_capture(
+    app: &AppHandle,
+    state: &AppState,
+    meeting_id: &str,
+) -> Result<bool, UserError> {
+    use crate::state::CloseStep;
+    match state.begin_close(meeting_id)? {
+        CloseStep::Finished => return Ok(false),
+        CloseStep::Save => return Ok(true),
+        CloseStep::Drain => {}
+    }
+    let _ = app.emit(
+        "nexq:meeting_closing",
+        serde_json::json!({ "meetingId": meeting_id }),
+    );
+    if state.intelligence.is_some() {
+        super::intelligence_commands::stop_request(state, app, None, Some(meeting_id))?;
+    }
+    stop_devices(app, state, false, meeting_id).await?;
+    Ok(true)
+}
+
+async fn stop_devices(
+    app: &AppHandle,
+    state: &AppState,
+    keep_recording: bool,
+    meeting_id: &str,
+) -> Result<(), UserError> {
     // Restore original default capture device if IPolicyConfig override was active
-    restore_default_device_if_overridden(&state, &app);
+    restore_default_device_if_overridden(state, app);
 
     let recording_info = {
         let mut guard = state
@@ -618,15 +659,15 @@ pub async fn stop_capture(app: AppHandle, keep_recording: Option<bool>, meeting_
 
         match guard.as_mut() {
             Some(mgr) => {
-                let info = mgr.stop_capture(keep_recording.unwrap_or(false));
+                let info = mgr.stop_capture(keep_recording);
                 log::info!("Audio capture stopped via command");
                 // `keep_recording` means the meeting goes on (a device change), so the
                 // sides running without speech-to-text stay remembered; a real stop forgets them.
-                if !keep_recording.unwrap_or(false) {
+                if !keep_recording {
                     if let Ok(mut refusals) = state.auto_refusals.lock() {
                         *refusals = [None, None];
                     }
-                    crate::commands::them_source_commands::forget_meeting(&state);
+                    crate::commands::them_source_commands::forget_meeting(state);
                 }
                 info
             }
@@ -651,8 +692,8 @@ pub async fn stop_capture(app: AppHandle, keep_recording: Option<bool>, meeting_
     // MAI closes the SDK stream asynchronously and may emit its last transcript
     // only after the capture device has stopped; SenseVoice only transcribes it then.
     // Keep the UI and meeting persistence behind that bounded drain barrier.
-    wait_for_capture_drain(&state, keep_recording.unwrap_or(false)).await?;
-    state.finish_capture(&meeting_id);
+    wait_for_capture_drain(state, keep_recording).await?;
+    state.finish_capture(meeting_id);
 
     // Every side's thread has stopped: the windows drop what they showed about reconnecting.
     let _ = app.emit("audio_capture_stopped", ());

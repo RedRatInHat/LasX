@@ -13,7 +13,7 @@ import { runUserAction } from "./userAction";
 import { captureForRequest } from "./assistCapture";
 import { requestToggles } from "../stores/assistSourcesStore";
 import type { ImageAttachment, SelectionAbout, TurnSignal } from "./types";
-import { useQuestionStore, type AutoAnswerRef } from "../stores/questionStore";
+import { useQuestionStore, sameQuestion, type AutoAnswerRef } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useConfigStore } from "../stores/configStore";
@@ -31,15 +31,7 @@ export function isRefused(err: unknown): boolean {
   return isBackendCode(err, "ai.generationRunning");
 }
 
-/** Ignore prose punctuation and casing. Preserve identifiers and operators:
- * the final transcript may correct a language name or comparison symbol. */
-export function questionRevision(text: string): string {
-  return text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{S}\p{Pc}#]+/gu, " ").trim();
-}
-
-export function sameQuestion(a: string | null | undefined, b: string | null | undefined): boolean {
-  return a != null && b != null && questionRevision(a) === questionRevision(b);
-}
+export { sameQuestion, questionRevision } from "../stores/questionStore";
 
 export type TurnStep =
   /** Answer `question` now; first stop the line's early answer when `replaces`. */
@@ -76,7 +68,7 @@ export function decideTurnStep(
           ? { kind: "answer", question, early: false, replaces: true }
           : { kind: "withdraw" };
       }
-      if (!question) return { kind: "none" };
+      if (!question) return current?.segmentId === segmentId ? { kind: "withdraw" } : { kind: "none" };
       // A repeated "done" for a question already answered.
       if (current?.segmentId === segmentId && sameQuestion(current.question, question)) return { kind: "none" };
       return { kind: "answer", question, early: false, replaces: false };
@@ -94,12 +86,13 @@ export async function stopLiveRequest(requestId: string, discard = false): Promi
   const stream = useStreamStore.getState();
   if (!stream.isRunning(requestId) || stream.stopping) return;
   useStreamStore.setState({ stopping: true });
-  // Invalidate preparation synchronously. The native stop can race dispatch
-  // in either direction, but may never cancel the next request.
-  if (discard || stream.pendingRequestId === requestId) stream.discardRequest(requestId);
+  // Stopping blocks preparation, but a start or success already in transit
+  // still belongs to this request. Only supersession can withdraw it outright.
+  if (discard) stream.discardRequest(requestId);
   const owner = stream.requestOrigin?.meetingId ?? useMeetingStore.getState().activeMeeting?.id;
   try {
-    await (owner ? cancelGeneration(requestId, owner) : cancelGeneration(requestId));
+    const won = await (owner ? cancelGeneration(requestId, owner) : cancelGeneration(requestId));
+    if (!won) return;
   } catch (error) {
     if (stream.turns === useStreamStore.getState().turns && stream.isRunning(requestId)) {
       useStreamStore.setState({ stopping: false });

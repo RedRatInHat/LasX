@@ -11,7 +11,9 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 }));
 
 import { BUILT_IN_SCENARIOS } from "../lib/scenarios";
-import { endedMeetingState, useMeetingStore } from "./meetingStore";
+import { deferred } from "../test/deferred";
+import { beginLiveRequest } from "../lib/liveRequest";
+import { meetingClosing, endedMeetingState, useMeetingStore } from "./meetingStore";
 import { useScenarioStore } from "./scenarioStore";
 import { useStreamStore } from "./streamStore";
 import { useBookmarkStore } from "./bookmarkStore";
@@ -294,4 +296,49 @@ describe("an in-person meeting's room microphone", () => {
     expect(capturedThem()).toMatchObject({ device_id: "speakers", is_input_device: false });
     expect(useMeetingStore.getState().roomMic).toBeNull();
   });
+});
+
+it("reserves End before observers run, shares the drain and allows an explicit retry after failure", async () => {
+  const store = useMeetingStore.getState;
+  await store().startMeetingFlow("Race", "online", "interview");
+  const request = beginLiveRequest("Assist");
+  expect(request.isCurrent()).toBe(true);
+  const stopping = deferred<void>();
+  heldStop = stopping.promise;
+  let reentered: Promise<void> | undefined;
+  const unsubscribe = useMeetingStore.subscribe((next, prev) => {
+    if (meetingClosing(next) && !meetingClosing(prev)) reentered = next.endMeetingFlow();
+  });
+  try {
+    const end = store().endMeetingFlow();
+    expect(reentered).toBe(end);
+    expect(store().endMeetingFlow()).toBe(end);
+    expect(request.isCurrent()).toBe(false);
+    await vi.waitFor(() => expect(calls.has("stop_capture")).toBe(true));
+    stopping.reject({ code: "stt.maiDrainTimeout", params: {}, message: "Still draining" });
+    await expect(end).rejects.toThrow("Press End again");
+    expect(calls.has("end_meeting")).toBe(false);
+    expect(meetingClosing(store())).toBe(true);
+    expect(beginLiveRequest("Assist").isCurrent()).toBe(false);
+    heldStop = null;
+    await store().endMeetingFlow();
+    expect(store().activeMeeting).toBeNull();
+    expect(store().closing).toBeNull();
+  } finally {
+    stopping.resolve();
+    unsubscribe();
+  }
+});
+
+it("does not finalize or discard the last words after an unconfirmed capture stop", async () => {
+  const store = useMeetingStore.getState;
+  await store().startMeetingFlow("Unconfirmed stop", "online", "interview");
+  stopError = new Error("transport lost");
+  await expect(store().endMeetingFlow()).rejects.toThrow();
+  expect(calls.has("end_meeting")).toBe(false);
+  expect(meetingClosing(store())).toBe(true);
+  expect(beginLiveRequest("Assist").isCurrent()).toBe(false);
+  stopError = undefined;
+  await store().endMeetingFlow();
+  expect(store().activeMeeting).toBeNull();
 });

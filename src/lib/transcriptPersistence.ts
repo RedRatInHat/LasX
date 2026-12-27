@@ -45,7 +45,7 @@ export function markSegmentSaved(segment: TranscriptSegment): void {
 
 /** The IPC form of a segment to save (frontend-only fields left out). */
 export function segmentForSave(segment: TranscriptSegment): string {
-  const { pending_text: _pending, ...saved } = segment;
+  const { pending_text: _pending, detected_question: _hint, ...saved } = segment;
   return JSON.stringify(saved);
 }
 

@@ -1,6 +1,6 @@
 import i18n from "../i18n";
 import { useConfigStore } from "../stores/configStore";
-import { meetingGuard, useMeetingStore } from "../stores/meetingStore";
+import { meetingClosing, meetingGuard, useMeetingStore } from "../stores/meetingStore";
 export { meetingGuard } from "../stores/meetingStore";
 import { displayedAnswer, requestClock, useStreamStore } from "../stores/streamStore";
 import { isCliAgent, resolveListedModel } from "./cliAgents";
@@ -30,19 +30,10 @@ export function selectLiveHistory(mode: string, automatic = false): LiveHistory 
   // Selecting a head and selecting the depth are independent decisions. No
   // manual continuation can borrow the pixels of an answer behind another tab.
   const useSubject = !automatic && (selected || usesDisplayedContext(mode));
-  const head = useSubject ? open : state.turns.confirmedHead();
-  if (head?.origin?.meetingId !== meetingId) return { meetingId, turns: [] };
-  const turns: LiveHistory["turns"] = [];
-  for (const row of state.turns.branch(head, targetsAnswer(mode))) {
-    const { origin, content, requestId } = row;
-    if (origin?.meetingId !== meetingId || !content.trim() || (automatic && origin.previewId)) break;
-    turns.push({
-      requestId, question: origin.question, answer: content, hadImages: !!origin.snapshot,
-      ...(origin.withSources ? { withSources: true } : {}),
-    });
-  }
-  const snapshot = open === head && usesDisplayedContext(mode) && turns.length
-    ? head.origin.snapshot : undefined;
+  const head = useSubject ? open?.requestId ?? open?.id : state.turns.confirmedHead();
+  const turns = state.turns.branch(meetingId, head, targetsAnswer(mode), automatic);
+  const snapshot = useSubject && open?.origin?.meetingId === meetingId && turns.length
+    ? open.origin.snapshot : undefined;
   return { meetingId, turns, snapshot, selected };
 }
 
@@ -69,7 +60,7 @@ function recipient(tier: ReturnType<typeof liveTier>) {
 
 /** Freeze the destination before queuing. Even Interview (no agent) is an
  * explicit choice. A new meeting or a new grant never inherits waiting work. */
-export function beginLiveRequest(mode: string, options: { history?: LiveHistory; manual?: boolean } = {}) {
+export function beginLiveRequest(mode: string, options: { history?: LiveHistory; manual?: boolean; eligible?: () => boolean } = {}) {
   const automatic = !options.manual && mode === "Assist";
   const history = options.history ?? selectLiveHistory(mode, automatic);
   const { meetingId } = history;
@@ -87,7 +78,8 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
   const source = manualAssist ? useMeetingStore.getState().assistSource : null;
   const isCurrent = () => {
     const meeting = useMeetingStore.getState();
-    return sameMeeting() && agent === requestForAction(mode)
+    return sameMeeting() && !meetingClosing(meeting) && (options.eligible?.() ?? true)
+      && agent === requestForAction(mode)
       && (!agent || (agent.meetingId === meetingId && agent.provider === provider))
       && (!manualAssist || source === meeting.assistSource) && recipient(tier).key === target.key;
   };

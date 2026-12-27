@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useCallback, useState, useRef } from "react";
 import { getLiveMeetingId } from "./lib/ipc";
-import { ROOM_MIC_EVENT, endedMeetingState, meetingGuard, useMeetingStore } from "./stores/meetingStore";
+import { ROOM_MIC_EVENT, type RoomMicEvent, endedMeetingState, meetingClosing, meetingGuard, useMeetingStore } from "./stores/meetingStore";
 import { useConfigStore } from "./stores/configStore";
 import { useAIActionsStore, watchSavedActionConfigs } from "./stores/aiActionsStore";
 import { useSourcesStore } from "./stores/sourcesStore";
@@ -47,7 +47,8 @@ import { ActiveMeetingProvider } from "./components/ActiveMeetingProvider";
 import { TitleBar } from "./components/TitleBar";
 import { initMeetingSpeakers, resetMeetingScopedStores } from "./stores/resetMeeting";
 import { listen } from "@tauri-apps/api/event";
-import type { AppView, Meeting, AudioMode, AIScenario, WindowMeetingEndedEvent } from "./lib/types";
+import { stopMeetingInWindow } from "./lib/meetingWindow";
+import type { AppView, Meeting, AudioMode, AIScenario, StopMeetingEvent, WindowMeetingEndedEvent } from "./lib/types";
 import { useDemoShortcut } from "./demo/useDemoShortcut";
 import { useDemoStore } from "./demo/demoStore";
 import { openSettingsTab } from "./settings/settingsNav";
@@ -239,11 +240,13 @@ function App() {
     let unlisten: (() => void) | undefined;
     listen<WindowMeetingEndedEvent>("nexq:meeting_ended", (event) => {
       useMeetingStore.getState().loadRecentMeetings().catch(() => {});
-      // A meeting started while the old one was still being saved is the one on screen now: only the end of
-      // the meeting that is active here resets it (a notice with no id is a demo's, which resets as before).
+      // On a broadcast stop each window completes its own save. An earlier
+      // acknowledgement from the other window must never tear ours down.
+      if (event.payload?.everyWindow || event.payload?.idleFor) return;
       const ended = event.payload?.meetingId;
-      const active = useMeetingStore.getState().activeMeeting;
-      if (ended && active && active.id !== ended) return;
+      const { activeMeeting: active, meetingStarting } = useMeetingStore.getState();
+      // Anonymous notices are for the demo/updater. Never borrow a live ID.
+      if (active ? ended !== active.id : meetingStarting || !!ended) return;
       useMeetingStore.setState({ ...endedMeetingState(), currentView: "launcher" });
       if (ended && active) void resetMeetingScopedStores(meetingGuard());
       showLauncherWindow().catch(() => {});
@@ -299,9 +302,11 @@ function App() {
     if (windowLabel !== "launcher" && windowLabel !== "overlay") return;
     let unlisten: (() => void) | undefined;
     let gone = false;
-    listen<string>(ROOM_MIC_EVENT, (e) => {
-      if (useMeetingStore.getState().activeMeeting && typeof e.payload === "string") {
-        useMeetingStore.setState({ roomMic: e.payload });
+    listen<RoomMicEvent>(ROOM_MIC_EVENT, ({ payload }) => {
+      const state = useMeetingStore.getState();
+      if (payload?.meetingId && payload.meetingId === state.activeMeeting?.id && !meetingClosing(state)
+        && typeof payload.deviceId === "string") {
+        useMeetingStore.setState({ roomMic: payload.deviceId });
       }
     })
       .then((fn) => (gone ? fn() : (unlisten = fn)))
@@ -318,7 +323,7 @@ function App() {
     if (windowLabel !== "launcher") return;
     let unlisten: (() => void) | undefined;
     onOverlayMeetingReady(({ meetingId }) => {
-      useMeetingStore.getState().setOverlayMeetingId(meetingId);
+      if (meetingId) useMeetingStore.getState().setOverlayMeetingId(meetingId);
     }).then((fn) => { unlisten = fn; });
     return () => { unlisten?.(); };
   }, [windowLabel]);
@@ -337,12 +342,36 @@ function App() {
     }
   }, [currentView, windowLabel]);
 
-  // OVERLAY window: listen for nexq:meeting_started, initialize local state
+  // Close also fences a start waiting on scenario, module or native I/O.
   useEffect(() => {
-    if (windowLabel !== "overlay") return;
-    let unlisten: (() => void) | undefined;
+    const unlisteners = unlistenerBag();
     let disposed = false;
-    let activation = 0;
+    let received = 0;
+    let admitted = 0;
+    // A stop can even precede completion of the first identity check.
+    const retired = new Set<string>();
+    const dispose = () => { disposed = true; unlisteners.stop(); };
+    if (windowLabel !== "overlay" && windowLabel !== "launcher") return dispose;
+    listen<StopMeetingEvent>("tray_stop_meeting", ({ payload }) => {
+      if (disposed) return;
+      if (payload?.meetingId) retired.add(payload.meetingId);
+      stopMeetingInWindow(windowLabel, payload).catch((err) => {
+        console.error("[App] Tray stop meeting failed:", err);
+        // The meeting stays open (e.g. transcript lines not saved yet): say why.
+        showToast(err instanceof Error ? err.message : i18n.t("app:app.couldntEndMeeting"), "error");
+      });
+    }).then((unlisten) => unlisteners.push(unlisten));
+
+    listen<{ meetingId: string }>("nexq:meeting_closing", ({ payload }) => {
+      if (disposed || !payload?.meetingId) return;
+      retired.add(payload.meetingId);
+      const state = useMeetingStore.getState();
+      if (state.activeMeeting?.id === payload.meetingId && !meetingClosing(state)) {
+        useMeetingStore.setState({ closing: { meetingId: payload.meetingId } });
+      }
+    }).then(fn => unlisteners.push(fn));
+
+    if (windowLabel !== "overlay") return dispose;
     listen<{ meeting: Meeting; audioMode: AudioMode; aiScenario: AIScenario; aiScenarioName?: string | null; roomMic?: string | null; workspaceId?: string; borrowed?: string[] }>(
       "nexq:meeting_started",
       async (e) => {
@@ -350,15 +379,19 @@ function App() {
         const startedAt = Date.now();
         // Window notifications can be delayed, duplicated or overtaken while
         // loading the scenario. Only the admitted native meeting may reset us.
+        // Order by arrival, then admit only a verified candidate. A slow
+        // identity lookup cannot advance the watermark past a newer start.
+        const version = ++received;
         const live = () => getLiveMeetingId().catch(() => null);
-        if ((await live()) !== meeting.id || disposed) return;
+        if ((await live()) !== meeting.id || disposed || retired.has(meeting.id) || version <= admitted) return;
+        admitted = version;
         if (useMeetingStore.getState().activeMeeting?.id === meeting.id) return;
-        const version = ++activation;
-        const current = () => !disposed && version === activation;
+        const current = () => !disposed && admitted === version && !retired.has(meeting.id);
         await useScenarioStore.getState().loadScenarioConfig();
-        if ((await live()) !== meeting.id || !current()) return;
-        useMeetingStore.setState({ activeMeeting: null, speechCapture: null });
+        if (!current() || (await live()) !== meeting.id || !current()) return;
+        useMeetingStore.setState({ activeMeeting: null, isRecording: false, closing: null, speechCapture: null });
         if (!await resetMeetingScopedStores(current) || !current()) return;
+        if ((await live()) !== meeting.id || !current()) return;
         initMeetingSpeakers(audioMode);
         useMeetingStore.setState({
           activeMeeting: meeting,
@@ -381,8 +414,8 @@ function App() {
         // Then tell the launcher this window owns the meeting's speaker/bookmark data.
         emitOverlayMeetingReady(meeting.id).catch(() => {});
       }
-    ).then((fn) => { if (disposed) fn(); else unlisten = fn; });
-    return () => { disposed = true; unlisten?.(); };
+    ).then(fn => unlisteners.push(fn));
+    return dispose;
   }, [windowLabel]);
 
   // Toast when Claude is unavailable and requests move to the fallback provider
@@ -465,14 +498,6 @@ function App() {
   // Listen for the tray actions every window handles, and the capture events of the backend
   useEffect(() => {
     const unlisteners = unlistenerBag();
-
-    listen("tray_stop_meeting", () => {
-      useMeetingStore.getState().endMeetingFlow({ everyWindow: true }).catch((err) => {
-        console.error("[App] Tray stop meeting failed:", err);
-        // The meeting stays open (e.g. transcript lines not saved yet): say why.
-        showToast(err instanceof Error ? err.message : i18n.t("app:app.couldntEndMeeting"), "error");
-      });
-    }).then((unlisten) => unlisteners.push(unlisten));
 
     listen("tray_toggle_mic", () => {
       useConfigStore.getState().toggleMuteYou();

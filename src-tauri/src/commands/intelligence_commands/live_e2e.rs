@@ -64,6 +64,11 @@ fn cuda_to_codex_live_meeting() {
             wake.notify_one();
         }
     });
+    let drains = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let observed = drains.clone();
+    app.listen("audio_capture_stopped", move |_| {
+        observed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
     let state = || app.state::<AppState>();
     let handle = || app.handle().clone();
     let start = || async {
@@ -92,6 +97,15 @@ fn cuda_to_codex_live_meeting() {
     tauri::async_runtime::block_on(async {
         let meeting = start().await;
         let owner = state().begin_capture(&meeting).unwrap();
+        state()
+            .intelligence
+            .as_ref()
+            .unwrap()
+            .lock()
+            .unwrap()
+            .set_side_language("Them", "ru-RU");
+        let (scope, epoch) = request_scope(&state(), None);
+        assert!(live_scope_current(&state(), &scope, epoch));
         for (i, side) in ["You", "Them"].iter().enumerate() {
             publish_line(
                 app.handle(),
@@ -167,8 +181,8 @@ fn cuda_to_codex_live_meeting() {
                         _ = sent.notified() => {},
                         early = &mut generate => panic!("no live stream before stop: {:?}", early.err().map(|e| e.code)),
                     }
-                    for _ in 0..2 {
-                        cancel_generation(
+                    for expected in [true, false] {
+                        let won = cancel_generation(
                             Some(id.into()),
                             Some(meeting.clone()),
                             handle(),
@@ -176,6 +190,7 @@ fn cuda_to_codex_live_meeting() {
                         )
                         .await
                         .unwrap();
+                        assert_eq!(won, expected, "only the first stop owns cancellation");
                     }
                 }
                 generate.await
@@ -189,6 +204,11 @@ fn cuda_to_codex_live_meeting() {
                     error.code
                 );
             }
+            // This is too late, whether the answer succeeded or was stopped.
+            let late = cancel_generation(Some(id.into()), Some(meeting.clone()), handle(), state())
+                .await
+                .unwrap();
+            assert!(!late);
             let events = std::mem::take(&mut *ends.lock().unwrap());
             assert_eq!(events.len(), 1, "exactly one terminal per request");
             assert_eq!(events[0].meeting_id.as_deref(), Some(meeting.as_str()));
@@ -220,12 +240,78 @@ fn cuda_to_codex_live_meeting() {
                 totals.output_tokens
             );
         }
+        // Go through the actual close barrier before ending the database
+        // record. The capture ID is retired and retry remains idempotent.
+        for _ in 0..2 {
+            crate::commands::audio_commands::stop_capture(handle(), Some(false), meeting.clone())
+                .await
+                .unwrap();
+            assert!(meetings::get_live_meeting_id(state()).is_none());
+            assert!(!live_scope_current(&state(), &scope, epoch));
+            assert!(state().begin_capture(&meeting).is_err());
+            publish_line(app.handle(), &owner, "Them", "after-drain", &speech[1]);
+            assert!(lines.lock().unwrap().is_empty());
+        }
+        // Only this test's private connection becomes read-only. Recovery
+        // must keep the same closed owner without re-draining the devices.
+        let read_only = |value: bool| {
+            let state = state();
+            let db = state.database.as_ref().unwrap().lock().unwrap();
+            db.connection()
+                .pragma_update(None, "query_only", value)
+                .unwrap();
+        };
+        let ended_at = || {
+            let state = state();
+            let db = state.database.as_ref().unwrap().lock().unwrap();
+            crate::db::meetings::get_meeting(db.connection(), &meeting)
+                .unwrap()
+                .end_time
+        };
+        read_only(true);
+        assert!(meetings::end_meeting(meeting.clone(), state(), handle())
+            .await
+            .is_err());
+        assert!(ended_at().is_none());
+        assert!(
+            meetings::start_meeting(None, None, None, None, state(), handle())
+                .await
+                .is_err()
+        );
+        assert!(state().require_meeting(&meeting).is_err());
+        read_only(false);
+        let (one, two) = tokio::join!(
+            meetings::end_meeting(meeting.clone(), state(), handle()),
+            meetings::end_meeting(meeting.clone(), state(), handle()),
+        );
+        one.unwrap();
+        two.unwrap();
+        let end = ended_at().unwrap();
         meetings::end_meeting(meeting.clone(), state(), handle())
             .await
             .unwrap();
+        assert_eq!(ended_at().unwrap(), end);
+        assert_eq!(drains.load(std::sync::atomic::Ordering::SeqCst), 1);
+        println!("NexQ-E2E one drain, failed save retried, simultaneous window closes idempotent");
         let other = start().await;
         assert_ne!(meeting, other);
         let next = state().begin_capture(&other).unwrap();
+        assert!(
+            !cancel_generation(Some("a".into()), Some(meeting.clone()), handle(), state())
+                .await
+                .unwrap()
+        );
+        assert!(crate::commands::audio_commands::stop_capture(
+            handle(),
+            Some(false),
+            meeting.clone()
+        )
+        .await
+        .is_err());
+        assert_eq!(
+            meetings::get_live_meeting_id(state()).as_ref(),
+            Some(&other)
+        );
         assert!(meetings::end_meeting(meeting, state(), handle())
             .await
             .is_err());

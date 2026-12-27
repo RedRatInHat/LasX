@@ -511,7 +511,8 @@ export async function generateAssist(
 }
 
 /** Stops the answer being generated; with `requestId`, only if that one is still running. */
-export async function cancelGeneration(requestId?: string, meetingId?: string): Promise<void> {
+/** True only if this invocation won cancellation, including before admission. */
+export async function cancelGeneration(requestId?: string, meetingId?: string): Promise<boolean> {
   return invoke("cancel_generation", { ...(requestId ? { requestId } : {}), ...(meetingId ? { meetingId } : {}) });
 }
 
@@ -1349,13 +1350,13 @@ export async function detectedMeetingStarted(meetingId: string, detected: Detect
 }
 
 /** "Keep going": do not end this meeting when its call ends. */
-export async function keepMeetingGoing(): Promise<void> {
-  return invoke("keep_meeting_going");
+export async function keepMeetingGoing(meetingId: string): Promise<void> {
+  return invoke("keep_meeting_going", { meetingId });
 }
 
 /** "End now" on the "Call ended" countdown: ends the meeting through every window. */
-export async function endDetectedMeetingNow(): Promise<void> {
-  return invoke("end_detected_meeting_now");
+export async function endDetectedMeetingNow(meetingId: string): Promise<void> {
+  return invoke("end_detected_meeting_now", { meetingId });
 }
 
 /**

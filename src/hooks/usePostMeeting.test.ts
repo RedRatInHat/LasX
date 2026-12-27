@@ -49,7 +49,7 @@ describe("usePostMeeting", () => {
     await flush();
     expect(markPostMeetingPending).toHaveBeenCalledWith("m1");
     expect(post.runPostMeeting).not.toHaveBeenCalled();
-    handlers.ended!({ window: "overlay", everyWindow: true });
+    handlers.ended!({ window: "overlay", idleFor: "m1", everyWindow: true });
     await flush();
     expect(post.runPostMeeting).toHaveBeenCalledWith("m1", { fake: true });
   });

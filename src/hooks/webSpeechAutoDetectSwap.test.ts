@@ -42,6 +42,9 @@ class FakeRecognition {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // The headset cases hold their restart promise. A later test must get a
+  // fresh, completing device even when the runner shuffles the suites.
+  vi.mocked(startCapturePerParty).mockReset().mockResolvedValue(undefined);
   vi.useFakeTimers();
   started.length = 0;
   (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = FakeRecognition;

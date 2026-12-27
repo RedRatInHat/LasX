@@ -53,24 +53,16 @@ export function usePostMeeting(enabled: boolean) {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
 
-    // Meetings handed to the after-meeting work already. A report that comes later (the second window
-    // after the wait ran out) must not write a pending marker nobody would clear.
-    const dispatched = new Set<string>();
     const gate = createEndedGate((id) => {
-      dispatched.add(id);
       // The speakers are corrected first, so the summary, title and export read the meeting after it
       // (runPostMeeting loads the meeting itself, once this is done). Every ended meeting, whatever the settings.
       finishSpeakersFirst(id)
         .then(() => realPostMeetingDeps())
         .then((deps) => runPostMeeting(id, deps))
         .catch((err) => console.warn("[postMeeting] failed:", err));
-    });
+    }, { onSaved: id => { void markPostMeetingPending(id); } });
 
-    onWindowMeetingEnded((event) => {
-      if (!event.meetingId) return gate.handle(event); // a demo has nothing to save
-      if (!dispatched.has(event.meetingId)) void markPostMeetingPending(event.meetingId);
-      gate.handle(event); // both reports still reach the gate
-    })
+    onWindowMeetingEnded(gate.handle)
       .then((fn) => {
         if (cancelled) fn();
         else unlisten = fn;

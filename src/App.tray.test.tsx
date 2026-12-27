@@ -181,7 +181,7 @@ describe("the launcher when an older meeting's end arrives after a new meeting s
     expect(windowCalls.showLauncherWindow).not.toHaveBeenCalled();
   });
 
-  it("resets when the meeting that ended is the active one, or when the notice names none (a demo)", async () => {
+  it("resets only the matching meeting and ignores anonymous demo notices during a real meeting", async () => {
     await openAs("launcher");
     running("B");
     await click("nexq:meeting_ended", { window: "overlay", meetingId: "B" });
@@ -189,7 +189,8 @@ describe("the launcher when an older meeting's end arrives after a new meeting s
     expect(windowCalls.showLauncherWindow).toHaveBeenCalledTimes(1);
     running("C");
     await click("nexq:meeting_ended", { window: "overlay" });
-    expect(useMeetingStore.getState().activeMeeting).toBeNull();
+    expect(useMeetingStore.getState().activeMeeting?.id).toBe("C");
+    expect(windowCalls.showLauncherWindow).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -203,6 +204,31 @@ describe("a window closed before its listeners were ready", () => {
     expect(subs.list.length).toBeGreaterThan(0);
     // the tray's listeners (other hooks of the app have their own)
     expect(subs.list.filter((s) => s.active && /^(tray_|audio_capture_|stt_vocab|capture_warning|stealth_mode)/.test(s.name)).map((s) => s.name)).toEqual([]);
+  });
+});
+
+describe("cross-window Stop", () => {
+  it.each(["launcher", "overlay"] as const)("does not aim a delayed Stop at the next meeting in %s", async label => {
+    await openAs(label);
+    const { endMeetingFlow } = useMeetingStore.getState();
+    const stop = vi.fn().mockResolvedValue(undefined);
+    try {
+      useMeetingStore.setState({ activeMeeting: { id: "B" } as never, endMeetingFlow: stop });
+      await click("tray_stop_meeting", { meetingId: "A" });
+      await click("tray_stop_meeting");
+      expect(stop).not.toHaveBeenCalled();
+      await click("tray_stop_meeting", { meetingId: "B" });
+      expect(stop).toHaveBeenCalledTimes(1);
+    } finally {
+      useMeetingStore.setState({ endMeetingFlow });
+    }
+  });
+
+  it("a faster overlay cannot reset the launcher while it saves", async () => {
+    await openAs("launcher");
+    useMeetingStore.setState({ activeMeeting: { id: "A" } as never });
+    await click("nexq:meeting_ended", { window: "overlay", everyWindow: true, meetingId: "A" });
+    expect(useMeetingStore.getState().activeMeeting?.id).toBe("A");
   });
 });
 

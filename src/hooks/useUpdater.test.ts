@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { deferred } from "../test/deferred";
+
+let stop: ReturnType<typeof deferred<unknown>>;
+beforeEach(() => { stop = deferred<unknown>(); });
+
 type Handler = (e: { payload: unknown }) => void;
 const listeners = new Map<string, Set<Handler>>();
 const emitted: string[] = [];
@@ -10,7 +15,8 @@ vi.mock("@tauri-apps/api/event", () => ({
     listeners.get(name)!.add(cb);
     return () => listeners.get(name)!.delete(cb);
   },
-  emit: async (name: string) => {
+  emit: async (name: string, payload: unknown) => {
+    if (name === "tray_stop_meeting") stop.resolve(payload);
     emitted.push(name);
   },
 }));
@@ -36,8 +42,8 @@ import { useMeetingStore } from "../stores/meetingStore";
 import { useToastStore } from "../stores/toastStore";
 import { useUpdaterStore } from "../stores/updaterStore";
 
-function windowEnded(window: string) {
-  listeners.get("nexq:meeting_ended")?.forEach((cb) => cb({ payload: { window } }));
+function windowEnded(window: string, meetingId: string | null = "m1") {
+  listeners.get("nexq:meeting_ended")?.forEach((cb) => cb({ payload: { window, meetingId: meetingId ?? undefined, everyWindow: true } }));
 }
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -105,7 +111,7 @@ describe("restartToUpdate", () => {
     confirm.mockResolvedValue(true);
 
     const run = restartToUpdate();
-    await flush();
+    await stop.promise;
     expect(emitted).toContain("tray_stop_meeting");
 
     windowEnded("launcher");
@@ -122,7 +128,7 @@ describe("restartToUpdate", () => {
     confirm.mockResolvedValue(true);
 
     const run = restartToUpdate();
-    await flush();
+    await stop.promise;
     windowEnded("launcher");
     await vi.advanceTimersByTimeAsync(MEETING_END_TIMEOUT_MS);
     await run;
@@ -163,7 +169,7 @@ describe("restartToUpdate: the installing flag (other notices stay away)", () =>
     useMeetingStore.setState({ activeMeeting: { id: "m1" } as never });
     confirm.mockResolvedValue(true);
     const run = restartToUpdate();
-    await flush();
+    await stop.promise;
     expect(useUpdaterStore.getState().installing).toBe(true);
     windowEnded("launcher");
     windowEnded("overlay");
@@ -181,10 +187,63 @@ describe("restartToUpdate: the installing flag (other notices stay away)", () =>
     useMeetingStore.setState({ activeMeeting: { id: "m1" } as never });
     confirm.mockResolvedValue(true);
     const run = restartToUpdate();
-    await flush();
+    await stop.promise;
     await vi.advanceTimersByTimeAsync(MEETING_END_TIMEOUT_MS);
     await run;
     expect(useUpdaterStore.getState().installing).toBe(false);
+  });
+
+  it("only accepts both saving windows for the intended meeting", async () => {
+    useMeetingStore.setState({ activeMeeting: { id: "m1" } as never });
+    confirm.mockResolvedValue(true);
+    const run = restartToUpdate();
+    const command = await stop.promise;
+    windowEnded("overlay", "old");
+    windowEnded("launcher", null);
+    windowEnded("launcher");
+    await flush();
+    const premature = installUpdateNow.mock.calls.length;
+    windowEnded("overlay");
+    await run;
+    expect(premature).toBe(0);
+    expect(command).toEqual({ meetingId: "m1" });
+    expect(installUpdateNow).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["confirmation", "saving"])("does not authorize an update across a meeting switch during %s", async stage => {
+    useMeetingStore.setState({ activeMeeting: { id: "m1" } as never });
+    const asked = deferred();
+    const decision = deferred<boolean>();
+    confirm.mockImplementation(() => { asked.resolve(); return decision.promise; });
+    const run = restartToUpdate();
+    await asked.promise;
+    if (stage === "saving") {
+      decision.resolve(true);
+      await stop.promise;
+    }
+    useMeetingStore.setState({ activeMeeting: { id: "new" } as never });
+    decision.resolve(true);
+    await flush();
+    windowEnded("launcher");
+    windowEnded("overlay");
+    await run;
+    if (stage === "confirmation") expect(emitted).not.toContain("tray_stop_meeting");
+    expect(installUpdateNow).not.toHaveBeenCalled();
+    expect(useUpdaterStore.getState().installing).toBe(false);
+  });
+
+  it.each([true, false])("idle acknowledgements require a matching real save (saved=%s)", async saved => {
+    useMeetingStore.setState({ activeMeeting: { id: "m1" } as never });
+    confirm.mockResolvedValue(true);
+    const run = restartToUpdate();
+    await stop.promise;
+    const idle = (window: string) => listeners.get("nexq:meeting_ended")!.forEach(cb =>
+      cb({ payload: { window, idleFor: "m1", everyWindow: true } }));
+    idle("overlay");
+    if (saved) windowEnded("launcher");
+    else idle("launcher");
+    await run;
+    expect(installUpdateNow).toHaveBeenCalledTimes(saved ? 1 : 0);
   });
 
   it("goes off when the install fails", async () => {
@@ -208,6 +267,10 @@ describe("endMeetingFromThisWindow", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    windowLabel.value = "launcher";
+    useMeetingStore.setState({
+      activeMeeting: null, overlayMeetingId: null, endMeetingFlow: useMeetingStore.getInitialState().endMeetingFlow,
+    });
   });
 
   it("from the launcher, ends through every window when the overlay holds the meeting", async () => {

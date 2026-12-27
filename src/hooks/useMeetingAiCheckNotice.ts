@@ -1,7 +1,7 @@
 import { useEffect } from "react";
-import { onMeetingAiCheck, onWindowMeetingEnded } from "../lib/events";
+import { onMeetingAiCheck } from "../lib/events";
 import { clearMeetingAiCheck, showMeetingAiCheck } from "../lib/meetingAiCheck";
-import { useMeetingStore } from "../stores/meetingStore";
+import { meetingClosing, useMeetingStore } from "../stores/meetingStore";
 import { useStreamStore } from "../stores/streamStore";
 
 /**
@@ -15,11 +15,19 @@ export function useMeetingAiCheckNotice(): void {
     const add = (pending: Promise<() => void>) => {
       pending.then((unlisten) => (alive ? unlisteners.push(unlisten) : unlisten())).catch(() => {});
     };
-    add(onMeetingAiCheck((event) => showMeetingAiCheck(event, () => useMeetingStore.getState().openSettings("llm"))));
+    add(onMeetingAiCheck((event) => {
+      const state = useMeetingStore.getState();
+      if (!alive || event.meetingId !== state.activeMeeting?.id || meetingClosing(state)) return;
+      showMeetingAiCheck(event, () => useMeetingStore.getState().openSettings("llm"));
+    }));
     unlisteners.push(useStreamStore.subscribe((state, previous) => {
       if (state.currentId && state.currentId !== previous.currentId) clearMeetingAiCheck();
     }));
-    add(onWindowMeetingEnded(clearMeetingAiCheck));
+    // A window acknowledgement for an older meeting cannot dismiss the
+    // current warning. Only a real change of local owner clears it.
+    unlisteners.push(useMeetingStore.subscribe((state, previous) => {
+      if (state.activeMeeting?.id !== previous.activeMeeting?.id) clearMeetingAiCheck();
+    }));
     return () => {
       alive = false;
       unlisteners.forEach((unlisten) => unlisten());

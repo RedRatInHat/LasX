@@ -1,6 +1,9 @@
 
 import { emit as fireNative } from "@tauri-apps/api/event";
 import * as ipc from "../lib/ipc";
+import { deferred } from "../test/deferred";
+import { useCallLogStore } from "../stores/callLogStore";
+import { useCallLogCapture } from "../hooks/useCallLogCapture";
 import { useTranscript } from "../hooks/useTranscript";
 import { useStreamBuffer } from "../hooks/useStreamBuffer";
 import { useAIActionsStore } from "../stores/aiActionsStore";
@@ -28,7 +31,7 @@ const frame = { media_type: "image/png", data: "AQ==" };
 const changed = { media_type: "image/png", data: "Ag==" };
 const capture = vi.fn(() => [frame]);
 const cancellations: string[] = [];
-const sent: { scope?: { since_ms: number | null }; mode: IntelligenceMode; requestId: string; agent?: { mode: string }; dialogue?: LiveDialogue; images?: typeof frame[] }[] = [];
+const sent: { customQuestion?: string; transcriptSegments: string; scope?: { since_ms: number | null }; mode: IntelligenceMode; requestId: string; agent?: { mode: string }; dialogue?: LiveDialogue; images?: typeof frame[] }[] = [];
 const stream = useStreamStore.getState;
 const oldProvider = useConfigStore.getState().llmProvider;
 
@@ -37,7 +40,10 @@ beforeEach(() => {
   mockIPC((cmd, args) => {
     if (cmd === "get_agent_sessions" || cmd === "list_assist_windows" || cmd === "list_assist_screens") return [];
     if (cmd === "capture_assist_source") return capture();
-    if (cmd === "cancel_generation") cancellations.push((args as { requestId: string }).requestId);
+    if (cmd === "cancel_generation") {
+      cancellations.push((args as { requestId: string }).requestId);
+      return true;
+    }
     if (cmd === "generate_assist") sent.push(args as typeof sent[number]);
   }, { shouldMockEvents: true });
   useMeetingStore.getState().setActiveMeeting({ id: "m1" } as Meeting);
@@ -243,7 +249,7 @@ async function streamingAutomatic() {
   stream().startStream("Assist", "model", "codex_cli", { requestId: ref.requestId });
   stream().appendToken("Still writing");
   mockIPC((cmd, args) => {
-    if (cmd === "cancel_generation") stream().endStream(5);
+    if (cmd === "cancel_generation") { stream().endStream(5, true); return true; }
     if (cmd === "generate_assist") sent.push(args as typeof sent[number]);
   }, { shouldMockEvents: true });
 }
@@ -715,6 +721,347 @@ describe("Overlay event lifecycle", () => {
     } } });
   }
 
+  it("activating another meeting replaces the request ledger, even with identical request ids", () => {
+    const original = stream().turns;
+    original.reject("same-id");
+    useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting);
+    stream().resetForMeeting();
+    expect(stream().turns).not.toBe(original);
+    expect(stream().canStart("same-id")).toBe(true);
+    expect(original.discarded("same-id")).toBe(true);
+  });
+
+  // Final lines emitted by the native accumulator. Its detector contributes
+  // a question for a Russian sentence without punctuation.
+  const project = "Где находится проект?";
+  it.each([
+    { change: "withdrawal", first: "Найдёшь проект?", next: "Найдёшь проект? Поиск уже отменён.", expected: null },
+    { change: "new question", first: project, next: project + " Где находится архив", expected: "Где находится архив", detected: "Где находится архив" },
+    { change: "extension", first: "Где находится проект", firstDetected: true, next: "Где находится проект для нашей игры", expected: "Где находится проект для нашей игры", detected: "Где находится проект для нашей игры" },
+    { change: "repeat", first: project, next: project, expected: project },
+    { change: "explicit", first: project, next: project + " Где находится архив?", expected: "Где находится архив?" },
+  ])("reconciles the complete spoken revision before Autonomous dispatch ($change)", async row => {
+    vi.useFakeTimers();
+    autonomous("m1");
+    await mountOverlay(true);
+    render(<TranscriptListener />);
+    await act(async () => {});
+    async function final(id: string, text: string, detected?: string, timestamp_ms = 500) {
+      const segment = { ...quietLine, id, text, timestamp_ms };
+      await fire("transcript_final", { capture_id: 9, segment });
+      if (detected) await fire("question_detected", {
+        capture_id: 9, segment_id: id, text: detected, timestamp_ms, source: "Them", confidence: 0.9,
+      });
+    }
+    await final("s1", row.first, row.firstDetected ? row.first : undefined);
+    if (row.expected !== null) {
+      await settleQuiet();
+      expect(sent).toHaveLength(1);
+      await answerAt(0, "initial answer");
+    }
+    if (row.change === "repeat") {
+      await act(() => vi.advanceTimersByTimeAsync(110000));
+      await final("s1", row.first);
+      await final("s2", row.next, undefined, 110500);
+    } else {
+      await final("s1", row.next, row.detected);
+    }
+    await settleQuiet();
+    const lines = useTranscriptStore.getState().segments;
+    expect(lines[lines.length - 1].text).toBe(row.next);
+    if (row.expected === null) {
+      expect(sent).toHaveLength(0);
+      // Only a subsequent explicit action has an outbound transcript. Check
+      // that the withdrawal itself and the rest of the context survived.
+      await act(async () => { await runYourAction("Assist"); });
+      expect(sent).toHaveLength(1);
+      const sentLines = JSON.parse(sent[0].transcriptSegments);
+      expect(sentLines[sentLines.length - 1].text).toBe(row.next);
+    } else if (row.change === "repeat") {
+      expect(lines).toHaveLength(2);
+      expect(sent).toHaveLength(1);
+    } else {
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toMatchObject({ customQuestion: row.expected, agent: { mode: "autonomous" }, dialogue: { turns: [] } });
+    }
+  });
+
+  it.each(["another question", "statement"])("a blocked provider turn never dispatches a superseded instruction (%s)", async variant => {
+    autonomous("m1");
+    await mountOverlay(true);
+    render(<TranscriptListener />);
+    const pending = deferred();
+    const held = inTurn(() => pending.promise);
+    const revised = variant === "statement" ? "The question is withdrawn." : "Which revision should we use?";
+    try {
+      for (const text of ["Which project should we use?", revised]) {
+        await act(() => fireNative("transcript_final", {
+          meeting_id: "m1", capture_id: 4, segment: { ...quietLine, text, turn: "end" },
+        }));
+      }
+      expect(sent).toHaveLength(0);
+    } finally {
+      pending.resolve();
+      await act(async () => { await held; await inTurn(() => {}); });
+    }
+    const expected = variant === "statement" ? [] : [revised];
+    expect(sent.map(x => x.customQuestion)).toEqual(expected);
+    expect(useQuestionStore.getState().questions.map(q => q.text)).toEqual(expected);
+  });
+
+  it.each([true, false])("removes a withdrawn provider question from the panel and history (automatic=%s)", async automatic => {
+    autonomous("m1");
+    await mountOverlay(true);
+    render(<TranscriptListener />);
+    if (!automatic) act(() => {
+      const { configs } = useAIActionsStore.getState();
+      useAIActionsStore.setState({ configs: { ...configs, globalDefaults: { ...configs.globalDefaults, autoTrigger: false } } });
+    });
+    const final = (text: string) => fire("transcript_final", {
+      capture_id: 4, segment: { ...quietLine, text, turn: "end" },
+    });
+    await final("Which document?");
+    expect(useQuestionStore.getState().questions.map(q => q.text)).toEqual(["Which document?"]);
+    if (automatic) await answerAt(0, "Initial response");
+    await final("The question has been withdrawn.");
+    expect(sent).toHaveLength(automatic ? 1 : 0);
+    expect(selectLiveHistory("Assist", true).turns).toEqual([]);
+    expect(useQuestionStore.getState().questions).toHaveLength(0);
+  });
+
+  it.each(["before", "after", "inline", "rescored"])("only the matching Russian detection may arm the latest line (%s)", async order => {
+    vi.useFakeTimers();
+    autonomous("m1");
+    await mountOverlay(true);
+    render(<TranscriptListener />);
+    const text = "Как устроен рендеринг";
+    const obsolete = "Где находится архив";
+    const hint = (words: string) => fire("question_detected", {
+      capture_id: 3, segment_id: quietLine.id, segment_text: words, text: words,
+      timestamp_ms: 120, source: "Them", confidence: 0.95,
+    });
+    if (order === "before") await hint(text);
+    await fire("transcript_final", {
+      capture_id: 3, segment: { ...quietLine, text, detected_question: order === "inline" ? text : undefined },
+    });
+    if (order === "after") await hint(text);
+    if (order === "rescored") {
+      await fire("transcript_final", {
+        capture_id: 3, segment: { ...quietLine, text, detected_question: text },
+      });
+    }
+    await hint(obsolete);
+    await settleQuiet();
+    expect(sent.map(x => x.customQuestion)).toEqual([text]);
+    await answerAt(0, "response");
+    await fire("transcript_final", { capture_id: 3, segment: { ...quietLine, text: "Задача больше не нужна." } });
+    await hint(text);
+    await settleQuiet();
+    expect(sent).toHaveLength(1);
+    expect(useQuestionStore.getState().questions).toHaveLength(0);
+    expect(selectLiveHistory("Assist", true).turns).toEqual([]);
+  });
+
+  it("new interim words suspend the quiet timer until the corrected final arrives", async () => {
+    vi.useFakeTimers();
+    autonomous("m1");
+    await mountOverlay(true);
+    render(<TranscriptListener />);
+    await fire("transcript_final", { capture_id: 3, segment: quietLine });
+    await act(() => vi.advanceTimersByTimeAsync(1200));
+    await fire("transcript_update", { capture_id: 3, segment: { ...quietLine, is_final: false, text: "Which file? Wait" } });
+    await settleQuiet();
+    expect(sent).toHaveLength(0);
+    await fire("transcript_final", { capture_id: 3, segment: { ...quietLine, text: "Which file? Where is the archive?" } });
+    await settleQuiet();
+    expect(sent.map(x => x.customQuestion)).toEqual(["Where is the archive?"]);
+  });
+
+  it("close between selection and admission prevents manual work, even immediately after the click", async () => {
+    autonomous("m1");
+    await mountOverlay();
+    const gate = deferred();
+    const block = inTurn(() => gate.promise);
+    const click = runYourAction("Assist", "Which file?");
+    const outcome = click.then(() => "sent", () => "refused");
+    const finish = vi.spyOn(ipc, "endMeeting").mockResolvedValue(undefined);
+    const stop = vi.spyOn(ipc, "stopCapture").mockResolvedValue(undefined);
+    const load = vi.spyOn(ipc, "listMeetings").mockResolvedValue([]);
+    try {
+      const ending = useMeetingStore.getState().endMeetingFlow();
+      expect(beginLiveRequest("Assist").isCurrent()).toBe(false);
+      gate.resolve();
+      await act(async () => { await block; await ending; });
+      expect(await outcome).toBe("refused");
+      expect(sent).toHaveLength(0);
+    } finally {
+      gate.resolve();
+      for (const spy of [finish, stop, load]) spy.mockRestore();
+    }
+  });
+
+  function Logging() { useCallLogCapture(); return null; }
+
+  it.each(["success", "cancelled", "untouched", "reply before event"])(
+    "stop and native terminal result agree in the log, history and next request (%s)", async scenario => {
+      useCallLogStore.getState().clearAll();
+      autonomous("m1");
+      await mountOverlay();
+      render(<Logging />);
+      await act(async () => {});
+      await act(async () => { await runYourAction("Assist", "Task"); });
+      const id = sent[0].requestId;
+      await startAnswer(id, "Assist", "completed result");
+      const reply = deferred<boolean>();
+      const stop = vi.spyOn(ipc, "cancelGeneration").mockImplementationOnce(() => reply.promise);
+      let stopped: Promise<void> | null = null;
+      try {
+        if (scenario !== "untouched") {
+          act(() => { stopped = stopActiveAction("Assist"); });
+          expect(stop).toHaveBeenCalledWith(id, "m1");
+        }
+        if (scenario === "reply before event") {
+          reply.resolve(false);
+          await act(async () => { await stopped; });
+        }
+        const cancelled = scenario === "cancelled";
+        // The IPC event does not wait for the UI decision queue blocked on Stop.
+        await act(async () => {
+          await fireNative("llm_stream_end", { meeting_id: "m1", request_id: id, cancelled, total_tokens: 8, latency_ms: 33 });
+        });
+        reply.resolve(cancelled);
+        await act(async () => { await stopped; });
+        expect(useCallLogStore.getState().entries[0]?.status).toBe(cancelled ? "cancelled" : "complete");
+        expect(stream().isDiscarded(id)).toBe(cancelled);
+        expect(stream().responseHistory.map(r => r.content)).toEqual(cancelled ? [] : ["completed result"]);
+        if (!cancelled) {
+          expect(selectLiveHistory("Shorten").turns.map(t => t.answer)).toEqual(["completed result"]);
+          await act(async () => { await runYourAction("Shorten"); });
+          expect(sent[1].dialogue?.turns[0].answer).toBe("completed result");
+        }
+      } finally {
+        reply.resolve(false);
+        stop.mockRestore();
+        useCallLogStore.getState().clearAll();
+      }
+    },
+  );
+
+  // Production serializes native stream messages. The Stop IPC reply is
+  // independent, so interleave it at every boundary, including before start.
+  const stopSchedules = [false, true].flatMap(won =>
+    [0, 1, 2, 3].map(ack => ({ won, ack })));
+  it.each(stopSchedules)("arbitrates pending Stop (won=$won, reply at $ack)", async ({ won, ack }) => {
+    await mountOverlay();
+    useCallLogStore.getState().clearAll();
+    render(<Logging />);
+    await act(async () => { await runYourAction("Assist", "Task"); });
+    const request_id = sent[0].requestId;
+    const ids = { meeting_id: "m1", request_id };
+    const events = [
+      () => fireNative("llm_stream_start", { ...ids, mode: "Assist", provider: "codex_cli", model: "m" }),
+      () => fireNative("llm_stream_token", { ...ids, token: "answer" }),
+      () => fireNative("llm_stream_end", { ...ids, cancelled: won, total_tokens: 1, latency_ms: 50 }),
+    ];
+    const reply = deferred<boolean>();
+    const stop = vi.spyOn(ipc, "cancelGeneration").mockReturnValueOnce(reply.promise);
+    try {
+      let waiting: Promise<void> | null = null;
+      act(() => { waiting = stopActiveAction("Assist"); });
+      expect(stop).toHaveBeenCalledWith(request_id, "m1");
+      expect(stream().canDispatch(request_id)).toBe(false);
+      for (let i = 0; i <= events.length; i++) {
+        if (i === ack) {
+          reply.resolve(won);
+          await act(async () => { await waiting; });
+        }
+        if (i < events.length) await act(events[i]);
+      }
+      // Neither a duplicate terminal nor an impossible late first token can
+      // revive a cancelled request or erase an already committed completion.
+      await act(events[2]);
+      await act(events[0]);
+      await act(events[1]);
+      expect(stream().isRunning(request_id)).toBe(false);
+      expect(stream().stopping).toBe(false);
+      expect(stream().isDiscarded(request_id)).toBe(won);
+      expect(stream().responseHistory.map(r => r.content)).toEqual(won ? [] : ["answer"]);
+      expect(selectLiveHistory("Assist", true).turns.map(t => t.answer)).toEqual(won ? [] : ["answer"]);
+      expect(useCallLogStore.getState().entries.map(e => e.status)).toEqual([won ? "cancelled" : "complete"]);
+    } finally {
+      reply.resolve(won);
+      stop.mockRestore();
+      useCallLogStore.getState().clearAll();
+    }
+  });
+
+  it.each([true, false, "transport failure"] as const)(
+    "isolates a deferred stop from a new meeting reusing the request ID (%s)", async outcome => {
+      await mountOverlay();
+      await act(async () => { await runYourAction("Assist", "A", [frame]); });
+      const id = sent[0].requestId;
+      await startAnswer(id, "Assist", "old");
+      const reply = deferred<boolean>();
+      const stop = vi.spyOn(ipc, "cancelGeneration").mockReturnValueOnce(reply.promise);
+      try {
+        let waiting: Promise<void> | null = null;
+        act(() => { waiting = stopActiveAction("Assist")?.catch(() => {}) ?? null; });
+        await act(async () => {
+          stream().resetForMeeting();
+          useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting);
+        });
+        const fresh = { meeting_id: "m2", request_id: id };
+        await fire("llm_stream_start", { ...fresh, mode: "Assist", provider: "codex_cli", model: "m" });
+        await fire("llm_stream_token", { ...fresh, token: "new" });
+        if (outcome === "transport failure") reply.reject(new Error("disconnected"));
+        else reply.resolve(outcome);
+        await act(async () => { await waiting; });
+        await endAnswer(id, true); // late m1 terminal
+        expect(stream().isRunning(id)).toBe(true);
+        expect(stream().isDiscarded(id)).toBe(false);
+        await fire("llm_stream_end", { ...fresh, latency_ms: 10 });
+        expect(stream().responseHistory.map(row => row.content)).toEqual(["new"]);
+        expect(selectLiveHistory("AskQuestion").snapshot).toBeUndefined();
+      } finally {
+        reply.resolve(false);
+        stop.mockRestore();
+      }
+    },
+  );
+
+  it.each(["saving", "no question", "immediate"])("no automatic agent work while End is saving (%s)", async which => {
+    vi.useFakeTimers();
+    await mountOverlay(true);
+    render(<TranscriptListener />);
+    await act(async () => { autonomous("m1"); });
+    const stop = vi.spyOn(ipc, "stopCapture").mockResolvedValue(undefined);
+    const end = vi.spyOn(ipc, "endMeeting").mockResolvedValue(undefined);
+    const load = vi.spyOn(ipc, "listMeetings").mockResolvedValue([]);
+    const saving = deferred();
+    const saved = deferred();
+    const persist = vi.spyOn(ipc, "appendTranscriptSegment").mockImplementation(async () => {
+      saving.resolve();
+      if (which !== "immediate") await saved.promise;
+    });
+    try {
+      useMeetingStore.setState({ lastPersistedIndex: 0, isRecording: true });
+      await fire("transcript_final", { capture_id: 3, segment: { ...quietLine, text: which === "no question" ? "Что ж." : project } });
+      expect(sent).toHaveLength(0);
+      const ending = useMeetingStore.getState().endMeetingFlow();
+      await saving.promise;
+      if (which === "immediate") await act(async () => { await ending; });
+      await settleQuiet();
+      saved.resolve();
+      await act(async () => { await ending; });
+      expect(end).toHaveBeenCalledWith("m1");
+      expect(sent).toHaveLength(0);
+    } finally {
+      saved.resolve();
+      for (const spy of [stop, end, load, persist]) spy.mockRestore();
+      useMeetingStore.setState({ isRecording: false });
+    }
+  });
+
   it.each(["pinned", "running"] as const)("a revised line preserves a separate %s Autonomous task and its image", async (status) => {
     useLiveAgent.setState({ access: null });
     vi.useFakeTimers();
@@ -1112,6 +1459,7 @@ describe("Overlay event lifecycle", () => {
     const held = new Promise<typeof frame[]>((resolve) => { release = resolve; });
     let first = true;
     mockIPC((cmd, args) => {
+      if (cmd === "cancel_generation") return true;
       if (cmd === "capture_assist_source") {
         if (first) { first = false; return held; }
         return [changed];

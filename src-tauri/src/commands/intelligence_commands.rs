@@ -455,10 +455,11 @@ fn request_scope(state: &AppState, past_meeting_id: Option<&str>) -> (SessionSco
 
 /// Work without a live owner is governed by its own (past or utility) session.
 fn live_scope_current(state: &AppState, scope: &SessionScope, epoch: u64) -> bool {
-    !matches!(scope, SessionScope::Live(_)) || {
-        let (active, current_epoch) = request_scope(state, None);
-        active == *scope && current_epoch == epoch
-    }
+    let SessionScope::Live(id) = scope else { return true };
+    state.live_meeting.lock().is_ok_and(|live| {
+        live.as_ref().is_some_and(|m| m.accepting() && &m.id == id)
+            && state.meeting_sessions.epoch(scope) == epoch
+    })
 }
 
 /// Where this request goes (see `choose_route`). `with_sources`: it may use
@@ -1958,14 +1959,29 @@ pub async fn generate_assist(
 }
 
 /// Stops the answer being generated. With `request_id`, only that answer: if
-/// another one is running instead, it is left alone.
+/// another one is running instead, it is left alone. True means this stop
+/// prevented admission or interrupted an active stream. Otherwise the original terminal event wins.
 #[command]
 pub async fn cancel_generation(
     request_id: Option<String>,
     meeting_id: Option<String>,
     app_handle: AppHandle,
     state: State<'_, AppState>,
-) -> Result<(), UserError> {
+) -> Result<bool, UserError> {
+    stop_request(
+        &state,
+        &app_handle,
+        request_id.as_deref(),
+        meeting_id.as_deref(),
+    )
+}
+
+pub(super) fn stop_request(
+    state: &AppState,
+    app: &AppHandle,
+    request_id: Option<&str>,
+    meeting_id: Option<&str>,
+) -> Result<bool, UserError> {
     let intel = state
         .intelligence
         .as_ref()
@@ -1975,16 +1991,24 @@ pub async fn cancel_generation(
         .lock()
         .map_err(|_| UserError::busy())?;
 
-    // Revoke this owner's slot and signal the provider. Emit the cancelled end here so
-    // the UI settles immediately, tagged with the in-flight request id.
-    let in_flight = engine.stop_generation(request_id.as_deref(), meeting_id.as_deref());
-    drop(engine);
-
-    if let Some((request_id, meeting_id)) = in_flight {
-        emit_cancelled(&app_handle, Some(request_id), meeting_id, 0);
+    use crate::intelligence::GenerationStop;
+    // Use the same lock order as admission. A late stop for A cannot reserve
+    // an ID or produce a terminal event in B, even if the ID was reused.
+    if let Some(id) = meeting_id {
+        if !super::meeting_commands::live_meeting_is(state, id) {
+            return Ok(false);
+        }
     }
-    log::debug!("Generation stop handled");
-    Ok(())
+    let outcome = engine.stop_generation(request_id, meeting_id);
+    drop(engine);
+    match outcome {
+        GenerationStop::Interrupted(id, owner) => {
+            emit_cancelled(app, Some(id), owner, 0);
+            Ok(true)
+        }
+        GenerationStop::Prevented => Ok(true),
+        GenerationStop::Unchanged => Ok(false),
+    }
 }
 
 #[command]
@@ -2041,11 +2065,19 @@ pub async fn push_transcript(
 ) -> Result<(), UserError> {
     let owner = crate::state::SpeechOwner::browser(meeting_id);
     let questions = owner.with_engine(&state, |engine| {
-        engine.push_tagged_transcript(text.clone(), speaker.clone(), timestamp_ms, is_final, speaker_tag.as_deref())
+        engine.observe_line(
+            Some(&segment_id),
+            &text,
+            &speaker,
+            timestamp_ms,
+            is_final,
+            speaker_tag.as_deref(),
+        )
     })?;
     for q in questions {
         let mut event = serde_json::json!(q);
         event["segment_id"] = serde_json::json!(segment_id);
+        event["segment_text"] = serde_json::json!(text);
         let _ = app_handle.emit("question_detected", owner.event(event));
     }
 

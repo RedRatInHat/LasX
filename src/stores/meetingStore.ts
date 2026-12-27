@@ -35,6 +35,7 @@ export interface StartMeetingOptions {
 
 /** Tauri event: the running in-person meeting's room microphone changed, for every window. */
 export const ROOM_MIC_EVENT = "nexq:room_mic";
+export type RoomMicEvent = { meetingId: string; deviceId: string };
 
 interface MeetingState {
   // View state
@@ -46,6 +47,9 @@ interface MeetingState {
 
   // Active meeting
   activeMeeting: Meeting | null;
+  /** Retain the owner during drain and save. End can retry a failed operation
+   * without opening the meeting to new work. */
+  closing: { meetingId: string; saving?: Promise<void> } | null;
   /** Highest native generation observed in this window for the live meeting. */
   speechCapture: { meetingId: string; generation: number } | null;
   assistSource: AssistSource | null;
@@ -146,6 +150,7 @@ let startingFlows = 0;
 export function endedMeetingState() {
   return {
     activeMeeting: null,
+    closing: null,
     speechCapture: null,
     assistSource: null,
     activeBorrowed: [] as string[],
@@ -181,6 +186,32 @@ export function meetingGuard(history?: { meetingId?: string }) {
   return () => useMeetingStore.getState().activeMeeting?.id === id && useStreamStore.getState().turns === turns;
 }
 
+export function meetingClosing(state: MeetingState): boolean {
+  return !!state.closing && state.closing.meetingId === state.activeMeeting?.id;
+}
+
+export function recordingActive(state: MeetingState): boolean {
+  return state.isRecording && !meetingClosing(state);
+}
+
+/** Reserve the drain synchronously, including against reentrant observers.
+ * The other window also learns this phase from the native stop command. */
+function closeOnce(finish: (owner: MeetingState, current: () => boolean) => Promise<void>): Promise<void> {
+  const { getState, setState } = useMeetingStore;
+  const owner = getState();
+  const meetingId = owner.activeMeeting?.id;
+  const current = meetingGuard();
+  if (!meetingId) return finish(owner, current);
+  if (meetingClosing(owner) && owner.closing?.saving) return owner.closing.saving;
+  const saving: Promise<void> = Promise.resolve().then(() => {
+    if (current()) return finish(owner, current);
+  }).finally(() => {
+    if (getState().closing?.saving === saving) setState({ closing: { meetingId } });
+  });
+  setState({ closing: { meetingId, saving } });
+  return saving;
+}
+
 /** Read all mutable meeting stores exactly once after the recognizers drain.
  * Persist this snapshot even if a different meeting opens during a write. */
 async function closingSnapshot(current: () => boolean) {
@@ -209,6 +240,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
   settingsOpen: false,
   settingsTab: null,
   activeMeeting: null,
+  closing: null,
   speechCapture: null,
   assistSource: null,
   isRecording: false,
@@ -232,7 +264,9 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     set({ selectedMeetingId: id, selectedMeetingMoment: typeof ms === "number" && ms >= 0 ? { ms, nonce: Date.now() + Math.random() } : null }),
   meetingStarting: false,
 
-  setOverlayMeetingId: (id) => set({ overlayMeetingId: id }),
+  setOverlayMeetingId: (id) => {
+    if (!id || get().activeMeeting?.id === id) set({ overlayMeetingId: id });
+  },
 
   setCurrentView: (view) => {
     const current = get().currentView;
@@ -254,6 +288,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
   },
   setActiveMeeting: (meeting) => set((s) => ({
     activeMeeting: meeting,
+    closing: meeting && s.activeMeeting?.id === meeting.id ? s.closing : null,
     speechCapture: meeting && s.activeMeeting?.id === meeting.id ? s.speechCapture : null,
     assistSource: meeting && s.activeMeeting?.id === meeting.id ? s.assistSource : null,
   })),
@@ -265,9 +300,14 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
   setUnfinishedMeeting: (meeting) => set({ unfinishedMeeting: meeting }),
   setAudioMode: (mode) => set({ audioMode: mode }),
   setRoomMic: (deviceId) => {
-    if (get().roomMic === deviceId) return;
+    const state = get();
+    if (state.roomMic === deviceId || meetingClosing(state)) return;
+    const meetingId = state.activeMeeting?.id;
     set({ roomMic: deviceId });
-    import("@tauri-apps/api/event").then(({ emit }) => emit(ROOM_MIC_EVENT, deviceId)).catch(() => {});
+    if (meetingId) {
+      const payload: RoomMicEvent = { meetingId, deviceId };
+      import("@tauri-apps/api/event").then(({ emit }) => emit(ROOM_MIC_EVENT, payload)).catch(() => {});
+    }
   },
   setAiScenario: (scenario) => set({ aiScenario: scenario }),
   setOverlayHidden: (hidden) => set({ overlayHidden: hidden }),
@@ -348,7 +388,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
           standardTeamMeeting: resolvedScenario === "team_meeting" &&
             template.system_prompt.trim() === getScenarioById("team_meeting")?.system_prompt.trim(),
         });
-        set({ activeMeeting: null, speechCapture: null });
+        set({ activeMeeting: null, closing: null, speechCapture: null });
         await resetMeetingScopedStores();
         // 1-. A request the backend could not honour: the meeting runs filed nowhere, and the person is told how to file it.
         if (options?.workspaceId && meeting.workspace_notice) {
@@ -482,10 +522,8 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     }
   },
 
-  endMeetingFlow: async (opts) => {
-    const state = get();
+  endMeetingFlow: (opts) => closeOnce(async (state, current) => {
     const meeting = state.activeMeeting;
-    const current = meetingGuard();
     // A demo's meeting is fake: never stop capture or save it. Ending it just leaves the demo.
     try {
       const { useDemoStore } = await import("../demo/demoStore");
@@ -519,7 +557,9 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
         const { default: i18n } = await import("../i18n");
         throw new Error(i18n.t("app:meeting.drainFailed"));
       }
-      console.warn("[meetingStore] Audio capture failed to stop:", err);
+      // An unacknowledged stop is not a successful drain. Retain the
+      // meeting and let End retry the idempotent native operation.
+      throw err instanceof Error ? err : new Error(backendTextNow(err));
     }
 
     const snapshot = await closingSnapshot(current);
@@ -579,13 +619,8 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       }
     }
 
-    // 5. End meeting record in DB. Stop an AI answer still streaming first:
-    // ending the meeting closes its Claude session.
+    // Native stop_capture already closed admission and stopped the live request.
     if (meeting) {
-      try {
-        const { cancelGeneration } = await import("../lib/ipc");
-        await cancelGeneration(undefined, meeting.id);
-      } catch { /* nothing in flight */ }
       try {
         await ipcEndMeeting(meeting.id);
       } catch (err) {
@@ -680,7 +715,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       const payload: WindowMeetingEndedEvent = { window: windowLabel, meetingId: meeting?.id, ...(opts?.everyWindow ? { everyWindow: true } : {}) };
       emit("nexq:meeting_ended", payload).catch(() => {});
     }).catch(() => {});
-  },
+  }),
 
   applyMeetingTitle: (id, title) => {
     set((s) => ({

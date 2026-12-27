@@ -113,12 +113,13 @@ interface Fact {
 const modes: IntelligenceMode[] = ["Recap", "Assist", "Shorten", "AskQuestion", "WhatToSay", "FollowUp"];
 
 describe("meeting invariants under arbitrary event sequences", () => {
-  const traces = Array.from({ length: 40 }, (_, i) => ({
+  const traces = Array.from({ length: 64 }, (_, i) => ({
     seed: (i + 1) * 104729,
-    long: i >= 32,
+    long: (i >= 32 && i < 40) || i >= 56,
   }));
   it.each(traces)("seed $seed, long meeting $long", ({ seed, long }) => {
     const draw = random(seed);
+    let meetingId = owner;
     let facts: Fact[] = [];
     // The oracle retains all successful events. Only the list of clickable
     // tabs is trimmed. A removal cannot bring back an already evicted tab.
@@ -134,6 +135,14 @@ describe("meeting invariants under arbitrary event sequences", () => {
       return { anyAt: rows[rows.length - 1]?.at ?? null, byMode };
     }
 
+    function expectedContext(head: Fact | undefined, eligible: Fact[]) {
+      const answers: string[] = [];
+      for (let f = head; f && eligible.includes(f) && answers.length < 4; f = f.previous) {
+        answers.push(f.id);
+      }
+      return answers;
+    }
+
     for (let i = 0; i < (long ? 720 : 240); ++i) {
       const context = "seed " + seed + " step " + i;
       const at = base + i * 10;
@@ -145,7 +154,11 @@ describe("meeting invariants under arbitrary event sequences", () => {
       if (!long && action < 3) {
         // Exercise reusing IDs only after the boundary. No marker, clock,
         // attachment, buffered activity or pin may be inherited.
+        const retired = store().turns;
         store().resetForMeeting();
+        meetingId = "meeting-" + i;
+        useMeetingStore.getState().setActiveMeeting({ id: meetingId } as Meeting);
+        expect(store().turns, context).not.toBe(retired);
         facts = [];
         visible = [];
         pins.clear();
@@ -160,6 +173,7 @@ describe("meeting invariants under arbitrary event sequences", () => {
         const draft = depends ? previous?.draft : (draw(4) === 0 ? id : undefined);
         const image = depends ? previous?.image : (draw(3) === 0 ? "image-" + id : undefined);
         const origin: Partial<LiveTurnOrigin> = {
+          meetingId,
           parentId: previous?.id, dependsOnParent: depends,
           previewId: !depends ? draft : undefined,
           snapshot: image ? { provider: "codex_cli", images: [{ media_type: "image/png", data: image }] } : undefined,
@@ -168,14 +182,16 @@ describe("meeting invariants under arbitrary event sequences", () => {
         // A duplicated start or another late start cannot clear the tokens.
         store().startStream(mode, "other", "other", { requestId: draw(2) ? id : "foreign" });
         expect(store().currentContent, context).toBe(id);
-        if (draw(6) === 0) {
-          useStreamStore.setState({ stopping: true });
-          settleLiveRequest(id, { kind: "complete", latencyMs: 20 });
+        const stopping = draw(6) === 0;
+        if (stopping) useStreamStore.setState({ stopping: true });
+        if (stopping && draw(2)) {
           settleLiveRequest(id, { kind: "cancelled", latencyMs: 20 });
+          settleLiveRequest(id, { kind: "complete", latencyMs: 20 });
         } else if (draw(10) === 0) {
           settleLiveRequest(id, { kind: "failed", message: "failed" });
         } else {
-          store().endStream(10);
+          settleLiveRequest(id, { kind: "complete", latencyMs: 10 });
+          if (stopping) settleLiveRequest(id, { kind: "cancelled", latencyMs: 20 });
           const requires = new Set(depends && previous ? [...previous.requires, previous.id] : []);
           const committed = { id, mode, at, requires, previous, draft, image };
           facts.push(committed);
@@ -214,19 +230,20 @@ describe("meeting invariants under arbitrary event sequences", () => {
         const row = store().responseHistory.find(r => r.requestId === subject.id)!;
         store().setResponseTab(`resp-${row.id}`);
         const history = selectLiveHistory("AskQuestion");
-        const expected: string[] = [];
-        for (let f: Fact | undefined = subject; f && facts.includes(f) && expected.length < 4; f = f.previous) {
-          expected.push(f.id);
-        }
-        expect(history.turns.map(t => t.answer), context).toEqual(expected);
+        expect(history.turns.map(t => t.answer), context).toEqual(expectedContext(subject, facts));
         expect(history.snapshot?.images[0].data, context).toBe(subject.image);
       }
 
       const confirmed = facts.filter(f => !f.draft);
       const automatic = selectLiveHistory("Assist", true);
       expect(automatic.snapshot, context).toBeUndefined();
-      expect(automatic.turns[0]?.answer, context).toBe(confirmed[confirmed.length - 1]?.id);
-      expect(automatic.turns.every(t => confirmed.some(f => f.id === t.requestId)), context).toBe(true);
+      // All four hops must match, including when the visible panel was
+      // evicted and a withdrawal exposed a much older independent branch.
+      expect(automatic.meetingId, context).toBe(meetingId);
+      expect(automatic.turns.map(t => t.answer), context).toEqual(
+        expectedContext(confirmed[confirmed.length - 1], confirmed),
+      );
+      expect(store().turns.branch("other", confirmed[confirmed.length - 1]?.id, false, true), context).toEqual([]);
       expect(store().responseHistory.map(r => r.content), context).toEqual(visible.map(f => f.id).reverse());
       expect(store().pinnedResponses.map(r => r.content), context).toEqual([...pins]);
       expect(requestClock(store())(), context).toEqual(clock(confirmed));
@@ -235,3 +252,22 @@ describe("meeting invariants under arbitrary event sequences", () => {
     if (long) expect(evictions).toBeGreaterThan(0);
   });
 });
+
+it.each([[94, false], [100, false], [101, false], [102, false], [103, false], [104, false], [103, true]] as const)(
+  "restores independent context after withdrawing %i descendants (pinned %s)", (count, pin) => {
+    complete("independent", "AskQuestion");
+    if (pin) store().pinResponse(store().currentId!);
+    vi.advanceTimersByTime(100);
+    complete("root", "Assist", { parentId: "independent", dependsOnParent: false });
+    let latest = "root";
+    for (let i = 0; i < count; i++) {
+      complete("child-" + i, "Shorten", { parentId: latest, dependsOnParent: true });
+      latest = "child-" + i;
+    }
+    const clock = requestClock(store());
+    store().discardRequest("root");
+    expect(clock().anyAt).toBe(base);
+    expect(selectLiveHistory("Assist", true).turns.map(t => t.answer)).toEqual(["independent"]);
+    expect(store().pinnedResponses).toHaveLength(pin ? 1 : 0);
+  },
+);

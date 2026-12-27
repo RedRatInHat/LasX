@@ -33,6 +33,7 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (command: string, args?: Record<string, unknown>) => {
     invoked.push([command, args]);
+    if (command === "cancel_generation") return true;
     if (command === "start_capture" && captureFailure.message) throw captureFailure.message;
     if (command === "start_meeting") {
       const meeting: Meeting = {
@@ -92,6 +93,7 @@ beforeEach(() => {
   portal.status = null;
   windowHandlers.clear();
   invoked.length = 0;
+  emitted.length = 0;
   shortcuts.clear();
   eventHandlers.clear();
   windowState.overlayVisible = false;

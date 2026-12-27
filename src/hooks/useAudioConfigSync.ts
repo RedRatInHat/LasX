@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import i18n from "../i18n";
 import { useConfigStore } from "../stores/configStore";
-import { useMeetingStore } from "../stores/meetingStore";
+import { meetingGuard, recordingActive, useMeetingStore } from "../stores/meetingStore";
 import { useDevLogStore } from "../stores/devLogStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { setPartyLanguage, startCapturePerParty } from "../lib/ipc";
@@ -39,7 +39,7 @@ function themSpeakerMethodKind(cfg: MeetingAudioConfig): string {
 }
 
 export function useAudioConfigSync() {
-  const isRecording = useMeetingStore((s) => s.isRecording);
+  const isRecording = useMeetingStore(recordingActive);
   const meetingId = useMeetingStore((s) => s.activeMeeting?.id);
   // The live setup: in person, Them is the meeting's room microphone (a change of it restarts the capture).
   const meetingAudioConfig = useLiveAudioConfig();
@@ -63,9 +63,31 @@ export function useAudioConfigSync() {
   // Debounce timer to batch rapid config changes
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // The configuration can change while a device is restarting. Only a change
+  // of owner or a teardown retires the whole queue, including its callbacks.
+  const session = useRef<(() => boolean) | null>(null);
   useEffect(() => {
-    if (!meetingId || !isRecording || !meetingAudioConfig) return;
-    const current = () => useMeetingStore.getState().activeMeeting?.id === meetingId;
+    if (!meetingId || !isRecording) return;
+    const same = meetingGuard({ meetingId });
+    const current = () => session.current === current && same() && recordingActive(useMeetingStore.getState());
+    session.current = current;
+    return () => {
+      session.current = null;
+      appliedConfigRef.current = null;
+      appliedSnapshotRef.current = null;
+      appliedSpeakerKindRef.current = null;
+      pendingConfigRef.current = null;
+      useCaptureSyncStore.getState().setSettledOverrideKey(null);
+      restartingRef.current = false;
+      retryQueuedRef.current = false;
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    };
+  }, [meetingId, isRecording]);
+
+  useEffect(() => {
+    const current = session.current;
+    if (!current?.() || !meetingId || !meetingAudioConfig) return;
 
     const configKey = captureKey(meetingAudioConfig, sttLanguage);
     const settle = (cfg: typeof meetingAudioConfig, shared: string) =>
@@ -83,8 +105,9 @@ export function useAudioConfigSync() {
       return;
     }
 
-    // Already applied — nothing to do
-    if (appliedConfigRef.current === configKey) return;
+    // A swap in flight may replace the applied snapshot. A change back to
+    // that snapshot is still a new intent and must survive the swap.
+    if (!restartingRef.current && appliedConfigRef.current === configKey) return;
 
     // Already scheduled a restart for this exact config
     if (pendingConfigRef.current === configKey) return;
@@ -152,12 +175,14 @@ export function useAudioConfigSync() {
             log("info", "config", `Language change: restarting only the ${side} side's STT...`);
             swapped = await setPartyLanguage(side, latestConfig[side], { meetingId, skipYouStt: youSkipped });
           } catch (err) {
+            if (!current()) return;
             const msg = err instanceof Error ? err.message : String(err);
             // A refusal would be the same for a full swap, and nothing was stopped.
             if (isAutoDetectRefusal(err)) throw err;
             log("warn", "config", `One-side restart failed (${msg}) — restarting the whole capture`);
           }
         }
+        if (!current()) return;
         if (!swapped) {
           // Rust checks the new STT configuration before replacing the active capture.
           // MAI reports a real final (or withdraws the hypothesis) while the
@@ -184,6 +209,7 @@ export function useAudioConfigSync() {
           ? `Language change complete — ${side} STT restarted`
           : "Hot-swap complete — new STT pipeline active");
       } catch (err) {
+        if (!current()) return;
         const msg = err instanceof Error ? err.message : String(err);
         log("error", "config", `Hot-swap FAILED: ${msg}`);
         // Rust refuses Auto-detect (a stt.autoDetect.refused* code) before it stops anything, so the
@@ -204,15 +230,17 @@ export function useAudioConfigSync() {
             ])
           : i18n.t("app:capture.switchFailed", { error: msg });
         import("@tauri-apps/api/event")
-          .then(({ emit }) => emit("capture_warning", warning))
+          .then(({ emit }) => current() ? emit("capture_warning", warning) : undefined)
           .catch(() => {});
       } finally {
         // Web Speech may start again now, whether or not the swap went through.
-        if (current()) settle(latestConfig, latestShared);
-        restartingRef.current = false;
-        if (retryQueuedRef.current) {
-          retryQueuedRef.current = false;
-          setRetryTick((tick) => tick + 1);
+        if (current()) {
+          settle(latestConfig, latestShared);
+          restartingRef.current = false;
+          if (retryQueuedRef.current) {
+            retryQueuedRef.current = false;
+            setRetryTick((tick) => tick + 1);
+          }
         }
       }
     }, 300);
@@ -221,11 +249,12 @@ export function useAudioConfigSync() {
   // An engine that tells voices apart itself also starts its numbers again when it reconnects on its own (the network
   // dropped): the first lines of the new connection must not be caught by a join made on the old one.
   useEffect(() => {
-    if (!isRecording) return;
+    const current = session.current;
+    if (!current || !isRecording) return;
     let lost = false;
     let stopped = false;
     const listening = onSTTConnectionStatus((event) => {
-      if (stopped || event.party === "You") return;
+      if (stopped || !current() || event.party === "You") return;
       if (event.status === "reconnecting") lost = true;
       else if (event.status === "connected" && lost) {
         lost = false;
@@ -237,22 +266,5 @@ export function useAudioConfigSync() {
       stopped = true;
       listening.then((stop) => stop()).catch(() => {});
     };
-  }, [isRecording]);
-
-  // Reset when meeting ends
-  useEffect(() => {
-    if (!isRecording) {
-      appliedConfigRef.current = null;
-      appliedSnapshotRef.current = null;
-      appliedSpeakerKindRef.current = null;
-      pendingConfigRef.current = null;
-      useCaptureSyncStore.getState().setSettledOverrideKey(null);
-      restartingRef.current = false;
-      retryQueuedRef.current = false;
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-        debounceRef.current = null;
-      }
-    }
-  }, [isRecording]);
+  }, [meetingId, isRecording]);
 }

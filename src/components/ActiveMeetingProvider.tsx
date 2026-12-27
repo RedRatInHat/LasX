@@ -20,18 +20,20 @@ import { useDevLog } from "../hooks/useDevLog";
 export function ActiveMeetingProvider({ isLauncherWindow = true }: { isLauncherWindow?: boolean }) {
   const activeMeeting = useMeetingStore((s) => s.activeMeeting);
 
+  // Capture can emit before the launcher returns from device setup and
+  // before the overlay has loaded its scenario. Keep one inbox per window.
+  useTranscript();
   if (!activeMeeting) return null;
 
   // Overlay window: subscribe to events for display (no persistence, no audio control)
-  if (!isLauncherWindow) return <OverlayMeetingHooks />;
+  if (!isLauncherWindow) return <OverlayMeetingHooks key={activeMeeting.id} />;
 
-  return <LauncherMeetingHooks />;
+  return <LauncherMeetingHooks key={activeMeeting.id} />;
 }
 
 // Overlay window: display-only hooks — populate local Zustand stores from Tauri events
 function OverlayMeetingHooks() {
   useMeetingTimer();
-  useTranscript();    // transcript_final/update → local store
   useStreamBuffer();  // AI streaming events → local store
   useSTTStatus();     // STT connection status
   useDevLog();        // debug log entries
@@ -41,7 +43,6 @@ function OverlayMeetingHooks() {
 // Launcher window: persistence + audio control (hidden during meeting)
 function LauncherMeetingHooks() {
   useMeetingTimer();
-  useTranscript();         // also subscribe here so persistence hook sees segments
   useSpeechRecognition();  // web speech API (emits cross-window events for overlay)
   useAudioConfigSync();    // hot-swap STT/audio config
   useTranscriptPersistence(); // transcript store → SQLite DB
