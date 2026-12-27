@@ -232,7 +232,7 @@ impl Decoder {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     use super::super::{AudioChunk, GigaAmSTT, STTProvider};
@@ -249,6 +249,10 @@ mod tests {
     #[test]
     #[ignore = "requires CUDA, NEXQ_CUDA_STT_HOME, NEXQ_GIGAAM_SMOKE_DIR and two short NEXQ_CUDA_TEST_PCM{,_2} speech clips"]
     fn dual_cuda_emits_one_final_per_turn_and_flushes_on_stop() {
+        dual_cuda_transcripts();
+    }
+
+    pub(crate) fn dual_cuda_transcripts() -> Vec<String> {
         use std::sync::{
             atomic::{AtomicUsize, Ordering},
             Arc,
@@ -319,7 +323,11 @@ mod tests {
                             is_speech: false,
                         }
                     };
-                    you.feed_audio(packet(0)).await.unwrap();
+                    // On You, mute immediately after speech: no silence packets
+                    // before the clock jump. Them keeps the continuous VAD path.
+                    if tick < 1500 + n || tick >= repeat {
+                        you.feed_audio(packet(0)).await.unwrap();
+                    }
                     them.feed_audio(packet(1)).await.unwrap();
                 }
                 let (a, b) = tokio::join!(you.stop_stream(), them.stop_stream());
@@ -364,7 +372,8 @@ mod tests {
                     assert_eq!((finals, interim), (2, 0));
                 }
                 assert_ne!(first[0], first[1], "different speech on the two channels");
-            });
+                first
+            })
     }
 
     #[test]

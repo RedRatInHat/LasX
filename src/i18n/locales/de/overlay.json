@@ -8,6 +8,7 @@
     "title": "Agentenmodus",
     "scope": "{{harness}} · Für Assist, Ask und automatische Antworten.",
     "remember": "NexQ speichert Modus, Berechtigungen und Ordner für diesen Anbieter. Sprachbefehle gelten nur für dieses Gespräch.",
+    "sandboxSetup": "Richte die Windows-Sandbox im aktiven Agentenprofil ein und prüfe erneut, um lokale Befehle zu nutzen.",
     "restoreFailed": "Der Agentenzugriff konnte nicht bestätigt werden. Interview ist aktiv. Prüfe Anbieter, Ordner und Berechtigungen.",
     "saveFailed": "Der Agentenmodus konnte nicht gespeichert werden. Prüfe die Berechtigungen vor dem nächsten Gespräch.",
     "interview": "NexQ antwortet mit den aktuellen Quellen.",

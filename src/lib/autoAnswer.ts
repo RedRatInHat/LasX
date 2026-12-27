@@ -106,7 +106,12 @@ export async function stopLiveRequest(requestId: string, discard = false): Promi
 export async function stopAutoAnswer(ref: AutoAnswerRef): Promise<void> {
   const stream = useStreamStore.getState();
   if (!stream.isRunning(ref.requestId)) {
+    const dependant = stream.pendingRequestId ?? stream.streamRequestId;
     stream.discardRequest(ref.requestId);
+    const parent = stream.requestOrigin?.parentId;
+    if (dependant && parent && stream.isDiscarded(parent)) {
+      await stopLiveRequest(dependant, true);
+    }
     return;
   }
   await stopLiveRequest(ref.requestId, true).catch(() => {});
@@ -204,6 +209,10 @@ export function submitManual(
         ...(reuse || fromHistory ? { fromHistory: true } : {}),
         ...(sources ? { sources } : {}),
         ...(about ? { about } : {}),
+      }).catch((error) => {
+        // A reserved capture also owns validation failures before setPending.
+        if (request.source && request.sameMeeting()) useStreamStore.getState().clearPending(request.id);
+        throw error;
       });
     };
     // Reserve synchronously, then release the queue during capture and generation.

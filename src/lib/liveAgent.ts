@@ -8,6 +8,7 @@ export interface AgentCapabilities {
   assistant: AgentPermission[];
   autonomous: AgentPermission[];
   inherited: AgentPermission | null;
+  sandboxSetupRequired?: boolean;
 }
 
 export interface AgentRequest {

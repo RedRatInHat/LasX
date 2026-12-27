@@ -547,7 +547,33 @@ impl Entry {
     }
 }
 
+/// The destination a live action was accepted for. Shared by the agent and
+/// text paths so neither can silently follow a provider change after RAG.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LiveTarget {
+    pub kind: CliAgentKind,
+    pub model: super::settings::ResolvedModel,
+    pub thinking: bool,
+}
+
+impl LiveTarget {
+    pub fn resolve(settings: &CliSettings, kind: CliAgentKind, tier: Tier) -> Self {
+        let config = settings.config(kind);
+        let (model, effort) = config.model_for(tier);
+        Self {
+            kind,
+            model: settings.resolve(kind, model, effort),
+            thinking: config.thinking_for(tier),
+        }
+    }
+
+    pub fn current(&self, settings: &CliSettings, tier: Tier) -> bool {
+        self.kind == settings.active() && *self == Self::resolve(settings, self.kind, tier)
+    }
+}
+
 pub struct AgentSessionManager {
+    live_target: Option<LiveTarget>,
     spawner: Arc<dyn SessionSpawner>,
     sink: Arc<dyn StatusSink>,
     /// Per-kind configuration and catalogs (efforts are clamped to the
@@ -584,10 +610,19 @@ pub struct AgentSessionManager {
 pub type ClosedHook = Arc<dyn Fn(&SessionKey) + Send + Sync>;
 
 impl AgentSessionManager {
-    /// Same provider and settings, no shared process, cursor, status or replay.
-    /// Used when the speaker may still withdraw an unfinished question.
-    pub(crate) fn isolated_turn(&self) -> Self {
-        Self::new(self.spawner.clone(), Arc::new(NoopStatusSink), self.settings.clone())
+    /// The overlay owns the conversation. An isolated turn never mutates the
+    /// replay, cursors or siblings of a long-running chat session.
+    pub(crate) fn isolated_turn(&self, target: LiveTarget) -> Self {
+        let mut manager = Self::new(self.spawner.clone(), Arc::new(NoopStatusSink), self.settings.clone());
+        manager.live_target = Some(target);
+        manager
+    }
+
+    fn check_target(&self, key: &SessionKey) -> Result<(), AgentError> {
+        if self.live_target.as_ref().is_some_and(|t| !t.current(&self.settings, key.tier)) {
+            return Err(AgentError::CancelledBeforeSend);
+        }
+        Ok(())
     }
 
     pub fn new(
@@ -596,6 +631,7 @@ impl AgentSessionManager {
         settings: Arc<CliSettings>,
     ) -> Self {
         Self {
+            live_target: None,
             spawner,
             sink,
             settings,
@@ -732,7 +768,8 @@ impl AgentSessionManager {
         expected: Option<u64>,
     ) -> Result<Arc<dyn SessionHandle>, AgentError> {
         let overrides = overrides.filter(|o| *o != SessionOverride::default());
-        let pinned_kind = overrides.as_ref().and_then(|o| o.kind);
+        let pinned_kind = self.live_target.as_ref().map(|t| t.kind)
+            .or_else(|| overrides.as_ref().and_then(|o| o.kind));
         let lock = self.spawn_lock(key);
         let _spawning = lock.lock().await;
         if self.shutting_down.load(Ordering::SeqCst) {
@@ -753,6 +790,7 @@ impl AgentSessionManager {
             ));
         }
 
+        self.check_target(key)?;
         let mut kind = pinned_kind.unwrap_or_else(|| self.settings.active());
         let stale = {
             let mut entries = self.entries.lock().unwrap();
@@ -782,7 +820,10 @@ impl AgentSessionManager {
         let mut attempts = 0;
         loop {
             attempts += 1;
-            let (model, effort, thinking) = {
+            self.check_target(key)?;
+            let (model, effort, thinking) = if let Some(bound) = &self.live_target {
+                (bound.model.model.clone(), bound.model.effort.clone(), kind.supports_thinking_toggle() && bound.thinking)
+            } else {
                 let cfg = self.settings.config(kind);
                 let (m, e) = cfg.model_for(key.tier);
                 let (m, e) = match &overrides {
@@ -815,6 +856,10 @@ impl AgentSessionManager {
                     return Err(e);
                 }
             };
+            if let Err(error) = self.check_target(key) {
+                handle.close().await;
+                return Err(error);
+            }
             for message in &init.preload {
                 if let Err(e) = handle.append_context(message).await {
                     handle.close().await;
@@ -962,6 +1007,7 @@ impl AgentSessionManager {
                 on_delta(token)
             })
         };
+        self.check_target(key)?;
         let mut result = handle.ask_with_images(prompt, images, on_delta, cancel).await;
 
         if let Ok(done) = &mut result {

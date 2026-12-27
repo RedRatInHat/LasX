@@ -361,6 +361,11 @@ export interface StreamSource {
  * Never spread this object into IPC, logs, saved interactions or the text dialogue. */
 export interface LiveTurnOrigin {
   meetingId: string;
+  /** Immutable request ID of the turn being continued, independent of the visible tab. */
+  parentId?: string;
+  /** A tentative turn and any derivations only become part of the live conversation on confirmation. */
+  previewId?: string;
+  withSources?: boolean;
   question?: string;
   snapshot?: { provider: LLMProviderType; images: ImageAttachment[] };
 }
@@ -369,11 +374,14 @@ export interface LiveDialogue {
   meetingId: string;
   /** The image bytes travel only in the normal request attachments. */
   imageProvider?: LLMProviderType;
+  /** Reject a continuation if it no longer has the selected subject. */
+  subjectId?: string;
   /** Newest first. For an answer action this contains only the open answer. */
-  turns: { question?: string; answer: string; hadImages: boolean }[];
+  turns: { requestId?: string; question?: string; answer: string; hadImages: boolean; withSources?: boolean }[];
 }
 
 export interface AIResponse {
+  requestedAt?: number;
   /** Stable owner of the exchange, including after it has been pinned. */
   requestId?: string;
   id: string;
@@ -1186,6 +1194,7 @@ export interface StreamStartEvent extends StreamIdentity {
   transcript_segments_total: number;
   /** The Claude session that answered ("live:<meeting>:fast"...); null on the stateless path. */
   session_key: string | null;
+  with_sources?: boolean;
   /** The transcript scope the user picked ("Last 5 min"...); null for the action's default. */
   scope_label: string | null;
 }
@@ -1238,14 +1247,13 @@ export interface AssistTranscriptSegment {
 }
 
 export interface GenerateAssistOptions {
-  provisional?: boolean;
   /** Revalidate the initiating overlay after asynchronous transcript lookup. Never serialized. */
   beforeInvoke?: () => void;
   /** Completed exchanges in this live meeting, independent of CLI session or tier. */
   dialogue?: LiveDialogue;
   /** Present only on an explicit live meeting agent request. */
   agent?: import("./liveAgent").AgentRequest;
-  agentTarget?: { selected: string; effort: string; thinking: boolean; listed?: string };
+  agentTarget?: { provider: LLMProviderType; selected: string; effort: string; thinking: boolean; listed?: string };
   /** Identifies the stream; defaults to crypto.randomUUID(). */
   requestId?: string;
   /** Segments to use instead of the live transcript store. */

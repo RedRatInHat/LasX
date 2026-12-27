@@ -39,7 +39,11 @@ describe("runUserAction", () => {
       label: "Whole meeting (first F/U)",
     });
 
-    useStreamStore.getState().recordUserRequest("FollowUp", T0 - 90_000);
+    const stream = useStreamStore.getState;
+    useStreamStore.setState({ requestStartedAt: T0 - 90_000 });
+    stream().startStream("FollowUp", "model", "provider", { requestId: stream().pendingRequestId! });
+    stream().appendToken("prior");
+    stream().endStream(25);
     await runUserAction("FollowUp", "custom?");
     expect(generateAssist.mock.calls[1][1]).toBe("custom?");
     expect((generateAssist.mock.calls[1][2] as { scope: unknown }).scope).toEqual({

@@ -8,6 +8,7 @@
     "title": "智能体模式",
     "scope": "{{harness}} · 适用于 Assist、Ask 和自动回答。",
     "remember": "NexQ 会记住此提供商的模式、权限和文件夹。语音命令仅对本次会议有效。",
+    "sandboxSetup": "请在当前智能体配置中设置 Windows 沙盒，然后重新检查以启用本地命令。",
     "restoreFailed": "无法验证智能体的访问权限。已切换至 Interview。请检查提供商、文件夹和权限。",
     "saveFailed": "无法保存智能体模式。请在下次会议前检查权限。",
     "interview": "使用当前来源生成常规 NexQ 回答。",

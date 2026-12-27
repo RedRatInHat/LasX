@@ -8,6 +8,7 @@
     "title": "Mode agent",
     "scope": "{{harness}} · Pour Assist, Ask et les réponses automatiques.",
     "remember": "NexQ mémorise le mode, les autorisations et le dossier de ce fournisseur. Les commandes vocales s’appliquent uniquement à cette réunion.",
+    "sandboxSetup": "Configurez le bac à sable Windows dans le profil actif de l’agent et relancez la vérification pour exécuter des commandes locales.",
     "restoreFailed": "Impossible de vérifier l’accès de l’agent. Le mode Interview est actif. Vérifiez le fournisseur, le dossier et les autorisations.",
     "saveFailed": "Impossible d’enregistrer le mode de l’agent. Vérifiez les autorisations avant la prochaine réunion.",
     "interview": "Réponses habituelles de NexQ avec les sources actuelles.",

@@ -1121,7 +1121,6 @@ it("global Assist cancels just its own turn and the next press includes the orig
   const stream = useStreamStore.getState;
   const more = { ...q, id: "s2", text: "Especially the second branch?", timestamp_ms: 2200 };
   act(() => {
-    stream().recordUserRequest("Assist", Date.now());
     stream().startStream("Assist", "model", "Codex", { requestId: first });
     stream().appendToken("Unfinished");
     useTranscriptStore.setState({ segments: [q, more] });

@@ -314,10 +314,7 @@ pub fn run() {
             {
                 use tauri_plugin_store::StoreExt;
                 let config = app.handle().store("config.json")?;
-                llm::cli_agent::profile::init(
-                    &app_paths::data_dir(),
-                    &config.get("cliAgentConfigs").unwrap_or_default(),
-                );
+                llm::cli_agent::profile::startup(&app_paths::data_dir(), &config)?;
                 let saved = config.get("uiLanguage");
                 tray::catalog::seed_language(saved.as_ref());
             }

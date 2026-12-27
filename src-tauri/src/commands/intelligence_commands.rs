@@ -9,7 +9,7 @@ use crate::intelligence::live_dialogue::{self, LiveDialogue};
 use crate::intelligence::selection;
 use crate::intelligence::IntelligenceEngine;
 use crate::llm::cli_agent::context::Seg;
-use crate::llm::cli_agent::manager::{OnDelta, SessionKey, SessionScope, Tier};
+use crate::llm::cli_agent::manager::{LiveTarget, OnDelta, SessionKey, SessionScope, Tier};
 use crate::llm::cli_agent::{CliAgentKind, live_agent, settings::ResolvedModel};
 use crate::llm::cli_agent::session::{decode_activity, decode_tool_result, AgentError};
 use crate::sources::activity::{describe_tool_use, notice, SourceActivity};
@@ -151,6 +151,7 @@ fn active_harness(state: &AppState) -> Option<CliAgentKind> {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentTarget {
+    provider: CliAgentKind,
     selected: String,
     effort: String,
     thinking: bool,
@@ -504,8 +505,9 @@ pub(crate) fn request_plan(
     scope: &SessionScope,
     toggles: Option<SourceToggles>,
     scoped: &crate::workspace::runtime::ScopedContext,
+    subject_sources: Option<bool>,
 ) -> crate::workspace::assist::Plan {
-    let last = state.meeting_sessions.last_answer_with_sources(scope);
+    let last = subject_sources.unwrap_or_else(|| state.meeting_sessions.last_answer_with_sources(scope));
     // Nothing is looked up for an answer that asks for nothing (automatic, or a background task).
     let held = crate::commands::meeting_commands::held_sources(state, &scoped.scope);
     crate::workspace::assist::plan(mode, toggles, last, held)
@@ -786,8 +788,9 @@ async fn resolve_fallback(
 /// Everything the Claude session path needs from a request.
 pub(crate) struct SessionAssist<'a> {
     pub key: SessionKey,
-    /// An early guess must not be written into the pooled provider session.
-    pub provisional: bool,
+    /// A live overlay supplies its own dialogue. Its session must never
+    /// inherit or append to the replay of another request.
+    pub target: Option<&'a LiveTarget>,
     /// The scope's close epoch when the request chose it.
     pub epoch: u64,
     pub mode: &'a str,
@@ -884,7 +887,8 @@ pub(crate) async fn run_session_assist<'a>(
 async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_>, agent: Option<(&live_agent::Request, &ResolvedModel)>) -> SessionOutcome {
     let start = std::time::Instant::now();
     let SessionAssist { key, mode, params, cancel, .. } = &req;
-    let current = || !cancel.is_cancelled() && live_scope_current(state, &key.scope, req.epoch);
+    let current = || !cancel.is_cancelled() && live_scope_current(state, &key.scope, req.epoch)
+        && req.target.is_none_or(|t| active_harness(state) == Some(t.kind) && t.current(&state.cli_settings, key.tier));
     if !current() {
         return end_closed(app, params, start);
     }
@@ -904,12 +908,11 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
     };
     let interim_text = crate::llm::cli_agent::context::transcript_lines(&interim, false);
 
-    // Neither isolated agent turns nor provisional answers are written to
-    // the permanent CLI thread. Confirmed answers return via LiveDialogue.
-    let pooled = agent.is_none() && !req.provisional;
+    let pooled = req.target.is_none();
     let record = if !pooled {
         match crate::commands::meeting_commands::live_session_record_for(state, key, &[], agent.map(|a| a.0)) {
             Ok(record) => record,
+            Err(e) if key.with_sources => return SessionOutcome::SourcesFailed(e),
             Err(e) => {
                 emit_error(app, params, &e);
                 return SessionOutcome::Done(Err(e));
@@ -990,7 +993,11 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
         SessionScope::Live(id) if pooled => crate::live_runtime::global().and_then(|rt| rt.session_extras(id, mode, &session_key)),
         _ => None,
     };
-    let live_extras = extras_sent.as_ref().map(|e| e.text.clone()).unwrap_or_default();
+    let live_extras = match &key.scope {
+        SessionScope::Live(id) if !pooled && agent.is_none() && !key.no_library =>
+            crate::live_runtime::global().and_then(|rt| rt.answer_extras(id, mode, None)),
+        _ => extras_sent.as_ref().map(|e| e.text.clone()),
+    }.unwrap_or_default();
     // The user's scope rides along as a short note (no section for the default).
     let scope_note = context_scope::session_scope_note(req.scope, live_start_ms).unwrap_or_default();
     let scope_label = ResolvedScope::label_of(req.scope);
@@ -1028,7 +1035,7 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
     // What was sent and to which model, for the caller (saved chat, replay).
     let sent: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
     let on_sent = |prompt: &str, model: &str, new_count: usize| {
-        if !current() { return; }
+        if !current() { cancel.cancel(); return; }
         if let Ok(mut slot) = sent.lock() {
             *slot = Some((prompt.to_string(), model.to_string()));
         }
@@ -1038,7 +1045,7 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
                 meeting_id: params.meeting_id(),
                 mode: mode.to_string(),
                 model: model.to_string(),
-                provider: state.cli_settings.active().display_name().to_string(),
+                provider: req.target.map_or_else(|| state.cli_settings.active(), |t| t.kind).display_name().to_string(),
                 system_prompt: record.system_prompt.clone(),
                 user_prompt: prompt.to_string(),
                 include_transcript: new_count > 0,
@@ -1055,6 +1062,7 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
                 transcript_segments_total: finals.len(),
                 request_id: params.request_id.clone(),
                 session_key: pooled.then(|| session_key.clone()),
+                with_sources: key.with_sources,
                 scope_label: scope_label.clone(),
             },
         );
@@ -1117,13 +1125,13 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
         on_sent(&prompt, &model.model, finals.len());
         run_live_agent(state, app, &req, agent, model, &prompt, make_on_delta()).await
     } else {
-        let transient = req.provisional.then(|| {
+        let transient = req.target.map(|target| {
             let records = routing::MeetingSessions::default();
             let mut fresh = record.clone();
             fresh.generation = 0;
             fresh.sources_epoch = 0;
             records.insert_if_absent(key.clone(), fresh);
-            (state.agent_sessions.isolated_turn(), records)
+            (state.agent_sessions.isolated_turn(target.clone()), records)
         });
         let (manager, records) = transient.as_ref().map(|(m, r)| (m, r))
             .unwrap_or((&*state.agent_sessions, &*state.meeting_sessions));
@@ -1388,7 +1396,6 @@ pub async fn generate_assist(
     dialogue: Option<LiveDialogue>,
     agent: Option<live_agent::Request>,
     agent_target: Option<AgentTarget>,
-    provisional: Option<bool>,
     background: Option<bool>,
     confirm_private: Option<bool>,
     asked_by: Option<String>,
@@ -1427,8 +1434,14 @@ pub async fn generate_assist(
     let (scope, epoch) = request_scope(&state, past_meeting_id.as_deref());
     // Even a first turn or a selection carries the initiating meeting. Check
     // ownership before discarding any history unrelated to the selected lines.
+    let overlay = dialogue.is_some();
+    let subject_sources = dialogue.as_ref().map(|d| !has_selection && d.subject_used_sources());
+    let chosen_harness = active_harness(&state);
+    if agent_target.as_ref().is_some_and(|t| Some(t.provider) != chosen_harness) {
+        return Err("The agent changed. Please ask again.".into());
+    }
     let dialogue = if let Some(history) = dialogue {
-        let recipient = if images.is_empty() { None } else { active_harness(&state) };
+        let recipient = if images.is_empty() { None } else { chosen_harness };
         let text = history.render(&mode, live_owner(&scope), recipient)?;
         if has_selection { String::new() } else { text }
     } else {
@@ -1517,23 +1530,11 @@ pub async fn generate_assist(
     // was asked with and what this meeting's workspace holds. A pill that is off is a lock. Only
     // an answer the user asked for may launch folders or tools (no `sources` at all means
     // automatic: Auto-Answer, summaries, background tasks).
-    let plan = request_plan(&state, &mode, &scope, sources, &scoped);
+    let plan = request_plan(&state, &mode, &scope, sources, &scoped, subject_sources);
     let with_sources = plan.with_sources();
     let (no_library, no_tools) = plan.key_flags();
-    // Resolve once before retrieval. The log and the harness share the same immutable model.
-    let live_task = if let Some(agent) = &agent {
-        agent.validate(&scope, active_harness(&state), &mode)?;
-        let cfg = state.cli_settings.config(agent.provider);
-        let (selected, effort) = cfg.model_for(agent.tier());
-        let model = state.cli_settings.resolve(agent.provider, selected, effort);
-        if agent_target.is_some_and(|target| !target.matches(selected, effort, cfg.thinking_for(agent.tier()), &model)) {
-            return Err("The model changed. Please ask again.".into());
-        }
-        Some((agent, model))
-    } else {
-        None
-    };
-    let mut route = if let Some((agent, _)) = &live_task {
+    let mut route = if let Some(agent) = &agent {
+        agent.validate(&scope, chosen_harness, &mode)?;
         Route::ClaudeSession(SessionKey::plain(scope.clone(), agent.tier()).locked(no_library, true))
     } else {
         request_route_locked(&state, &mode, &scope, with_sources, no_library, no_tools)
@@ -1546,13 +1547,24 @@ pub async fn generate_assist(
     }
 
     if let Route::ClaudeSession(key) = &route {
+        let target = if overlay || agent.is_some() {
+            let kind = chosen_harness.ok_or("The agent changed. Please ask again.")?;
+            let target = LiveTarget::resolve(&state.cli_settings, kind, key.tier);
+            let cfg = state.cli_settings.config(kind);
+            let (selected, effort) = cfg.model_for(key.tier);
+            if agent_target.is_some_and(|t| !t.matches(selected, effort, target.thinking, &target.model)) {
+                return Err("The model changed. Please ask again.".into());
+            }
+            Some(target)
+        } else {
+            None
+        };
         let mut task_instructions = session_instructions;
         if mode == "Assist" && !images.is_empty() {
             task_instructions.push_str(crate::intelligence::prompt_templates::ASSIST_SCREEN_CONTEXT);
         }
         let make_req = |key: SessionKey| SessionAssist {
-            provisional: provisional == Some(true) && agent.is_none()
-                && matches!(&key.scope, SessionScope::Live(_)) && !key.with_sources,
+            target: target.as_ref(),
             key,
             epoch,
             mode: &mode,
@@ -1590,9 +1602,9 @@ pub async fn generate_assist(
             sources: Some(plan_toggles(&plan)),
             workspace: Some(&scoped),
         };
-        let outcome = if let Some((agent, model)) = &live_task {
+        let outcome = if let (Some(agent), Some(destination)) = (&agent, &target) {
             // No retry, provider fallback or replay for a potentially mutating operation.
-            session_assist(&state, &app_handle, make_req(key.clone()), Some((agent, model))).await
+            session_assist(&state, &app_handle, make_req(key.clone()), Some((agent, &destination.model))).await
         } else {
             run_session_assist(&state, &app_handle, key.clone(), make_req).await
         };
@@ -2453,6 +2465,7 @@ mod tests {
     #[test]
     fn agent_target_rejects_stale_selection_and_catalog() {
         let target = AgentTarget {
+            provider: CliAgentKind::Codex,
             selected: "".into(), effort: "low".into(), thinking: true, listed: Some("first".into()),
         };
         let mut model = ResolvedModel { model: "first".into(), effort: Some("low".into()) };
@@ -2615,23 +2628,27 @@ mod tests {
         let on = Some(SourceToggles { library: true, tools: false });
         // The workspace holds nothing: never.
         let empty = crate::workspace::runtime::ScopedContext { scope: Default::default(), points: Vec::new() };
-        assert!(!request_plan(&state, "Assist", &live, on, &empty).with_sources());
+        assert!(!request_plan(&state, "Assist", &live, on, &empty, None).with_sources());
         // Another workspace's folder (the saved one is not in this scope): never.
         // The folder is in the scope: yes, with the Knowledge pill on.
-        assert!(request_plan(&state, "Assist", &live, on, &scoped_with_folder()).with_sources());
+        assert!(request_plan(&state, "Assist", &live, on, &scoped_with_folder(), None).with_sources());
         // Knowledge off locks the folder out.
         let off = Some(SourceToggles::default());
-        let locked = request_plan(&state, "Assist", &live, off, &scoped_with_folder());
+        let locked = request_plan(&state, "Assist", &live, off, &scoped_with_folder(), None);
         assert!(!locked.with_sources() && !locked.library);
         assert_eq!(locked.key_flags(), (true, false));
         // Automatic answers (no `sources` param) and background modes: never.
-        assert!(!request_plan(&state, "Assist", &live, None, &scoped_with_folder()).with_sources());
-        assert!(!request_plan(&state, "MeetingSummary", &live, on, &scoped_with_folder()).with_sources());
+        assert!(!request_plan(&state, "Assist", &live, None, &scoped_with_folder(), None).with_sources());
+        assert!(!request_plan(&state, "MeetingSummary", &live, on, &scoped_with_folder(), None).with_sources());
         // Shorten follows the answer it works on, but never beats a pill.
-        assert!(!request_plan(&state, "Shorten", &live, on, &scoped_with_folder()).with_sources());
+        assert!(!request_plan(&state, "Shorten", &live, on, &scoped_with_folder(), None).with_sources());
         state.meeting_sessions.set_last_answer(&live, true);
-        assert!(request_plan(&state, "Shorten", &live, on, &scoped_with_folder()).with_sources());
-        assert!(!request_plan(&state, "Shorten", &live, off, &scoped_with_folder()).with_sources());
+        assert!(request_plan(&state, "Shorten", &live, on, &scoped_with_folder(), None).with_sources());
+        assert!(!request_plan(&state, "Shorten", &live, off, &scoped_with_folder(), None).with_sources());
+        // An overlay continuation follows its selected parent, never the pooled session's last answer.
+        assert!(!request_plan(&state, "Shorten", &live, on, &scoped_with_folder(), Some(false)).with_sources());
+        assert!(request_plan(&state, "Shorten", &live, on, &scoped_with_folder(), Some(true)).with_sources());
+        assert!(!request_plan(&state, "Shorten", &live, off, &scoped_with_folder(), Some(true)).with_sources());
         // ... and its note uses the current pills, all off when there are none.
         assert_eq!(
             routing::sources_note_body(SourceToggles::default()),
@@ -2725,3 +2742,6 @@ mod tests {
         assert!(!capped.contains("LATE_CANARY") && kept.len() == 1);
     }
 }
+
+#[cfg(all(test, windows))]
+mod live_e2e;

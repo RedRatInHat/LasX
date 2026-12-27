@@ -25,7 +25,7 @@ vi.mock("../lib/events", () => ({
 }));
 
 import { useStreamBuffer } from "./useStreamBuffer";
-import { useStreamStore } from "../stores/streamStore";
+import { requestClock, useStreamStore } from "../stores/streamStore";
 import { useQuestionStore } from "../stores/questionStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import type { Meeting } from "../lib/types";
@@ -172,8 +172,14 @@ describe("useStreamBuffer", () => {
     const state = useStreamStore.getState();
     expect(state.phase).toBe("waiting");
     expect(state.streamMeta).toMatchObject({ scopeLabel: "Last 5 min", newLines: 0, sessionKey: "live:m:fast" });
-    expect(state.lastUserRequest.byMode.FollowUp).toBe(clickedAt);
-    expect(state.lastUserRequest.anyAt).toBe(clickedAt);
+    expect(requestClock(state)().anyAt).toBeNull();
+    act(() => {
+      handlers.token({ token: "done", request_id: "r1" });
+      handlers.end({ request_id: "r1", latency_ms: 10 });
+    });
+    const clock = requestClock(useStreamStore.getState())();
+    expect(clock.byMode.FollowUp).toBe(clickedAt);
+    expect(clock.anyAt).toBe(clickedAt);
   });
 
   it("ignores past-meeting generations and their errors", async () => {
@@ -190,6 +196,6 @@ describe("useStreamBuffer", () => {
     expect(state.isStreaming).toBe(false);
     expect(state.currentContent).toBe("");
     expect(state.error).toBeNull();
-    expect(state.lastUserRequest.byMode.MeetingSummary).toBeUndefined();
+    expect(requestClock(state)().byMode.MeetingSummary).toBeUndefined();
   });
 });

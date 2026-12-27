@@ -1,7 +1,7 @@
 import i18n from "../i18n";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
-import { displayedAnswer, useStreamStore } from "../stores/streamStore";
+import { displayedAnswer, requestClock, useStreamStore } from "../stores/streamStore";
 import { isCliAgent, resolveListedModel } from "./cliAgents";
 import { DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { imageRefusal } from "./imageAttachments";
@@ -13,31 +13,36 @@ import type { LiveDialogue, LiveTurnOrigin } from "./types";
 export interface LiveHistory {
   meetingId?: string;
   turns: LiveDialogue["turns"];
-  /** Only used locally to revoke a speculative answer after a draft opened. */
-  requestIds?: (string | undefined)[];
   snapshot?: LiveTurnOrigin["snapshot"];
 }
 
-export function selectLiveHistory(mode: string): LiveHistory {
+export function selectLiveHistory(mode: string, automatic = false): LiveHistory {
   const meetingId = useMeetingStore.getState().activeMeeting?.id;
-  const target = targetsAnswer(mode);
   if (!meetingId || (mode !== "Assist" && !usesDisplayedContext(mode))) {
     return { meetingId, turns: [] };
   }
   const state = useStreamStore.getState();
-  const open = displayedAnswer(state);
-  const answers = target || state.responseTab !== "current"
-    ? (open ? [open] : [])
-    : state.responseHistory.slice(0, 4);
-  const requestIds: LiveHistory["requestIds"] = [];
-  const turns = answers.flatMap(({ origin, content, requestId }) => {
-    if (origin?.meetingId !== meetingId || !content.trim()) return [];
-    requestIds.push(requestId);
-    return [{ question: origin.question, answer: content, hadImages: !!origin.snapshot }];
-  });
-  const snapshot = usesDisplayedContext(mode) && open?.origin?.meetingId === meetingId && answers[0] === open && open.content.trim()
-    ? open.origin.snapshot : undefined;
-  return { meetingId, turns, snapshot, requestIds };
+  const open = automatic ? null : displayedAnswer(state);
+  const selected = !automatic && (targetsAnswer(mode) || state.responseTab !== "current");
+  // A background question follows the live conversation, never a tab being browsed.
+  const head = selected ? open : state.responseHistory.find((r) => !r.origin?.previewId) ?? null;
+  const turns: LiveHistory["turns"] = [];
+  let node = head;
+  while (node && turns.length < (selected ? 1 : 4)) {
+    const { origin, content, requestId } = node;
+    if (origin?.meetingId !== meetingId || !content.trim()) break;
+    turns.push({
+      requestId, question: origin.question, answer: content, hadImages: !!origin.snapshot,
+      ...(origin.withSources ? { withSources: true } : {}),
+    });
+    if (!origin.parentId) break;
+    const parent = origin.parentId;
+    node = state.responseHistory.find((r) => r.requestId === parent)
+      ?? state.pinnedResponses.find((r) => r.requestId === parent) ?? null;
+  }
+  const snapshot = usesDisplayedContext(mode) && open && head === open && turns.length
+    ? open.origin?.snapshot : undefined;
+  return { meetingId, turns, snapshot };
 }
 
 export interface AskDraft {
@@ -63,21 +68,22 @@ function recipient(tier: ReturnType<typeof liveTier>) {
   const model = resolveListedModel(cliAgentModels?.[llmProvider], selected, llmProvider);
   const listed = llmProvider === "claude_cli" ? selected : model?.value;
   const agentTarget = config && effort !== undefined && thinking !== undefined
-    ? { selected, effort, thinking, listed } : undefined;
+    ? { provider: llmProvider, selected, effort, thinking, listed } : undefined;
   return { key: JSON.stringify([llmProvider, tier, selected, listed, model?.resolved_model, effort, thinking]), agentTarget };
 }
 
 /** Freeze the destination before queuing. Even Interview (no agent) is an
  * explicit choice. A new meeting or a new grant never inherits waiting work. */
 export function beginLiveRequest(mode: string, options: { history?: LiveHistory; manual?: boolean } = {}) {
-  const history = options.history ?? selectLiveHistory(mode);
+  const automatic = !options.manual && mode === "Assist";
+  const history = options.history ?? selectLiveHistory(mode, automatic);
   const { meetingId } = history;
   const sameMeeting = meetingGuard(history);
   const agent = requestForAction(mode);
   const { llmProvider: provider, contextScope } = useConfigStore.getState();
   const scope = {
     setting: contextScope ?? DEFAULT_CONTEXT_SCOPE,
-    last: useStreamStore.getState().lastUserRequest,
+    clock: requestClock(useStreamStore.getState()),
     at: Date.now(),
   };
   const tier = liveTier(mode, agent);
@@ -97,7 +103,7 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
       if (refusal) throw new LiveRequestError(refusal);
     }
   };
-  return { id: crypto.randomUUID(), agentTarget: target.agentTarget, mode, history, scope, provider, agent, source, tier, sameMeeting, isCurrent, validate };
+  return { id: crypto.randomUUID(), automatic, agentTarget: target.agentTarget, mode, history, scope, provider, agent, source, tier, sameMeeting, isCurrent, validate };
 }
 
 export type LiveRequest = ReturnType<typeof beginLiveRequest>;

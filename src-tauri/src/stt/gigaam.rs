@@ -1,6 +1,8 @@
 // Stateful GigaAM v4 streaming RNN-T, matching the model's stream_test.py.
 mod cuda;
 pub use cuda::CudaModel;
+#[cfg(all(test, windows))]
+pub(crate) use cuda::tests::dual_cuda_transcripts;
 
 use super::provider::{STTProvider, STTProviderType, TranscriptResult};
 use crate::audio::AudioChunk;
@@ -365,13 +367,17 @@ impl Endpoint {
         }
     }
 
+    // Measure missing samples on the capture clock, not on the worker clock.
+    // An empty queue during mute is as much a boundary as one second of VAD silence.
+    const PAUSE_MS: u64 = 1_000;
+
+    fn gap_before(&self, audio: &[i16], end_ms: u64) -> bool {
+        let start = end_ms.saturating_sub(audio.len() as u64 / 16);
+        self.first_packet.is_some() && start.saturating_sub(self.end) >= Self::PAUSE_MS
+    }
+
     fn feed(&mut self, audio: &[i16], end_ms: u64) {
         let packet_start = end_ms.saturating_sub(audio.len() as u64 / 16);
-        if self.start.is_none() && packet_start.saturating_sub(self.end) >= 1_000 {
-            // Capture can stop sending samples while muted.
-            self.onset = None;
-            self.first_packet = None;
-        }
         self.first_packet.get_or_insert(packet_start);
         self.end = end_ms;
         self.pending
@@ -406,9 +412,11 @@ impl Endpoint {
         self.silence = 0;
     }
     fn should_finish(&self) -> bool {
-        self.silence >= 16_000
+        self.silence >= Self::PAUSE_MS as usize * 16
     }
     fn reset(&mut self) {
+        self.pending.clear();
+        self.vad.reset();
         self.first_packet = None;
         self.onset = None;
         self.start = None;
@@ -526,7 +534,27 @@ impl STTProvider for GigaAmSTT {
                     speaker_tag: None,
                     turn: None,
                 };
+                // A gap, VAD silence, the segment cap and shutdown all drain
+                // the same decoder, using the end of the last supplied packet.
+                let finish = |stream: &mut cuda::Decoder, endpoint: &mut Endpoint,
+                              last_text: &mut String, segment: &mut u64| -> Result<(), String> {
+                    let text = stream.accept(&[], true, last_text)?;
+                    if !text.is_empty() {
+                        let _ = results.blocking_send(emit(text, true, endpoint.timing(context_ms), *segment));
+                        *segment += 1;
+                    }
+                    endpoint.reset();
+                    last_text.clear();
+                    stream.reset()
+                };
                 for chunk in rx {
+                    if endpoint.gap_before(&chunk.pcm_data, chunk.timestamp_ms) {
+                        if let Err(e) = finish(&mut stream, &mut endpoint, &mut last_text, &mut segment) {
+                            log::error!("GigaAM discontinuity: {e}");
+                            return;
+                        }
+                        segment_samples = 0;
+                    }
                     endpoint.feed(&chunk.pcm_data, chunk.timestamp_ms);
                     let text = match stream.accept(&chunk.pcm_data, false, &last_text) {
                         Ok(text) => text,
@@ -549,35 +577,17 @@ impl STTProvider for GigaAmSTT {
                     if (endpoint.should_finish() || segment_samples >= MAX_SEGMENT_SAMPLES)
                         && !last_text.is_empty()
                     {
-                        let text = match stream.accept(&[], true, &last_text) {
-                            Ok(text) => text,
-                            Err(e) => {
-                                log::error!("GigaAM flush: {e}");
-                                return;
-                            }
-                        };
-                        if !text.is_empty() {
-                            let _ = results.blocking_send(emit(text, true, endpoint.timing(context_ms), segment));
-                        }
-                        segment += 1;
-                        segment_samples = 0;
-                        endpoint.reset();
-                        last_text.clear();
-                        if let Err(e) = stream.reset() {
-                            log::error!("GigaAM reset: {e}");
+                        if let Err(e) = finish(&mut stream, &mut endpoint, &mut last_text, &mut segment) {
+                            log::error!("GigaAM flush: {e}");
                             return;
                         }
+                        segment_samples = 0;
                     }
                 }
-                let text = match stream.accept(&[], true, &last_text) {
-                    Ok(text) => text,
-                    Err(e) => {
+                if endpoint.first_packet.is_some() {
+                    if let Err(e) = finish(&mut stream, &mut endpoint, &mut last_text, &mut segment) {
                         log::error!("GigaAM final flush: {e}");
-                        return;
                     }
-                };
-                if !text.is_empty() {
-                    let _ = results.blocking_send(emit(text, true, endpoint.timing(context_ms), segment));
                 }
             })?;
         match ready_rx.await {
@@ -660,6 +670,26 @@ mod endpoint_tests {
             endpoint.feed(&[0; 160], at + 900);
             assert_eq!(endpoint.timing(320), (at, 900));
             endpoint.reset();
+        }
+    }
+
+    #[test]
+    fn a_capture_gap_breaks_the_turn_before_and_after_recognition() {
+        for recognized in [false, true] {
+            let mut endpoint = Endpoint::new(Box::new(NoSpeech));
+            assert!(!endpoint.gap_before(&[0; 160], 154_010));
+            endpoint.feed(&[0; 160], 154_010);
+            if recognized {
+                endpoint.recognized();
+                assert_eq!(endpoint.timing(320), (154_000, 10));
+            }
+            assert!(!endpoint.gap_before(&[0; 160], 155_019));
+            assert!(endpoint.gap_before(&[0; 160], 155_020));
+            assert!(endpoint.gap_before(&[0; 160], 244_010));
+            endpoint.reset();
+            assert!(endpoint.pending.is_empty());
+            endpoint.feed(&[0; 160], 244_010);
+            assert_eq!(endpoint.timing(320), (244_000, 10));
         }
     }
 

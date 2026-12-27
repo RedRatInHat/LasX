@@ -8,6 +8,7 @@
     "title": "Modo de agente",
     "scope": "{{harness}} · Para Assist, Ask y las respuestas automáticas.",
     "remember": "NexQ recuerda el modo, los permisos y la carpeta de este proveedor. Los comandos de voz solo se activan para esta reunión.",
+    "sandboxSetup": "Configura el entorno aislado de Windows en el perfil activo del agente y vuelve a comprobarlo para ejecutar comandos locales.",
     "restoreFailed": "No se pudo verificar el acceso del agente. Se ha activado Interview. Revisa el proveedor, la carpeta y los permisos.",
     "saveFailed": "No se pudo guardar el modo del agente. Revisa los permisos antes de la próxima reunión.",
     "interview": "Respuestas habituales de NexQ con las fuentes actuales.",

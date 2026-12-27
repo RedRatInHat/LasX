@@ -8,6 +8,7 @@
     "title": "Agent mode",
     "scope": "{{harness}} · Applies to Assist, Ask and Auto-Answer.",
     "remember": "NexQ remembers the mode, permissions and folder for this provider. Microphone commands apply to this meeting only.",
+    "sandboxSetup": "Set up the Windows sandbox in the active agent profile and check again to enable local commands.",
     "restoreFailed": "Agent access could not be verified. Using Interview. Check your provider, folder and permissions.",
     "saveFailed": "Could not save agent mode. Check permissions before your next meeting.",
     "interview": "Standard NexQ answers with your current sources.",

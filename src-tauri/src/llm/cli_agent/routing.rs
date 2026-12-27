@@ -1630,6 +1630,7 @@ mod tests {
     /// Scripted session: queued steps make the next asks fail.
     #[derive(Default)]
     struct Script {
+        spawned_kinds: Mutex<Vec<CliAgentKind>>,
         appended: Mutex<Vec<Vec<String>>>,
         prompts: Mutex<Vec<String>>,
         /// How many images came with each ask.
@@ -1725,6 +1726,7 @@ mod tests {
     #[async_trait]
     impl SessionSpawner for FakeSpawner {
         async fn spawn(&self, cfg: SessionConfig) -> Result<Arc<dyn SessionHandle>, AgentError> {
+            self.0.spawned_kinds.lock().unwrap().push(cfg.kind);
             if cfg.sources.is_some() {
                 self.0.sources_spawns.fetch_add(1, Ordering::SeqCst);
                 if self.0.fail_sources.load(Ordering::SeqCst) {
@@ -1802,7 +1804,8 @@ mod tests {
     async fn speculative_turn_cannot_advance_the_meeting_cursor_or_replay() {
         let (manager, sessions, _, key) = setup(&["docs"]);
         let before = sessions.get(&key);
-        let isolated = manager.isolated_turn();
+        let target = super::super::manager::LiveTarget::resolve(manager.settings(), manager.settings().active(), key.tier);
+        let isolated = manager.isolated_turn(target);
         let one = MeetingSessions::default();
         one.insert_if_absent(key.clone(), before.clone().unwrap());
         ask(&isolated, &one, &key, &[]).await.unwrap();
@@ -1812,6 +1815,38 @@ mod tests {
         isolated.close_scope(&key.scope).await;
         ask(&manager, &sessions, &key, &[]).await.unwrap();
         assert_eq!(manager.turns(&key), 1);
+    }
+
+    #[tokio::test]
+    async fn live_image_cannot_retarget_between_retrieval_and_session_start() {
+        let (manager, sessions, script, key) = setup(&[]);
+        let original = manager.settings().active();
+        let target = super::super::manager::LiveTarget::resolve(manager.settings(), original, key.tier);
+        let manager = manager.isolated_turn(target);
+        let images = [ImageAttachment { media_type: "image/png".into(), data: "AAAA".into() }];
+        // Model the barrier between accepting the image and completing RAG.
+        assert_ne!(original, CliAgentKind::Codex);
+        manager.settings().set_active(CliAgentKind::Codex);
+        let result = ask_meeting_session(
+            &manager, &sessions, &key, &[], |_| "image".into(), |_, _, _| {},
+            || Box::new(|_: &str| {}), Arc::new(CancelToken::new()), &images,
+        ).await;
+        assert!(script.image_counts.lock().unwrap().is_empty(),
+            "unexpected image recipient: {:?}", script.spawned_kinds.lock().unwrap());
+        assert!(matches!(result, Err(AskFailure::Cancelled)));
+    }
+
+    #[tokio::test]
+    async fn changing_only_the_model_also_expires_the_target() {
+        let (manager, sessions, script, key) = setup(&[]);
+        let kind = manager.settings().active();
+        let target = super::super::manager::LiveTarget::resolve(manager.settings(), kind, key.tier);
+        let manager = manager.isolated_turn(target);
+        let mut cfg = manager.settings().config(kind);
+        cfg.fast_model = "replacement".into();
+        manager.settings().set_config(kind, cfg);
+        assert!(matches!(ask(&manager, &sessions, &key, &[]).await, Err(AskFailure::Cancelled)));
+        assert!(script.spawned_kinds.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

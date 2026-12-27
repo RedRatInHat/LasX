@@ -63,6 +63,8 @@ pub struct Capabilities {
     pub autonomous: Vec<Permission>,
     /// A missing value means the harness resolves its own default at thread start.
     pub inherited: Option<Permission>,
+    /// Authentication can succeed before the host is ready for local commands.
+    pub sandbox_setup_required: bool,
 }
 
 impl Capabilities {

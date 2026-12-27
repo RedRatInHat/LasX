@@ -249,10 +249,15 @@ impl CodexSession {
         let (session, _) = Self::connect(&launch, timeouts, true).await?;
         let probe = async {
             session.initialize(true).await?;
-            let (config, limits) = session.access_config(&launch).await?;
-            let mut options = Profile::read(&config, &limits, &launch.model)?.options;
+            let (config, limits, ready) = session.access_config(&launch).await?;
+            let capabilities = |model: &str| -> Result<Capabilities, AgentError> {
+                let mut profile = Profile::read(&config, &limits, model)?;
+                profile.require_sandbox(&config, ready);
+                Ok(profile.options)
+            };
+            let mut options = capabilities(&launch.model)?;
             if deep != launch.model {
-                let deeper = Profile::read(&config, &limits, deep)?.options;
+                let deeper = capabilities(deep)?;
                 options.autonomous = deeper.autonomous;
                 if options.inherited != deeper.inherited { options.inherited = None; }
             }
@@ -291,7 +296,7 @@ impl CodexSession {
         Ok((session, user_servers))
     }
 
-    async fn access_config(&self, launch: &CodexLaunch) -> Result<(Value, Value), AgentError> {
+    async fn access_config(&self, launch: &CodexLaunch) -> Result<(Value, Value, bool), AgentError> {
         let (id, rx) = self.shared.register();
         self.send_line(serde_json::json!({"id": id, "method":"config/read",
             "params":{"cwd": launch.cwd, "includeLayers":false}}).to_string())?;
@@ -299,7 +304,15 @@ impl CodexSession {
         let (id, rx) = self.shared.register();
         self.send_line(serde_json::json!({"id":id,"method":"configRequirements/read","params":{}}).to_string())?;
         let limits = self.await_response(rx).await?;
-        Ok((config, limits))
+        #[cfg(windows)]
+        let ready = {
+            let (id, rx) = self.shared.register();
+            self.send_line(serde_json::json!({"id":id,"method":"windowsSandbox/readiness","params":null}).to_string())?;
+            self.await_response(rx).await?["status"] == "ready"
+        };
+        #[cfg(not(windows))]
+        let ready = true;
+        Ok((config, limits, ready))
     }
 
     async fn initialize(&self, experimental: bool) -> Result<(), AgentError> {
@@ -341,8 +354,12 @@ impl CodexSession {
             config: launch.thread_config(user_servers),
         };
         let result = if let Some(access) = &launch.access {
-            let (config, limits) = self.access_config(launch).await?;
-            let profile = Profile::read(&config, &limits, &launch.model)?;
+            let (config, limits, ready) = self.access_config(launch).await?;
+            let mut profile = Profile::read(&config, &limits, &launch.model)?;
+            profile.require_sandbox(&config, ready);
+            if !ready && !profile.options.allows(access.mode, access.permission) {
+                return Err(AgentError::Spawn("Set up the Windows sandbox in this Codex profile before running local commands.".into()));
+            }
             let requested = profile.overrides(access.mode, access.permission)?;
             let (id, rx) = self.shared.register();
             self.send_line(protocol::thread_with_policy(id, &start, &requested))?;

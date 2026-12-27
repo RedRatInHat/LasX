@@ -469,6 +469,9 @@ pub struct StreamStartPayload {
     /// The Claude session that answered (`live:<meeting>:fast`...); `None`
     /// on the stateless path.
     pub session_key: Option<String>,
+    /// The launch actually used for this answer, including a retry without sources.
+    #[serde(default)]
+    pub with_sources: bool,
     /// The transcript scope the user picked ("Last 5 min"...); `None` for the
     /// action's default scope.
     #[serde(default)]

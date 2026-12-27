@@ -213,7 +213,7 @@ pub async fn ask_meeting(
     let epoch = state.meeting_sessions.epoch(&scope);
     // Asking about a past meeting is the user's own question: the pills decide.
     let scoped = crate::workspace::runtime::for_meeting(&state, &meeting_id);
-    let plan = request_plan(&state, MEETING_ASK_MODE, &scope, sources, &scoped);
+    let plan = request_plan(&state, MEETING_ASK_MODE, &scope, sources, &scoped, None);
     let with_sources = plan.with_sources();
     let (no_library, no_tools) = plan.key_flags();
     let mut route = request_route_locked(&state, MEETING_ASK_MODE, &scope, with_sources, no_library, no_tools);
@@ -221,7 +221,7 @@ pub async fn ask_meeting(
     if let Route::ClaudeSession(key) = &route {
         let make_req = |key: SessionKey| SessionAssist {
             key,
-            provisional: false,
+            target: None,
             epoch,
             mode: MEETING_ASK_MODE,
             custom_question: Some(&question),
@@ -311,6 +311,7 @@ pub async fn ask_meeting(
             transcript_segments_total: context.transcript.len(),
             request_id: Some(request_id.clone()),
             session_key: None,
+            with_sources: false,
             scope_label: None,
         },
     );

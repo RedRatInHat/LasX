@@ -34,6 +34,11 @@ impl Protected {
             .map(PathBuf::from);
         let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
         let mut protected = Self::for_home(home, appdata, private_dir());
+        // Protect disabled profiles too, including in the notes subprocess,
+        // which has no access to the parent's in-memory profile selection.
+        protected.credentials.extend(crate::llm::cli_agent::profile::protected_directories(
+            &crate::app_paths::data_dir(),
+        ));
         // `CODEX_HOME` moves Codex's sign-in (auth.json); protect it too.
         if let Some(codex_home) = std::env::var_os("CODEX_HOME").filter(|d| !d.is_empty()) {
             protected.credentials.push(PathBuf::from(codex_home));
@@ -545,6 +550,16 @@ mod tests {
     }
 
     #[test]
+    fn inactive_private_profiles_are_not_notes_roots() {
+        let root = crate::app_paths::data_dir();
+        let profile = root.join("codex-nexq");
+        for path in [&root, &profile, &profile.join("sessions")] {
+            assert!(folder_problem(path).unwrap().is("sources.folderHoldsSignIn"));
+        }
+        assert_eq!(folder_problem(&root.join("Notes")), None);
+    }
+
+    #[test]
     fn folder_problem_accepts_a_normal_vault_and_refuses_the_dangerous_ones() {
         let base = real_dir("problem");
         let prot = protected(&base);
@@ -586,6 +601,7 @@ mod tests {
     fn a_folder_that_holds_the_private_folder_is_left_out_of_the_launch() {
         // The folder two levels above the private folder holds it, on any platform.
         let private = super::super::private_files::private_dir();
+        std::fs::create_dir_all(&private).unwrap();
         let home = private.parent().and_then(|p| p.parent()).expect("a parent folder").to_path_buf();
         let cfg = PersonalSourcesConfig {
             notes_folders: vec![folder("Home", &home), folder("Local", &super::super::private_files::private_dir())],

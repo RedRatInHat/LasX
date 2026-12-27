@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useStreamStore, RESPONSE_HISTORY_CAP } from "./streamStore";
+import { useStreamStore, requestClock, RESPONSE_HISTORY_CAP } from "./streamStore";
 import type { SourceActivity } from "../lib/types";
 
 const T0 = 1_700_000_000_000;
@@ -170,9 +170,16 @@ describe("streamStore", () => {
   });
 
   it("records user request times per mode and overall; meeting start resets everything", () => {
-    s().recordUserRequest("FollowUp", T0 + 10);
-    s().recordUserRequest("Recap", T0 + 20);
-    expect(s().lastUserRequest).toEqual({ anyAt: T0 + 20, byMode: { FollowUp: T0 + 10, Recap: T0 + 20 } });
+    vi.setSystemTime(T0 + 10);
+    answer("FollowUp", "previous");
+    vi.setSystemTime(T0 + 20);
+    answer("Recap", "latest");
+    expect(requestClock(s())()).toEqual({ anyAt: T0 + 20, byMode: { FollowUp: T0 + 10, Recap: T0 + 20 } });
+    const clock = requestClock(s());
+    s().discardRequest(s().responseHistory[1].requestId!);
+    expect(clock()).toEqual({ anyAt: T0 + 20, byMode: { Recap: T0 + 20 } });
+    s().discardRequest(s().responseHistory[0].requestId!);
+    expect(clock()).toEqual({ anyAt: null, byMode: {} });
 
     answer("Assist", "x");
     s().pinResponse(s().responseHistory[0].id);
@@ -180,7 +187,6 @@ describe("streamStore", () => {
     expect(s()).toMatchObject({
       responseHistory: [],
       pinnedResponses: [],
-      lastUserRequest: { anyAt: null, byMode: {} },
       phase: "idle",
       currentContent: "",
       currentId: null,

@@ -11,7 +11,7 @@ import { autoAnswerRunning, inTurn, runYourAction, stopActiveAction, stopAutoAns
 import { ASK_TOGGLE_EVENT } from "../lib/hotkeys";
 import { deliverScreenshot } from "../lib/screenCapture";
 import { useQuestionStore } from "../stores/questionStore";
-import { beginLiveRequest } from "../lib/liveRequest";
+import { beginLiveRequest, selectLiveHistory } from "../lib/liveRequest";
 import { sendAsk } from "./sendAsk";
 import { runUserAction } from "../lib/userAction";
 import { useLiveAgent } from "../lib/liveAgent";
@@ -25,7 +25,7 @@ import { ModeButtons } from "./ModeButtons";
 const frame = { media_type: "image/png", data: "AQ==" };
 const changed = { media_type: "image/png", data: "Ag==" };
 const capture = vi.fn(() => [frame]);
-const sent: { mode: IntelligenceMode; requestId: string; agent?: { mode: string }; dialogue?: LiveDialogue; images?: typeof frame[] }[] = [];
+const sent: { scope?: { since_ms: number | null }; mode: IntelligenceMode; requestId: string; agent?: { mode: string }; dialogue?: LiveDialogue; images?: typeof frame[] }[] = [];
 const stream = useStreamStore.getState;
 const oldProvider = useConfigStore.getState().llmProvider;
 
@@ -94,7 +94,9 @@ it("shortens the open Assist screenshot answer, not a newer answer or a fresh ca
   await submitQuestion("What else is at the top of the screenshot?");
   expect(sent[3]).toMatchObject({ mode: "AskQuestion", images: [frame], dialogue: { imageProvider: "codex_cli" } });
   expect(sent[3].dialogue?.turns[0].answer).toBe("One value.");
-  expect(sent[3].dialogue?.turns[2].answer).toBe("The variant stores one value.");
+  expect(sent[3].dialogue?.turns.map((turn) => turn.answer)).toEqual([
+    "One value.", "The variant stores one value.",
+  ]);
   expect(JSON.stringify(sent[3].dialogue)).not.toContain(frame.data);
   expect(capture).toHaveBeenCalledTimes(1);
 });
@@ -197,6 +199,50 @@ async function streamingAutomatic() {
     if (cmd === "generate_assist") sent.push(args as typeof sent[number]);
   }, { shouldMockEvents: true });
 }
+
+it("keeps an older branch and its image together beyond the chronological context budget", async () => {
+  await runYourAction("AskQuestion", "Original?", [frame]);
+  finish("Original");
+  const id = stream().currentId!;
+  for (let i = 0; i < 5; i++) {
+    await runYourAction("AskQuestion", "Other?", [changed]);
+    finish("Unrelated " + i);
+  }
+  stream().setResponseTab(`resp-${id}`);
+  await runYourAction("Shorten");
+  finish("Abridged");
+  await runYourAction("AskQuestion", "More?");
+  const follow = sent[sent.length - 1];
+  expect(follow.dialogue?.turns.map((t) => t.answer)).toEqual(["Abridged", "Original"]);
+  expect(follow.images).toEqual([frame]);
+});
+
+it("a withdrawn preview removes its finished continuation and pin", async () => {
+  const ref = startAutomatic();
+  await ref.done;
+  finish("Unfinished question");
+  await runYourAction("Shorten");
+  finish("Summary");
+  const child = sent[1].requestId;
+  stream().pinResponse(stream().currentId!);
+  await stopAutoAnswer(ref);
+  expect(stream().responseHistory).toEqual([]);
+  expect(stream().pinnedResponses).toEqual([]);
+  expect(stream().isDiscarded(child)).toBe(true);
+  expect(stream().currentContent).toBe("");
+});
+
+it("withdraws a dependent action during async transcript preparation", async () => {
+  const ref = startAutomatic();
+  await ref.done;
+  finish("Withdrawn");
+  const next = runYourAction("Shorten");
+  const failed = expect(next).rejects.toThrow();
+  await stopAutoAnswer(ref);
+  await failed;
+  expect(sent).toHaveLength(1);
+  expect(stream().phase).toBe("idle");
+});
 
 it("does not withdraw the only subject of a queued answer transformation", async () => {
   await streamingAutomatic();
@@ -600,6 +646,84 @@ describe("Overlay event lifecycle", () => {
   async function endAnswer(id: string, cancelled = false) {
     await fire("llm_stream_end", { meeting_id: "m1", request_id: id, cancelled, latency_ms: 50 });
   }
+  it("an automatic question follows the latest dialogue even when browsing an older screenshot", async () => {
+    await mountOverlay(true);
+    await act(async () => { await runYourAction("AskQuestion", "Old?", [frame]); });
+    await startAnswer(sent[0].requestId, "AskQuestion", "First");
+    await endAnswer(sent[0].requestId);
+    const id = stream().currentId!;
+    await act(async () => { await runYourAction("AskQuestion", "Current?", [changed]); });
+    await startAnswer(sent[1].requestId, "AskQuestion", "Latest");
+    await endAnswer(sent[1].requestId);
+    act(() => stream().setResponseTab(`resp-${id}`));
+    await fire("transcript_final", { segment: {
+      id: "s", speaker: "Them", text: "How does this work?", timestamp_ms: 111, is_final: true, confidence: 1, turn: "end",
+    } });
+    expect(sent[2].agent?.mode).toBe("assistant");
+    expect(sent[2].dialogue?.turns[0].answer).toBe("Latest");
+    expect(sent[2].images).toBeUndefined();
+  });
+
+  it("only confirmed answers advance the live branch, retaining their actual source launch", async () => {
+    useLiveAgent.setState({ access: null });
+    await mountOverlay(true);
+    const line = { id: "rt", speaker: "Them", text: "Which file?", timestamp_ms: 12, is_final: false, confidence: 1 };
+    await fire("transcript_update", { segment: { ...line, turn: "eager_end" } });
+    const tags = { meeting_id: "m1", request_id: sent[0].requestId };
+    await fire("llm_stream_start", { ...tags, mode: "Assist", provider: "codex_cli", model: "m", with_sources: true });
+    await fire("llm_stream_token", { ...tags, token: "Draft" });
+    await endAnswer(sent[0].requestId);
+    expect(selectLiveHistory("Assist", true).turns).toEqual([]);
+    await fire("transcript_final", { segment: { ...line, turn: "end", is_final: true } });
+    expect(selectLiveHistory("Assist", true).turns[0]).toMatchObject({ answer: "Draft", withSources: true });
+    await act(async () => { await runYourAction("Shorten"); });
+    expect(sent[1].dialogue?.turns[0].withSources).toBe(true);
+  });
+
+  it("cannot shorten a withdrawn turn even if both decisions are waiting in the queue", async () => {
+    useLiveAgent.setState({ access: null });
+    await mountOverlay(true);
+    const line = { id: "rt", speaker: "Them", text: "Which file?", timestamp_ms: 12, is_final: false, confidence: 1, turn: "eager_end" };
+    await fire("transcript_update", { segment: line });
+    await startAnswer(sent[0].requestId, "Assist", "Eager text");
+    await endAnswer(sent[0].requestId);
+    const release = holdQueue();
+    await act(async () => {
+      await fireNative("transcript_update", { segment: { ...line, turn: "resumed" } });
+      fireEvent.click(screen.getByRole("button", { name: /^Short/ }));
+      await release();
+      await inTurn(() => {});
+    });
+    expect(stream().isDiscarded(sent[0].requestId)).toBe(true);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("isolates quiet-wait answers and restores the original scope when the line grows", async () => {
+    useLiveAgent.setState({ access: null });
+    vi.useFakeTimers();
+    await mountOverlay(true);
+    const { contextScope, contextScopeSticky } = useConfigStore.getState();
+    try {
+      useConfigStore.setState({ contextScope: { kind: "since_last_same", minutes: 3 }, contextScopeSticky: true });
+      const line = { id: "line", speaker: "Them", text: "Which file?", timestamp_ms: 102, is_final: true, confidence: 1 } as const;
+      const update = async (text: string) => {
+        await act(async () => { useTranscriptStore.setState({ segments: [{ ...line, text }] }); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(1750); await inTurn(() => {}); });
+      };
+      await update(line.text);
+      expect(sent[0].dialogue?.meetingId).toBe("m1");
+      await startAnswer(sent[0].requestId, "Assist", "Initial");
+      await endAnswer(sent[0].requestId);
+      await update("Which file? Which project?");
+      expect(sent).toHaveLength(2);
+      expect(stream().responseHistory).toHaveLength(0);
+      expect(sent[1].dialogue?.turns).toEqual([]);
+      expect(sent[1].scope?.since_ms).toBeNull();
+    } finally {
+      useConfigStore.setState({ contextScope, contextScopeSticky });
+    }
+  });
+
   it("Say receives the original Assist pixels and explanation even after the desktop changed", async () => {
     useMeetingStore.setState({ assistSource: {
       kind: "window", window: { id: "w", title: "Code", app: "IDE", group: "g", minimized: false },
@@ -862,7 +986,7 @@ describe("Overlay event lifecycle", () => {
     };
     await fire("transcript_update", { segment: part });
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ provisional: true });
+    expect(sent[0].dialogue).toEqual({ meetingId: "m1", turns: [] });
     await startAnswer(sent[0].requestId, "Assist", "First speculative answer");
     await endAnswer(sent[0].requestId);
     expect(stream().responseHistory[0].content).toBe("First speculative answer");

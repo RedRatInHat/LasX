@@ -10,6 +10,7 @@ import {
   isRefused, answerRunning, autoAnswerRunning, decideTurnStep, inTurn, logAutoAnswer, submitManual, sameQuestion, questionRevision,
   stopAutoAnswer,
 } from "../lib/autoAnswer";
+import { useStreamStore } from "../stores/streamStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useQuestionStore } from "../stores/questionStore";
@@ -111,7 +112,7 @@ function startAutoAnswer(
   }
   const requestId = request.id;
   store.beginAnswer(question, segmentId, requestId);
-  const done = runUserAction("Assist", question.text, { request, ...(early ? { provisional: true } : {}) }).catch(() => {
+  const done = runUserAction("Assist", question.text, { request, ...(early ? { preview: true } : {}) }).catch(() => {
     if (!request.sameMeeting()) return;
     useQuestionStore.getState().settleRequest(requestId, false);
     logAutoAnswer("held");
@@ -132,7 +133,10 @@ async function onTurnSignal(request: LiveRequest, seg: TranscriptSegment, signal
   const step = decideTurnStep(seg.turn, seg.id, question, current);
   if (step.kind === "none") return;
   if (step.kind === "confirm") {
-    if (current) store.setAutoAnswer({ ...current, early: false });
+    if (current) {
+      useStreamStore.getState().confirmPreview(current.requestId);
+      store.setAutoAnswer({ ...current, early: false });
+    }
     logAutoAnswer("kept");
     return;
   }

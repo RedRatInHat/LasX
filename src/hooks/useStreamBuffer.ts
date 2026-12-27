@@ -55,12 +55,12 @@ export function useStreamBuffer() {
         const store = state();
         if (!store.canStart(event.request_id)) return;
         clearBuffer();
-        store.recordUserRequest(event.mode, store.requestStartedAt ?? Date.now());
         store.startStream(event.mode as IntelligenceMode, event.model, event.provider, {
           requestId: event.request_id,
           scopeLabel: event.scope_label ?? null,
           newLines: event.transcript_segments_count ?? null,
           sessionKey: event.session_key ?? null,
+          withSources: event.with_sources,
         });
       })
     );

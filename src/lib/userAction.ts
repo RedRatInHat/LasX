@@ -12,7 +12,7 @@ import { actionNameForMode } from "./actionNames";
 import i18n from "../i18n";
 import type { ImageAttachment, LiveDialogue, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
-import { beginLiveRequest, LiveRequestError, type LiveRequest } from "./liveRequest";
+import { beginLiveRequest, LiveRequestError, selectLiveHistory, type LiveRequest } from "./liveRequest";
 import { usesDisplayedContext } from "./liveAgent";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
@@ -32,7 +32,7 @@ export async function runUserAction(
   opts: {
     images?: ImageAttachment[];
     request?: LiveRequest;
-    provisional?: boolean;
+    preview?: boolean;
     fromHistory?: boolean;
     /**
      * The Notes / Tools pills when the user asks. Only an answer the user asked
@@ -44,26 +44,36 @@ export async function runUserAction(
   } = {},
 ): Promise<void> {
   const request = opts.request ?? beginLiveRequest(mode);
-  const { history, provider } = request;
+  const { provider } = request;
+  // A replacement after a resumed line needs the newly committed branch.
+  const history = request.automatic ? selectLiveHistory(mode, true) : request.history;
   const { meetingId } = history;
   const validate = () => request.validate(!!opts.images?.length);
   validate();
   if (mode !== request.mode) throw new LiveRequestError(i18n.t("images:assist.changed"));
   const config = useConfigStore.getState();
-  const { setting, last, at } = request.scope;
+  const { setting, clock, at } = request.scope;
   const stream = useStreamStore.getState();
+  const last = clock();
   const scope = resolveScope(setting, mode, actionLabel(mode), last, at);
   const requestId = request.id;
   // A second click cannot inherit another request’s pending slot.
   const busy = stream.isStreaming || (stream.phase === "sending" && stream.pendingRequestId !== requestId);
 
   // Send the owner even for a first turn. A selection starts a new subject.
-  const turns = history.turns.filter((_, i) => {
-    const id = history.requestIds?.[i];
-    return !id || !stream.isDiscarded(id);
-  });
+  const turns = opts.about ? [] : history.turns;
+  const parentId = turns[0]?.requestId;
+  const ensureContext = () => {
+    if (turns.some((t) => t.requestId && stream.isDiscarded(t.requestId))) {
+      throw new LiveRequestError(i18n.t("backend:ai.chooseAnswer"));
+    }
+    if (scope?.since_ms != null && resolveScope(setting, mode, actionLabel(mode), clock(), at)?.since_ms !== scope.since_ms) {
+      throw new LiveRequestError(i18n.t("backend:ai.cancelled"));
+    }
+  };
+  ensureContext();
   const dialogue: LiveDialogue | undefined = meetingId
-    ? { meetingId, turns: opts.about ? [] : turns }
+    ? { meetingId, turns, ...(parentId ? { subjectId: parentId } : {}) }
     : undefined;
   if (opts.fromHistory) {
     if (!dialogue?.turns[0]?.hadImages || history.snapshot?.provider !== provider || !opts.images?.length) {
@@ -77,7 +87,7 @@ export async function runUserAction(
     ? { provider, images: opts.images }
     : derived ? history.snapshot : undefined;
   stream.setPending(mode, requestId, opts.sources, opts.about, meetingId
-    ? { meetingId, question: customQuestion, snapshot }
+    ? { meetingId, question: customQuestion, parentId, snapshot, ...(opts.preview ? { previewId: requestId } : {}) }
     : undefined);
   // A one-off scope is used up by this action (not by a click the running
   // stream will refuse).
@@ -90,14 +100,15 @@ export async function runUserAction(
       requestId,
       beforeInvoke: () => {
         validate();
+        ensureContext();
         if (!useStreamStore.getState().canDispatch(requestId)) {
           throw new LiveRequestError(i18n.t(busy ? "backend:ai.generationRunning" : "backend:ai.cancelled"));
         }
       },
       ...(dialogue ? { dialogue } : {}),
-      ...(opts.provisional ? { provisional: true } : {}),
+      ...(request.agentTarget ? { agentTarget: request.agentTarget } : {}),
       // Only an explicitly bound request authorizes a live agent.
-      ...(opts.request?.agent ? { agent: opts.request.agent, agentTarget: request.agentTarget } : {}),
+      ...(opts.request?.agent ? { agent: opts.request.agent } : {}),
       scope,
       images: opts.images,
       ...(opts.sources ? { sources: opts.sources } : {}),

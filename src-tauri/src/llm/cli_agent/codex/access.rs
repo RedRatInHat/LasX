@@ -121,6 +121,7 @@ impl Profile {
             assistant: vec![],
             autonomous: if writable { vec![Inherit] } else { vec![] },
             inherited,
+            sandbox_setup_required: false,
         };
         if permits("read-only", &Self::capped(policy)) {
             options.assistant.push(Inherit);
@@ -156,6 +157,18 @@ impl Profile {
             policy: policy.clone(),
             reviewer: reviewer.clone(),
         })
+    }
+
+    /// Never change the host policy or silently promote a missing sandbox to Full.
+    pub(super) fn require_sandbox(&mut self, config: &Value, ready: bool) {
+        if ready { return; }
+        self.options.sandbox_setup_required = true;
+        self.options.assistant.clear();
+        self.options.autonomous.retain(|permission| match permission {
+            Permission::Full => true,
+            Permission::Inherit => config["config"]["sandbox_mode"] == "danger-full-access",
+            _ => false,
+        });
     }
 
     fn capped(policy: &Value) -> Value {
@@ -264,6 +277,21 @@ mod tests {
     fn profile() -> Profile {
         Profile::read(&json!({"config":{"sandbox_mode":"danger-full-access","approval_policy":"never","approvals_reviewer":null}}),
             &json!({"requirements":null}),"test").unwrap()
+    }
+
+    #[test]
+    fn login_alone_does_not_authorize_an_unconfigured_windows_sandbox() {
+        let mut p = profile();
+        let config = json!({"config":{"sandbox_mode":"workspace-write"}});
+        p.require_sandbox(&config, true);
+        assert!(p.options.allows(Assistant, Inherit));
+        p.require_sandbox(&config, false);
+        assert!(p.options.sandbox_setup_required);
+        assert!(p.options.assistant.is_empty());
+        assert!(!p.options.allows(Autonomous, Inherit));
+        assert!(!p.options.allows(Autonomous, Ask));
+        assert!(p.options.allows(Autonomous, Full));
+        assert!(p.overrides(Assistant, Full).is_err());
     }
 
     #[test]

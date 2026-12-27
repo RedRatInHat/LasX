@@ -391,6 +391,7 @@ impl IntelligenceEngine {
                 transcript_segments_total,
                 request_id: params.request_id.clone(),
                 session_key: None,
+                with_sources: false,
                 scope_label,
             },
         );

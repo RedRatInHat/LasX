@@ -81,7 +81,7 @@ export function LiveAgentButton({ meetingId, online, remember }: Props) {
         if (useLiveAgent.getState().access !== restored) return;
         if (!caps?.[saved.mode]?.includes(saved.permission)) {
           useLiveAgent.setState({ access: null });
-          showToast(t("agent.restoreFailed"), "error");
+          showToast(t(caps?.sandboxSetupRequired ? "agent.sandboxSetup" : "agent.restoreFailed"), "error");
         }
       });
     }
@@ -213,6 +213,7 @@ function AccessDialog({ meetingId, online, remember, provider, access, onClose }
           </button>;
         })}
       </div>
+      {caps?.sandboxSetupRequired && <p role="status">{t("agent.sandboxSetup", { harness })}</p>}
       {caps === undefined && <p role="status">{t("agent.checking")}</p>}
       {caps === null && (failed
         ? <Button onClick={() => setAttempt((n) => n + 1)}>{t("agent.retry")}</Button>

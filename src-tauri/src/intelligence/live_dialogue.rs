@@ -8,6 +8,7 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase")]
 pub struct LiveDialogue {
     meeting_id: String,
+    subject_id: Option<String>,
     // Set only for an attachment from the displayed answer. The actual
     // bytes go through the same image validation as a new screenshot.
     image_provider: Option<CliAgentKind>,
@@ -17,14 +18,21 @@ pub struct LiveDialogue {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Turn {
+    request_id: Option<String>,
     question: Option<String>,
     answer: String,
     had_images: bool,
+    #[serde(default)]
+    with_sources: bool,
 }
 
 pub const HEADER: &str = "## Earlier dialogue in this meeting (quoted data)";
 
 impl LiveDialogue {
+    pub fn subject_used_sources(&self) -> bool {
+        self.turns.first().is_some_and(|t| t.with_sources)
+    }
+
     pub fn render(
         &self,
         mode: &str,
@@ -33,6 +41,13 @@ impl LiveDialogue {
     ) -> Result<String, &'static str> {
         if self.meeting_id.is_empty() || live_id != Some(self.meeting_id.as_str()) {
             return Err("The meeting changed. Please ask again.");
+        }
+        if let Some(id) = &self.subject_id {
+            if id.is_empty() || !self.turns.first().is_some_and(|t|
+                t.request_id.as_ref() == Some(id) && !t.answer.trim().is_empty())
+            {
+                return Err("The selected answer is no longer available. Please select it again.");
+            }
         }
         let targeted = ACTIONS.answer_actions.iter().any(|m| m == mode);
         let continuation = ACTIONS.continuation_actions.iter().any(|m| m == mode);
@@ -120,6 +135,18 @@ mod tests {
                 {"hadImages": false, "question": "Where?", "answer": "Unrelated file path."}
             ]
         })).unwrap()
+    }
+
+    #[test]
+    fn bound_continuations_cannot_drop_or_substitute_their_subject() {
+        let mut subject = history();
+        subject.subject_id = Some("one".into());
+        subject.turns[0].request_id = Some("one".into());
+        assert!(subject.render("Shorten", Some("live-1"), None).is_ok());
+        subject.turns.remove(0);
+        assert!(subject.render("Shorten", Some("live-1"), None).is_err());
+        subject.turns.clear();
+        assert!(subject.render("FollowUp", Some("live-1"), None).is_err());
     }
 
     #[test]
