@@ -505,7 +505,7 @@ pub(crate) fn request_plan(
     subject_sources: Option<bool>,
 ) -> crate::workspace::assist::Plan {
     let last = subject_sources.unwrap_or_else(|| state.meeting_sessions.last_answer_with_sources(scope));
-    // Nothing is looked up for an answer that asks for nothing (automatic, or a background task).
+    // The same workspace limits apply to both Assist triggers.
     let held = crate::commands::meeting_commands::held_sources(state, &scoped.scope);
     crate::workspace::assist::plan(mode, toggles, last, held)
 }
@@ -1566,8 +1566,8 @@ pub async fn generate_assist(
         crate::workspace::runtime::instructions_with_workspace(&composed_instructions, &scoped.scope);
     // What this answer may use: Knowledge (documents, notes, folders) and Tools, from the pills it
     // was asked with and what this meeting's workspace holds. A pill that is off is a lock. Only
-    // an answer the user asked for may launch folders or tools (no `sources` at all means
-    // automatic: Auto-Answer, summaries, background tasks).
+    // a request with explicit toggles may launch folders or tools. Live Assist
+    // sends them for both triggers. Background tasks omit them.
     let plan = request_plan(&state, &mode, &scope, sources, &scoped, subject_sources);
     let with_sources = plan.with_sources();
     if matches!(scope, SessionScope::Live(_)) {
@@ -2680,7 +2680,7 @@ mod tests {
         let locked = request_plan(&state, "Assist", &live, off, &scoped_with_folder(), None);
         assert!(!locked.with_sources() && !locked.library);
         assert_eq!(locked.key_flags(), (true, false));
-        // Automatic answers (no `sources` param) and background modes: never.
+        // Requests without explicit toggles and background modes: never.
         assert!(!request_plan(&state, "Assist", &live, None, &scoped_with_folder(), None).with_sources());
         assert!(!request_plan(&state, "MeetingSummary", &live, on, &scoped_with_folder(), None).with_sources());
         // Shorten follows the answer it works on, but never beats a pill.

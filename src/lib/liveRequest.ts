@@ -1,5 +1,6 @@
 import i18n from "../i18n";
 import { useConfigStore } from "../stores/configStore";
+import { requestToggles } from "../stores/assistSourcesStore";
 import { meetingClosing, meetingGuard, useMeetingStore } from "../stores/meetingStore";
 export { meetingGuard } from "../stores/meetingStore";
 import { displayedAnswer, requestClock, useStreamStore } from "../stores/streamStore";
@@ -74,14 +75,14 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
   };
   const tier = liveTier(mode, agent);
   const target = recipient(tier);
-  const manualAssist = options.manual && mode === "Assist";
-  const source = manualAssist ? useMeetingStore.getState().assistSource : null;
+  const sources = requestToggles(meetingId);
+  const source = mode === "Assist" ? useMeetingStore.getState().assistSource : null;
   const isCurrent = () => {
     const meeting = useMeetingStore.getState();
     return sameMeeting() && !meetingClosing(meeting) && (options.eligible?.() ?? true)
       && agent === requestForAction(mode)
       && (!agent || (agent.meetingId === meetingId && agent.provider === provider))
-      && (!manualAssist || source === meeting.assistSource) && recipient(tier).key === target.key;
+      && (mode !== "Assist" || source === meeting.assistSource) && recipient(tier).key === target.key;
   };
   const validate = (withImages = false) => {
     if (!isCurrent()) throw new LiveRequestError(i18n.t("images:assist.changed"));
@@ -90,7 +91,7 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
       if (refusal) throw new LiveRequestError(refusal);
     }
   };
-  return { id: crypto.randomUUID(), automatic, agentTarget: target.agentTarget, mode, history, scope, provider, agent, source, tier, sameMeeting, isCurrent, validate };
+  return { id: crypto.randomUUID(), automatic, agentTarget: target.agentTarget, mode, history, scope, provider, agent, source, sources, tier, sameMeeting, isCurrent, validate };
 }
 
 export type LiveRequest = ReturnType<typeof beginLiveRequest>;

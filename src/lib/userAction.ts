@@ -34,10 +34,7 @@ export async function runUserAction(
     request?: LiveRequest;
     preview?: boolean;
     fromHistory?: boolean;
-    /**
-     * The Notes / Tools pills when the user asks. Only an answer the user asked
-     * for passes this; an automatic answer (Auto-Answer) never does.
-     */
+    /** Knowledge and Tools for this live action, including automatic Assist. */
     sources?: SourceToggles;
     /** Transcript lines the user picked for this request (the question is then what they typed about them). */
     about?: SelectionAbout;

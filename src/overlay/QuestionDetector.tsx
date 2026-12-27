@@ -4,11 +4,10 @@ import { useEffect, useRef, useCallback } from "react";
 import { useElementSize, NARROW_CARD_PX } from "./useElementSize";
 import { HelpCircle, Sparkles, Check, Clock, X } from "lucide-react";
 import { onQuestionDetected, onTranscriptFinal, onTranscriptUpdate } from "../lib/events";
-import { runUserAction } from "../lib/userAction";
 import { beginLiveRequest, LiveRequestError, meetingGuard, type LiveRequest } from "../lib/liveRequest";
 import {
   isRefused, answerRunning, autoAnswerRunning, decideTurnStep, inTurn, logAutoAnswer, submitManual, sameQuestion, questionRevision,
-  stopAutoAnswer,
+  dispatchLiveRequest, stopAutoAnswer,
 } from "../lib/autoAnswer";
 import { useStreamStore } from "../stores/streamStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
@@ -113,8 +112,12 @@ function startAutoAnswer(
   }
   const requestId = request.id;
   store.beginAnswer(question, segmentId, requestId);
-  const done = runUserAction("Assist", question.text, { request, ...(early ? { preview: true } : {}) }).catch(() => {
+  const done = dispatchLiveRequest(request, question.text, early ? { preview: true } : {}).catch((error) => {
     if (!request.sameMeeting()) return;
+    if (request.source && error instanceof LiveRequestError && request.isCurrent() &&
+        useQuestionStore.getState().autoAnswer?.requestId === requestId) {
+      showToast(error.message, "error");
+    }
     useQuestionStore.getState().settleRequest(requestId, false);
     logAutoAnswer("held");
   });
@@ -165,7 +168,8 @@ async function onTurnSignal(request: LiveRequest, seg: TranscriptSegment, signal
   // Capability changes can prevent new work, never the withdrawal of a
   // preview owned by this segment under a previous mode.
   const canStart = () => request.isCurrent() && useAIActionsStore.getState().configs.globalDefaults.autoTrigger;
-  if (seg.turn === "eager_end" && (request.agent || !canStart())) return;
+  // Never send a screenshot for a speculative turn. Wait for the final question.
+  if (seg.turn === "eager_end" && (request.agent || request.source || !canStart())) return;
   const store = useQuestionStore.getState();
   const question = questionOf(seg);
   const current = store.answerFor(seg.id) ?? null;
@@ -250,7 +254,9 @@ export function QuestionDetector() {
       if (segment.turn === "end" && question && store.hasFinal(segment.id, questionRevision(question))) return;
       const current = store.markTurnLine(segment.id);
       const at = Date.now();
-      const request = beginLiveRequest("Assist", { eligible: current });
+      const request = beginLiveRequest("Assist", {
+        eligible: () => current() && useAIActionsStore.getState().configs.globalDefaults.autoTrigger,
+      });
       queueReaction(() => current() ? onTurnSignal(request, segment, at) : undefined);
     };
     const updates = onTranscriptUpdate(onLine);

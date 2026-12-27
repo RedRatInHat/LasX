@@ -92,8 +92,8 @@ impl Plan {
 
 /// The plan of one request.
 ///
-/// - A background mode, and an automatic answer (no pills sent), keep the
-///   Library on and launch no folders or tools.
+/// - Background modes and requests without pills keep the Library on and
+///   launch no folders or tools. Live Auto-Answer supplies the meeting pills.
 /// - Shorten and FollowUp work on an earlier answer: the session that wrote it
 ///   decides whether folders and tools are launched, but a pill that is off
 ///   still locks its kind out.
@@ -310,7 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn automatic_and_background_answers_keep_the_library_and_launch_nothing() {
+    fn unconfigured_and_background_answers_keep_the_library_and_launch_nothing() {
         let h = Held { library: true, folders: true, servers: true };
         for p in [plan("Assist", None, true, h), plan("MeetingSummary", Some(SourceToggles::default()), true, h)] {
             assert!(p.library && !p.with_sources());

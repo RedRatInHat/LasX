@@ -1271,13 +1271,9 @@ export interface GenerateAssistOptions {
   pastMeetingId?: string;
   /** Transcript scope picked by the user; omitted (or `default`) keeps the action's own window. */
   scope?: ResolvedScope | null;
-  /** Images attached to Ask for Claude, Codex or a compatible OpenCode model. */
+  /** A fresh Assist capture or images attached to Ask or its continuation. */
   images?: ImageAttachment[];
-  /**
-   * The Knowledge / Tools pills as they are when the user asks. Leave it out for an
-   * automatic answer (Auto-Answer, summaries, action items, bookmark
-   * suggestions): those never use sources.
-   */
+  /** Meeting choices for live actions (including Auto-Answer). Omit for background tasks. */
   sources?: SourceToggles;
   /**
    * Transcript lines the user picked ("ask about these"), by segment id. The

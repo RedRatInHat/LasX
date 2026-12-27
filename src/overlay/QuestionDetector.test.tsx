@@ -215,7 +215,7 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
     expect(runUserAction).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["assistant", "autonomous"] as const)("a confirmed turn runs once in %s without a click or screen capture", async (mode) => {
+  it.each(["assistant", "autonomous"] as const)("a confirmed turn in %s without a source never captures", async (mode) => {
     vi.useFakeTimers();
     setAutoTrigger(true);
     answersRunUntilStopped();
@@ -232,7 +232,9 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
     await settle();
     expect(runUserAction).toHaveBeenCalledWith("Assist", question, {
       request: expect.objectContaining({ id: expect.any(String), agent: request, source: null }),
+      sources: expect.objectContaining({ library: true }),
     });
+    expect(captureAssistSource).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText(/Где находится проект/));
     await settle();
     expect(cancelGeneration).not.toHaveBeenCalled();
@@ -295,6 +297,7 @@ describe("Auto-Answer without turn signals (Deepgram Nova and the others)", () =
     await settle();
     expect(runUserAction).toHaveBeenCalledExactlyOnceWith("Assist", question, {
       request: expect.objectContaining({ id: expect.any(String), agent: request, source: null }),
+      sources: { library: true, tools: false },
     });
   });
 
@@ -650,19 +653,65 @@ afterEach(() => {
     expect(useToastStore.getState().toasts.some((t) => t.message.startsWith("Nothing sent"))).toBe(true);
   });
 
-  it("Auto-Answer never sends sources, even with both pills on", async () => {
+  it("a confirmed automatic Assist uses the selected window and both pills, once", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
     bothPillsOn();
     withScreen();
+    const image = { media_type: "image/png", data: "AQ==" };
+    vi.mocked(captureAssistSource).mockResolvedValueOnce([image]);
     render(<QuestionDetector />);
+    send(turnLine("Thanks. What would you do first?", "eager_end"));
+    await settle();
+    expect(captureAssistSource).not.toHaveBeenCalled();
+    expect(runUserAction).not.toHaveBeenCalled();
+    send(turnLine("Thanks. What would you do first?", "end"));
+    await settle();
     send(turnLine("Thanks. What would you do first?", "end"));
     await settle();
     expect(askedFor()).toEqual(["What would you do first?"]);
-    const opts = vi.mocked(runUserAction).mock.calls[0][2] as Record<string, unknown>;
-    expect(opts).not.toHaveProperty("sources");
-    expect(opts).not.toHaveProperty("images");
-    expect(captureAssistSource).not.toHaveBeenCalled();
+    expect(captureAssistSource).toHaveBeenCalledExactlyOnceWith(useMeetingStore.getState().assistSource);
+    expect(vi.mocked(runUserAction).mock.calls[0][2]).toMatchObject({
+      sources: { library: true, tools: true }, images: [image],
+    });
+  });
+
+  it("a failed automatic capture leaves a retryable question and reports the failure", async () => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    bothPillsOn();
+    withScreen();
+    vi.mocked(captureAssistSource).mockRejectedValueOnce(new Error("closed"));
+    render(<QuestionDetector />);
+    send(turnLine("Which database did you pick?", "end"));
+    await settle();
+    expect(runUserAction).not.toHaveBeenCalled();
+    expect(useQuestionStore.getState().questions[0]).toMatchObject({ assisted: false, heldBack: true });
+    expect(useToastStore.getState().toasts.some((t) => t.message.startsWith("Nothing sent"))).toBe(true);
+    vi.mocked(captureAssistSource).mockResolvedValueOnce([{ media_type: "image/png", data: "AQ==" }]);
+    fireEvent.click(screen.getByText(/Which database did you pick\?/));
+    await settle();
+    expect(askedFor()).toEqual(["Which database did you pick?"]);
+  });
+
+  it("automatic Assist honours disabled pills and sends every chosen application window", async () => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    bothPillsOn();
+    useSourcesStore.setState({ toggles: { library: false, tools: false } });
+    const win = { id: "w1", title: "Editor", app: "IDE", group: "g", minimized: false };
+    useMeetingStore.setState({
+      activeMeeting: { id: "m1" } as never,
+      assistSource: { kind: "application", windows: [win, { ...win, id: "w2" }] },
+    });
+    const images = ["AQ==", "Ag=="].map(data => ({ media_type: "image/png", data }));
+    vi.mocked(captureAssistSource).mockResolvedValueOnce(images);
+    render(<QuestionDetector />);
+    send(turnLine("What changed?", "end"));
+    await settle();
+    expect(runUserAction).toHaveBeenCalledExactlyOnceWith("Assist", "What changed?", {
+      request: expect.any(Object), sources: { library: false, tools: false }, images,
+    });
   });
 
   it("clicking a question card is your own request, so it sends the pills that are on", async () => {

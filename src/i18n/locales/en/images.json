@@ -12,7 +12,7 @@
     "window": "Window",
     "application": "Application",
     "area": "Area",
-    "hint": "Each time you use Assist, a fresh screenshot goes to the agent with the conversation. This meeting only.",
+    "hint": "For this meeting, both Assist and Auto-Answer send a fresh screenshot of the selected source along with the conversation.",
     "off": "Turn off",
     "screen": "Entire screen",
     "screenN": "Screen {{n}}",

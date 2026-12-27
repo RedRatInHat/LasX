@@ -11,7 +11,6 @@ import { settleLiveRequest } from "./liveStream";
 import { logToFile } from "./logger";
 import { runUserAction } from "./userAction";
 import { captureForRequest } from "./assistCapture";
-import { requestToggles } from "../stores/assistSourcesStore";
 import type { ImageAttachment, SelectionAbout, TurnSignal } from "./types";
 import { useQuestionStore, sameQuestion, type AutoAnswerRef } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
@@ -178,7 +177,6 @@ export function submitManual(
   fromHistory = false,
 ): Promise<void> {
   const { mode, agent, history, provider } = request;
-  const sources = requestToggles();
   // Voice Ask has no composer. An explicit list, including [], is authoritative.
   const reuse = usesDisplayedContext(mode) && !about && images === undefined &&
     history.snapshot?.provider === provider && canAttachImages(useConfigStore.getState(), request.tier);
@@ -196,36 +194,36 @@ export function submitManual(
     }
     if (autoAnswerRunning()) await makeWayForYou(agent && mode === "Assist" ? question : undefined);
     request.validate(!!request.source || !!attachments?.length);
-    const prepareAndSend = async () => {
-      let frames = attachments;
-      if (request.source) {
-        const stream = useStreamStore.getState();
-        if (answerRunning()) throw new LiveRequestError(i18n.t("backend:ai.generationRunning"));
-        stream.setPending(mode, request.id, sources, about);
-        try {
-          frames = await captureForRequest(request);
-          if (!stream.canDispatch(request.id)) throw new LiveRequestError(i18n.t("backend:ai.cancelled"));
-        } catch (error) {
-          if (request.sameMeeting()) stream.clearPending(request.id);
-          throw error;
-        }
-      }
-      return runUserAction(mode, question, {
-        request,
-        ...(frames?.length ? { images: frames } : {}),
-        ...(reuse || fromHistory ? { fromHistory: true } : {}),
-        ...(sources ? { sources } : {}),
-        ...(about ? { about } : {}),
-      }).catch((error) => {
-        // A reserved capture also owns validation failures before setPending.
-        if (request.source && request.sameMeeting()) useStreamStore.getState().clearPending(request.id);
-        throw error;
-      });
-    };
-    // Reserve synchronously, then release the queue during capture and generation.
-    // A cancelled pending capture can no longer delay or own a later retry.
-    return { answer: prepareAndSend() };
+    return { answer: dispatchLiveRequest(request, question, {
+      ...(attachments?.length ? { images: attachments } : {}),
+      ...(reuse || fromHistory ? { fromHistory: true } : {}),
+      ...(about ? { about } : {}),
+    }) };
   }).then(({ answer }) => answer);
+}
+
+/** Called inside the admission queue for both triggers. Reserve synchronously,
+ * then let the queue advance while capture and generation are in flight. */
+export async function dispatchLiveRequest(
+  request: LiveRequest, question?: string,
+  options: { images?: ImageAttachment[]; about?: SelectionAbout; fromHistory?: boolean; preview?: boolean } = {},
+) {
+  const { mode, id, sources, source } = request;
+  const stream = useStreamStore.getState();
+  try {
+    if (source) {
+      request.validate(true);
+      if (answerRunning()) throw new LiveRequestError(i18n.t("backend:ai.generationRunning"));
+      stream.setPending(mode, id, sources, options.about);
+      const images = await captureForRequest(request);
+      if (!stream.canDispatch(id)) throw new LiveRequestError(i18n.t("backend:ai.cancelled"));
+      options = { ...options, images };
+    }
+    await runUserAction(mode, question, { ...options, request, sources });
+  } catch (error) {
+    if (source && stream.turns === useStreamStore.getState().turns) stream.clearPending(id);
+    throw error;
+  }
 }
 
 /** Serialize admission, not generation. Each decision revalidates the

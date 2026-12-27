@@ -29,7 +29,7 @@ import { ModeButtons } from "./ModeButtons";
 
 const frame = { media_type: "image/png", data: "AQ==" };
 const changed = { media_type: "image/png", data: "Ag==" };
-const capture = vi.fn(() => [frame]);
+const capture = vi.fn<() => typeof frame[] | Promise<typeof frame[]>>(() => [frame]);
 const cancellations: string[] = [];
 const sent: { customQuestion?: string; transcriptSegments: string; scope?: { since_ms: number | null }; mode: IntelligenceMode; requestId: string; agent?: { mode: string }; dialogue?: LiveDialogue; images?: typeof frame[] }[] = [];
 const stream = useStreamStore.getState;
@@ -1227,6 +1227,62 @@ describe("Overlay event lifecycle", () => {
     await fire("llm_stream_end", { ...now, cancelled: false, latency_ms: 90 });
     expect(stream().responseHistory.map(t => t.content)).toEqual(["new"]);
   });
+
+  const selectedArea = {
+    kind: "area", area: {
+      display: "test", monitor: { left: 0, right: 800, top: 0, bottom: 600 },
+      crop: { left: 10, right: 400, top: 12, bottom: 220 },
+    },
+  } as const;
+
+  it("quiet-time Assist sends a fresh selected area, retains it for Say, and respects Off", async () => {
+    vi.useFakeTimers();
+    useMeetingStore.setState({ assistSource: selectedArea });
+    await mountOverlay(true);
+    await quiet("Как работает этот код?");
+    expect(sent[0]).toMatchObject({
+      mode: "Assist", customQuestion: "Как работает этот код?", images: [frame],
+      agent: { mode: "assistant" }, sources: { library: true },
+    });
+    expect(sent[0].transcriptSegments).toContain("Как работает этот код?");
+    await answerAt(0, "An example");
+    capture.mockReturnValueOnce([changed]);
+    await act(async () => { await runYourAction("WhatToSay"); });
+    expect(sent[1].images).toEqual([frame]);
+    await answerAt(1, "Example in brief");
+    await quiet("А сейчас что изменилось?");
+    expect(sent[2].images).toEqual([changed]);
+    await answerAt(2, "Second");
+    act(() => useMeetingStore.setState({ assistSource: null }));
+    await quiet("Как протестировать решение?");
+    expect(sent[3].images).toBeUndefined();
+    expect(capture).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["cancel", "source", "meeting", "auto-off"] as const)(
+    "drops late automatic pixels and releases the reservation after %s", async change => {
+      vi.useFakeTimers();
+      useMeetingStore.setState({ assistSource: selectedArea });
+      const held = deferred<typeof frame[]>();
+      capture.mockImplementationOnce(() => held.promise);
+      await mountOverlay(true);
+      await quiet("What is this?");
+      expect(capture).toHaveBeenCalledTimes(1);
+      expect(stream().pendingRequestId).toBeTruthy();
+      await act(async () => {
+        if (change === "cancel") await stopActiveAction("Assist");
+        if (change === "source") useMeetingStore.setState({ assistSource: null });
+        if (change === "meeting") useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting);
+        if (change === "auto-off") {
+          const { configs } = useAIActionsStore.getState();
+          useAIActionsStore.setState({ configs: { ...configs, globalDefaults: { ...configs.globalDefaults, autoTrigger: false } } });
+        }
+        held.resolve([frame]);
+      });
+      expect(sent).toHaveLength(0);
+      expect(stream().pendingRequestId).toBeNull();
+    },
+  );
 
   it("an automatic question follows the latest dialogue even when browsing an older screenshot", async () => {
     await mountOverlay(true);

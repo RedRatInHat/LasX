@@ -497,7 +497,7 @@ export async function generateAssist(
     transcriptSegments: JSON.stringify(segments),
     requestId,
     ...(opts.pastMeetingId ? { pastMeetingId: opts.pastMeetingId } : {}),
-    // No `sources`: an automatic answer, which never uses personal sources.
+    // Live Assist includes the meeting's explicit choices on both trigger paths.
     ...(opts.sources ? { sources: opts.sources } : {}),
     // No scope (or `default`): the backend keeps the action's own window.
     ...(opts.scope && opts.scope.kind !== "default" ? { scope: opts.scope } : {}),
