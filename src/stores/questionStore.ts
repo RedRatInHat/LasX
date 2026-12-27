@@ -3,6 +3,8 @@ import type { DetectedQuestion } from "../lib/types";
 
 export interface TrackedQuestion extends DetectedQuestion {
   assisted: boolean;
+  /** Only this generation may complete this revision of the card. */
+  pendingId?: string;
   /** Transcript line the question came from (lines grow while someone talks). */
   segmentId?: string;
   /** Unanswered when the panel came back, so it may be old: Auto-Answer skips it. */
@@ -49,15 +51,14 @@ interface QuestionState {
   checkLine: (id: string, text: string) => boolean;
   setPanelSeen: () => void;
   holdBackUnanswered: () => void;
-  markAssisted: (index: number) => void;
   dismiss: (index: number) => void;
   clear: () => void;
 
   /** The newest automatic answer NexQ started (it may have finished since). */
   autoAnswer: AutoAnswerRef | null;
   setAutoAnswer: (ref: AutoAnswerRef | null) => void;
-  /** Shows `question` as the line's question, answered (a new card if the line has none). */
-  answerLine: (question: DetectedQuestion, segmentId: string) => void;
+  beginAnswer: (question: DetectedQuestion, segmentId: string | undefined, requestId: string) => void;
+  settleRequest: (requestId: string, answered: boolean) => void;
   /** The question stays a card to click; Auto-Answer leaves it alone. */
   holdBack: (segmentId: string | undefined, text: string) => void;
   /** The line's question became `text`: a new question, not answered yet. */
@@ -81,7 +82,7 @@ export const useQuestionStore = create<QuestionState>((set) => ({
         const i = prev.findIndex((p) => p.segmentId === segmentId);
         if (i >= 0) {
           const known = withKey(prev[i], q);
-          if (prev[i].assisted || prev[i].text === q.text) return known === prev[i] ? state : { questions: prev.map((p, j) => (j === i ? known : p)) };
+          if (prev[i].assisted || prev[i].pendingId || prev[i].text === q.text) return known === prev[i] ? state : { questions: prev.map((p, j) => (j === i ? known : p)) };
           return { questions: prev.map((p, j) => (j === i ? { ...known, text: q.text, heldBack: false } : p)) };
         }
       }
@@ -107,11 +108,6 @@ export const useQuestionStore = create<QuestionState>((set) => ({
       questions: state.questions.map((q) => (q.assisted ? q : { ...q, heldBack: true })),
     })),
 
-  markAssisted: (index) =>
-    set((state) => ({
-      questions: state.questions.map((q, i) => (i === index ? { ...q, assisted: true } : q)),
-    })),
-
   dismiss: (index) =>
     set((state) => ({ questions: state.questions.filter((_, i) => i !== index) })),
 
@@ -123,30 +119,41 @@ export const useQuestionStore = create<QuestionState>((set) => ({
 
   setAutoAnswer: (ref) => set({ autoAnswer: ref }),
 
-  answerLine: (q, segmentId) =>
+  beginAnswer: (q, segmentId, requestId) =>
     set((state) => {
-      const i = state.questions.findIndex((p) => p.segmentId === segmentId);
+      const i = state.questions.findIndex((p) => segmentId === undefined ? p === q : p.segmentId === segmentId);
+      const pending = { assisted: false, pendingId: requestId, heldBack: false };
       if (i < 0) {
-        return { questions: [{ ...q, assisted: true, segmentId }, ...state.questions].slice(0, 10) };
+        return { questions: [{ ...q, ...pending, segmentId }, ...state.questions].slice(0, 10) };
       }
       return {
         questions: state.questions.map((p, j) =>
-          j === i ? { ...withKey(p, q), text: q.text, assisted: true, heldBack: false } : p),
+          j === i ? { ...withKey(p, q), text: q.text, ...pending } : p),
       };
     }),
-
+  settleRequest: (requestId, answered) =>
+    set((state) => {
+      const release = !answered && state.autoAnswer?.requestId === requestId;
+      if (!release && !state.questions.some((q) => q.pendingId === requestId)) return state;
+      return {
+        autoAnswer: release ? null : state.autoAnswer,
+        questions: state.questions.map((q) => q.pendingId === requestId
+          ? { ...q, pendingId: undefined, assisted: answered, heldBack: !answered }
+          : q),
+      };
+    }),
   holdBack: (segmentId, text) =>
     set((state) => ({
       questions: state.questions.map((q) =>
         (segmentId !== undefined ? q.segmentId === segmentId : q.text === text)
-          ? { ...q, assisted: false, heldBack: true }
+          ? { ...q, pendingId: undefined, assisted: false, heldBack: true }
           : q),
     })),
 
   reviseLine: (segmentId, text) =>
     set((state) => ({
       questions: state.questions.map((q) =>
-        q.segmentId === segmentId ? { ...q, text, assisted: false, heldBack: false } : q),
+        q.segmentId === segmentId ? { ...q, text, pendingId: undefined, assisted: false, heldBack: false } : q),
     })),
 
   markTurnLine: (segmentId) => {

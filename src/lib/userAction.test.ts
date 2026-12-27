@@ -117,7 +117,7 @@ describe("runUserAction", () => {
   });
 
   it("sends no sources key for an automatic answer", async () => {
-    await runUserAction("Assist", "q", { requestId: "auto" });
+    await runUserAction("Assist", "q");
     expect(generateAssist.mock.calls[0][2]).not.toHaveProperty("sources");
     expect(useStreamStore.getState().requestSources).toBeNull();
   });

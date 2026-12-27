@@ -33,7 +33,12 @@ beforeEach(() => {
   useMeetingStore.getState().setActiveMeeting({ id: "m" } as Meeting);
   mockIPC((cmd, args) => {
     if (cmd === "live_agent_capabilities") return caps;
-    if (cmd === "generate_assist") calls.push(args as Record<string, unknown>);
+    if (cmd === "generate_assist") {
+      calls.push(args as Record<string, unknown>);
+      // This IPC mock has no event bus producer. Release its pending slot
+      // before testing the next action, as a completed generation would.
+      useStreamStore.getState().clearPending((args as { requestId: string }).requestId);
+    }
     return null;
   }, { shouldMockEvents: true });
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -64,7 +69,7 @@ describe("live access in the overlay", () => {
     expect(calls[1].agent).toEqual({ mode: "autonomous", permission: "inherit", provider: "codex_cli", meetingId: "m", folder: null });
     await runYourAction("Assist", "request from selected speech");
     expect(calls[2].agent).toEqual(calls[1].agent);
-    await runUserAction("Assist", "auto-answer", { requestId: "auto" });
+    await runUserAction("Assist", "auto-answer");
     expect(calls[3]).not.toHaveProperty("agent");
     await runYourAction("Recap");
     expect(calls[4]).not.toHaveProperty("agent");

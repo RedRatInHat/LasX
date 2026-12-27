@@ -137,6 +137,9 @@ pub struct IntelligenceEngine {
     /// Request id + cancel token of the generation in flight (for the cancelled end event).
     in_flight: Arc<Mutex<InFlight>>,
     background: Background,
+    /// A targeted stop can overtake generate_assist on the asynchronous IPC queue.
+    /// The engine lock serializes these withdrawals with foreground admission.
+    withdrawn: std::collections::HashSet<(String, String)>,
     last_detected_question: Option<DetectedQuestion>,
     /// Start time of the paragraph from Them whose questions Assist stopped
     /// using because a newer question started. A final that re-sends that
@@ -163,6 +166,7 @@ impl IntelligenceEngine {
             auto_trigger: AtomicBool::new(true),
             is_generating: Arc::new(AtomicBool::new(false)),
             in_flight: Arc::new(Mutex::new(None)),
+            withdrawn: Default::default(),
             background: Arc::new(Mutex::new(std::collections::HashMap::new())),
             last_detected_question: None,
             dismissed_paragraph: None,
@@ -368,6 +372,7 @@ impl IntelligenceEngine {
         let _ = app_handle.emit(
             "llm_stream_start",
             crate::llm::provider::StreamStartPayload {
+                meeting_id: params.meeting_id(),
                 mode: mode.to_string(),
                 model: model.clone(),
                 provider: provider_name.clone(),
@@ -392,7 +397,9 @@ impl IntelligenceEngine {
         );
 
         // Call the LLM provider's stream_completion
-        let provider_guard = llm_provider.lock().await;
+        let Ok(provider_guard) = crate::llm::provider::cancellable(&params, llm_provider.lock()).await else {
+            return Ok(());
+        };
         let result = provider_guard
             .stream_completion(messages, &model, params, app_handle.clone(), None)
             .await;
@@ -411,10 +418,26 @@ impl IntelligenceEngine {
     /// Creates a fresh cancel token and records it with `request_id` so `cancel_generation`
     /// can stop it and address its cancelled end event. The guard releases the engine on drop.
     pub fn begin_generation(&self, request_id: &str) -> Option<GenerationGuard> {
+        self.claim(request_id, None)
+    }
+
+    pub(crate) fn begin_owned_generation(
+        &self, request_id: &str, meeting_id: Option<&str>,
+    ) -> Result<GenerationGuard, crate::user_error::UserError> {
+        if let Some(owner) = meeting_id {
+            if self.withdrawn.contains(&(owner.to_owned(), request_id.to_owned())) {
+                return Err(crate::user_error::UserError::new("ai.cancelled"));
+            }
+        }
+        self.claim(request_id, meeting_id)
+            .ok_or_else(|| crate::user_error::UserError::new("ai.generationRunning"))
+    }
+
+    fn claim(&self, request_id: &str, meeting_id: Option<&str>) -> Option<GenerationGuard> {
         self.is_generating
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .ok()?;
-        let cancel_token = Arc::new(CancelToken::new());
+        let cancel_token = Arc::new(CancelToken::for_owner(meeting_id));
         if let Ok(mut slot) = self.in_flight.lock() {
             *slot = Some((request_id.to_string(), cancel_token.clone()));
         }
@@ -436,27 +459,43 @@ impl IntelligenceEngine {
         BackgroundGuard { id: request_id.to_string(), background: self.background.clone(), cancel_token }
     }
 
-    /// Ask the in-flight generation to stop. Returns its request id when one is running
-    /// (consuming it, so the cancelled end event is emitted once).
-    pub fn cancel(&self) -> Option<String> {
-        let (request_id, token) = self.in_flight.lock().ok()?.take()?;
-        token.cancel();
-        Some(request_id)
+    /// Stop only this owner/id pair. A targeted live withdrawal also fences
+    /// admission when the IPC carrying the request has not reached us yet.
+    pub(crate) fn stop_generation(
+        &mut self, request_id: Option<&str>, meeting_id: Option<&str>,
+    ) -> Option<(String, Option<String>)> {
+        if let (Some(id), Some(owner)) = (request_id, meeting_id) {
+            self.withdrawn.insert((owner.to_owned(), id.to_owned()));
+        }
+        self.stop_matching(request_id, meeting_id)
     }
 
-    /// Like `cancel`, but only when `request_id` is the generation in flight,
-    /// so stopping one answer can never stop another that took its place.
-    pub fn cancel_request(&self, request_id: &str) -> Option<String> {
+    fn stop_matching(&self, request_id: Option<&str>, meeting_id: Option<&str>) -> Option<(String, Option<String>)> {
         let mut slot = self.in_flight.lock().ok()?;
-        if slot.as_ref().map(|(id, _)| id.as_str()) != Some(request_id) {
-            // A background generation (the automatic summary) is stopped by its own id.
-            let token = self.background.lock().ok()?.remove(request_id)?;
-            token.cancel();
-            return Some(request_id.to_string());
+        if let Some((id, token)) = slot.as_ref() {
+            if request_id.is_none_or(|want| want == id)
+                && meeting_id == token.owner()
+            {
+                let (id, token) = slot.take()?;
+                token.cancel();
+                return Some((id, token.owner().map(str::to_owned)));
+            }
         }
-        let (request_id, token) = slot.take()?;
+        if meeting_id.is_some() { return None; }
+        let id = request_id?;
+        let token = self.background.lock().ok()?.remove(id)?;
         token.cancel();
-        Some(request_id)
+        Some((id.to_owned(), None))
+    }
+
+    #[cfg(test)]
+    fn cancel(&self) -> Option<String> {
+        self.stop_matching(None, None).map(|(id, _)| id)
+    }
+
+    #[cfg(test)]
+    fn cancel_request(&self, request_id: &str) -> Option<String> {
+        self.stop_matching(Some(request_id), None).map(|(id, _)| id)
     }
 
     /// Check if currently generating.
@@ -514,6 +553,7 @@ impl IntelligenceEngine {
     /// Reset per-meeting state so the next meeting starts clean.
     /// Clears the transcript buffer and last detected question.
     pub fn clear_session(&mut self) {
+        self.withdrawn.clear();
         self.transcript_buffer.clear();
         self.last_detected_question = None;
         self.dismissed_paragraph = None;
@@ -525,6 +565,29 @@ impl IntelligenceEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn foreground_admission_and_stop_share_the_meeting_and_request() {
+        let mut engine = IntelligenceEngine::new();
+        assert_eq!(engine.stop_generation(Some("A"), Some("first")), None);
+        assert!(engine.begin_owned_generation("A", Some("first")).is_err());
+        assert!(!engine.is_generating());
+        let running = engine.begin_owned_generation("A", Some("second")).unwrap();
+        let token = running.cancel_token();
+        assert_eq!(token.owner(), Some("second"));
+        assert_eq!(engine.stop_generation(Some("A"), Some("first")), None);
+        assert!(!token.is_cancelled());
+        assert_eq!(engine.stop_generation(None, None), None);
+        assert_eq!(engine.stop_generation(Some("A"), None), None);
+        assert_eq!(engine.stop_generation(Some("A"), Some("second")), Some(("A".into(), Some("second".into()))));
+        assert!(token.is_cancelled());
+        assert_eq!(engine.stop_generation(Some("A"), Some("second")), None);
+        drop(running);
+        assert!(engine.begin_owned_generation("A", Some("second")).is_err());
+        engine.clear_session();
+        assert!(engine.withdrawn.is_empty());
+        assert!(engine.begin_owned_generation("B", Some("third")).is_ok());
+    }
 
     #[test]
     fn guard_blocks_second_generation_until_dropped() {

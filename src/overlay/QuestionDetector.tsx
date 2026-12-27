@@ -5,9 +5,9 @@ import { useElementSize, NARROW_CARD_PX } from "./useElementSize";
 import { HelpCircle, Sparkles, Check, Clock, X } from "lucide-react";
 import { onQuestionDetected, onTranscriptFinal, onTranscriptUpdate } from "../lib/events";
 import { runUserAction } from "../lib/userAction";
-import { beginLiveRequest, LiveRequestError, meetingGuard, type LiveRequest } from "../lib/liveRequest";
+import { beginLiveRequest, LiveRequestError, type LiveRequest } from "../lib/liveRequest";
 import {
-  isRefused, answerRunning, autoAnswerRunning, decideTurnStep, inTurn, logAutoAnswer, runYourAction, sameQuestion,
+  isRefused, answerRunning, autoAnswerRunning, decideTurnStep, inTurn, logAutoAnswer, submitManual, sameQuestion,
   stopAutoAnswer,
 } from "../lib/autoAnswer";
 import { useTranscriptStore } from "../stores/transcriptStore";
@@ -109,19 +109,15 @@ function startAutoAnswer(
     logAutoAnswer("held");
     return;
   }
-  if (segmentId !== undefined) store.answerLine(question, segmentId);
-  const requestId = crypto.randomUUID();
-  // Share the active mode and its execution permissions, never the manual screen capture.
-  const done = runUserAction("Assist", question.text, { requestId, request }).catch((err) => {
-    // Refused: an answer started elsewhere in the meantime.
-    if (!request.sameMeeting() || (!isRefused(err) && !(err instanceof LiveRequestError))) return;
-    const now = useQuestionStore.getState();
-    now.holdBack(segmentId, question.text);
-    if (now.autoAnswer?.requestId === requestId) now.setAutoAnswer(null);
+  const requestId = request.id;
+  store.beginAnswer(question, segmentId, requestId);
+  const done = runUserAction("Assist", question.text, { request }).catch(() => {
+    if (!request.sameMeeting()) return;
+    useQuestionStore.getState().settleRequest(requestId, false);
     logAutoAnswer("held");
   });
   if (segmentId !== undefined) store.setAutoAnswer({ requestId, segmentId, question: question.text, early, done, agent: !!request.agent });
-  logAutoAnswer(early ? "early" : "answered", detail);
+  logAutoAnswer(early ? "early" : "started", detail);
 }
 
 /** Auto-Answer for a line that carries the provider's turn signal. */
@@ -244,12 +240,12 @@ export function QuestionDetector() {
     const store = useQuestionStore.getState();
     if (sameQuestion(store.autoAnswer?.question, question.text) &&
         (store.autoAnswer?.agent ? answerRunning() : autoAnswerRunning() && !requestForAction("Assist"))) return;
-    const current = meetingGuard();
-    store.markAssisted(index);
-    runYourAction("Assist", question.text).catch((err) => {
-      if (!current()) return;
-      // No answer came, so it stays a card to click.
-      useQuestionStore.getState().holdBack(question.segmentId, question.text);
+    if (question.pendingId && question.pendingId !== store.autoAnswer?.requestId) return;
+    const request = beginLiveRequest("Assist", { manual: true });
+    store.beginAnswer(question, question.segmentId, request.id);
+    submitManual(request, question.text).catch((err) => {
+      if (!request.sameMeeting()) return;
+      useQuestionStore.getState().settleRequest(request.id, false);
       const message = isRefused(err) ? t("questions.stillRunning") : t("questions.generateFailed");
       showToast(err instanceof LiveRequestError ? err.message : message, "error");
     });
@@ -270,7 +266,7 @@ export function QuestionDetector() {
   // Auto-Trigger: answer the newest question once the other party has been
   // quiet for a moment. More words from them restart the wait. Lines from a
   // provider that detects turns are answered on its signals instead.
-  const waiting = autoTrigger && !!latest && !latest.assisted && !latest.heldBack
+  const waiting = autoTrigger && !!latest && !latest.assisted && !latest.pendingId && !latest.heldBack
     && !useQuestionStore.getState().isTurnLine(latest.segmentId);
   useEffect(() => {
     if (!waiting) return;
@@ -282,8 +278,7 @@ export function QuestionDetector() {
       if (cancelled || !request.isCurrent()) return;
       const store = useQuestionStore.getState();
       const q = store.questions[0];
-      if (!q || q.assisted || q.heldBack) return;
-      store.markAssisted(0);
+      if (!q || q.assisted || q.pendingId || q.heldBack) return;
       startAutoAnswer(request, q, q.segmentId, false, "after the quiet wait");
     }), AUTO_TRIGGER_DELAY_MS);
     return () => {
@@ -342,6 +337,7 @@ export function QuestionDetector() {
             <Tooltip content={<ActionTip name={t("questions.assist")} help={t("questions.help.assist")} />}>
               <button
                 onClick={(e) => { e.stopPropagation(); handleAssist(0); }}
+                aria-busy={!!latest.pendingId}
                 aria-label={latest.assisted ? t("questions.alreadyAnswered") : t("questions.getAssistance")}
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 cursor-pointer ${
                   latest.assisted
@@ -349,7 +345,9 @@ export function QuestionDetector() {
                     : "bg-info/10 border border-info/20 text-info hover:bg-info/20"
                 }`}
               >
-                {latest.assisted ? (
+                {latest.pendingId ? (
+                  <Clock className="h-3.5 w-3.5 animate-pulse" aria-hidden="true" />
+                ) : latest.assisted ? (
                   <><Check className="h-3.5 w-3.5" aria-hidden="true" />{t("questions.answered")}</>
                 ) : (
                   <><Sparkles className="h-3.5 w-3.5" aria-hidden="true" />{t("questions.assist")}</>

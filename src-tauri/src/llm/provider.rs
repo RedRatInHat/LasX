@@ -78,6 +78,9 @@ impl Default for GenerationParams {
 /// Cancellation signal that can be polled (`is_cancelled`) or awaited (`cancelled`).
 #[derive(Debug, Default)]
 pub struct CancelToken {
+    /// Bound on foreground admission. Never infer ownership from the meeting
+    /// that happens to be open when an asynchronous event is emitted.
+    meeting_id: Option<String>,
     flag: AtomicBool,
     notify: Notify,
 }
@@ -85,6 +88,14 @@ pub struct CancelToken {
 impl CancelToken {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub(crate) fn for_owner(meeting_id: Option<&str>) -> Self {
+        Self { meeting_id: meeting_id.map(str::to_owned), ..Self::default() }
+    }
+
+    pub(crate) fn owner(&self) -> Option<&str> {
+        self.meeting_id.as_deref()
     }
 
     /// Fires the token and wakes every task currently awaiting `cancelled()`.
@@ -153,6 +164,8 @@ pub type TokenSink = Arc<dyn Fn(&str) + Send + Sync>;
 /// Where a streamed token is delivered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Route {
+    /// Cancellation won the race with the provider's next delta.
+    Dropped,
     /// Only the caller's sink receives it (silent stream).
     Sink,
     /// The global `llm_stream_token` event carries it (a sink, if any, also receives it).
@@ -162,6 +175,9 @@ pub enum Route {
 /// Feeds `token` to the sink (if any) and decides whether it must also be
 /// emitted globally. Kept free of `AppHandle` so it can be unit-tested.
 fn route_token(params: &GenerationParams, token: &str, sink: Option<&TokenSink>) -> Route {
+    if is_cancelled(params) {
+        return Route::Dropped;
+    }
     if let Some(sink) = sink {
         sink(token);
     }
@@ -172,6 +188,12 @@ fn route_token(params: &GenerationParams, token: &str, sink: Option<&TokenSink>)
     }
 }
 
+impl GenerationParams {
+    pub(crate) fn meeting_id(&self) -> Option<String> {
+        self.cancel.as_ref()?.owner().map(str::to_owned)
+    }
+}
+
 /// Delivers one streamed token: to the sink, and as `llm_stream_token` unless the stream is silent.
 pub fn emit_token(app: &AppHandle, params: &GenerationParams, token: &str, sink: Option<&TokenSink>) {
     if route_token(params, token, sink) == Route::Global {
@@ -179,6 +201,7 @@ pub fn emit_token(app: &AppHandle, params: &GenerationParams, token: &str, sink:
             "llm_stream_token",
             StreamTokenPayload {
                 token: token.to_string(),
+                meeting_id: params.meeting_id(),
                 request_id: params.request_id.clone(),
             },
         );
@@ -191,12 +214,12 @@ pub const STREAM_ACTIVITY_EVENT: &str = "llm_stream_activity";
 /// Emits `llm_stream_activity`: a line about the sources an answer is using
 /// (nothing for silent streams).
 pub fn emit_activity(app: &AppHandle, params: &GenerationParams, activity: crate::sources::activity::SourceActivity) {
-    if params.silent {
+    if params.silent || is_cancelled(params) {
         return;
     }
     let _ = app.emit(
         STREAM_ACTIVITY_EVENT,
-        StreamActivityPayload { request_id: params.request_id.clone(), activity },
+        StreamActivityPayload { meeting_id: params.meeting_id(), request_id: params.request_id.clone(), activity },
     );
 }
 
@@ -213,7 +236,7 @@ pub fn emit_end_with_usage(
     latency_ms: u64,
     usage: Option<StreamUsage>,
 ) {
-    if params.silent {
+    if params.silent || is_cancelled(params) {
         return;
     }
     let _ = app.emit(
@@ -221,6 +244,7 @@ pub fn emit_end_with_usage(
         StreamEndPayload {
             total_tokens,
             latency_ms,
+            meeting_id: params.meeting_id(),
             request_id: params.request_id.clone(),
             cancelled: false,
             usage,
@@ -243,12 +267,13 @@ pub fn emit_end_with_stats(app: &AppHandle, params: &GenerationParams, stats: &C
 /// Emits `llm_stream_thinking` for this request (nothing for silent
 /// streams): the model is thinking before its first words. Once per request.
 pub fn emit_thinking(app: &AppHandle, params: &GenerationParams) {
-    if params.silent {
+    if params.silent || is_cancelled(params) {
         return;
     }
     let _ = app.emit(
         "llm_stream_thinking",
         StreamThinkingPayload {
+            meeting_id: params.meeting_id(),
             request_id: params.request_id.clone(),
         },
     );
@@ -265,6 +290,7 @@ pub fn emit_error(app: &AppHandle, params: &GenerationParams, message: &str) {
         "llm_stream_error",
         StreamErrorPayload {
             message: message.to_string(),
+            meeting_id: params.meeting_id(),
             request_id: params.request_id.clone(),
         },
     );
@@ -272,13 +298,14 @@ pub fn emit_error(app: &AppHandle, params: &GenerationParams, message: &str) {
 
 /// Emits `llm_stream_sources` for this request (nothing for silent streams).
 pub fn emit_sources(app: &AppHandle, params: &GenerationParams, sources: Vec<StreamSource>) {
-    if params.silent {
+    if params.silent || is_cancelled(params) {
         return;
     }
     let _ = app.emit(
         "llm_stream_sources",
         StreamSourcesPayload {
             sources,
+            meeting_id: params.meeting_id(),
             request_id: params.request_id.clone(),
         },
     );
@@ -437,6 +464,8 @@ pub struct StreamStartPayload {
     pub transcript_segments_count: usize,
     pub transcript_segments_total: usize,
     pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting_id: Option<String>,
     /// The Claude session that answered (`live:<meeting>:fast`...); `None`
     /// on the stateless path.
     pub session_key: Option<String>,
@@ -460,6 +489,8 @@ pub struct RagChunkInfo {
 pub struct StreamTokenPayload {
     pub token: String,
     pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting_id: Option<String>,
 }
 
 /// Payload of `llm_stream_activity`: one activity line (and its chip) of an
@@ -467,6 +498,8 @@ pub struct StreamTokenPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StreamActivityPayload {
     pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting_id: Option<String>,
     pub activity: crate::sources::activity::SourceActivity,
 }
 
@@ -475,6 +508,8 @@ pub struct StreamEndPayload {
     pub total_tokens: u64,
     pub latency_ms: u64,
     pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting_id: Option<String>,
     /// True when the stream was stopped by the user rather than finishing.
     #[serde(default)]
     pub cancelled: bool,
@@ -517,12 +552,16 @@ impl StreamUsage {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StreamThinkingPayload {
     pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StreamErrorPayload {
     pub message: String,
     pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting_id: Option<String>,
 }
 
 /// A single web search result/source surfaced by provider-native grounding (e.g. Gemini).
@@ -537,6 +576,8 @@ pub struct StreamSource {
 pub struct StreamSourcesPayload {
     pub sources: Vec<StreamSource>,
     pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting_id: Option<String>,
 }
 
 /// Trait that all LLM providers implement.
@@ -590,6 +631,19 @@ mod tests {
             target.lock().unwrap().push_str(token);
         });
         (sink, collected)
+    }
+
+    #[test]
+    fn live_identity_survives_cancellation_but_late_tokens_do_not() {
+        let token = Arc::new(CancelToken::for_owner(Some("one")));
+        let params = GenerationParams { cancel: Some(token.clone()), ..Default::default() };
+        let (sink, text) = collecting_sink();
+        assert_eq!(route_token(&params, "first", Some(&sink)), Route::Global);
+        token.cancel();
+        assert_eq!(params.meeting_id().as_deref(), Some("one"));
+        assert_eq!(route_token(&params, "late", Some(&sink)), Route::Dropped);
+        assert_eq!(&*text.lock().unwrap(), "first");
+        assert_eq!(GenerationParams::default().meeting_id(), None);
     }
 
     #[test]

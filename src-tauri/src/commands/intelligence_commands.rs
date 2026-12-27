@@ -19,7 +19,7 @@ use crate::llm::cli_agent::routing::{
     self, AgentFallbackPayload, AskFailure, ClaudeHealth, Route,
 };
 use crate::llm::provider::{
-    emit_activity, emit_error, emit_token, is_cancelled, CancelToken, GenerationParams, LLMProvider,
+    cancellable, emit_activity, emit_error, emit_token, is_cancelled, CancelToken, GenerationParams, LLMProvider,
     RagChunkInfo, StreamEndPayload, StreamStartPayload,
 };
 use crate::llm::{create_provider, ProviderConfig, ProviderType};
@@ -432,6 +432,14 @@ fn request_scope(state: &AppState, past_meeting_id: Option<&str>) -> (SessionSco
     let epoch = state.meeting_sessions.epoch(&scope);
     drop(live);
     (scope, epoch)
+}
+
+/// Work without a live owner is governed by its own (past or utility) session.
+fn live_scope_current(state: &AppState, scope: &SessionScope, epoch: u64) -> bool {
+    !matches!(scope, SessionScope::Live(_)) || {
+        let (active, current_epoch) = request_scope(state, None);
+        active == *scope && current_epoch == epoch
+    }
 }
 
 /// Where this request goes (see `choose_route`). `with_sources`: it may use
@@ -853,6 +861,10 @@ pub(crate) async fn run_session_assist<'a>(
 async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_>, agent: Option<&live_agent::Request>) -> SessionOutcome {
     let start = std::time::Instant::now();
     let SessionAssist { key, mode, params, cancel, .. } = &req;
+    let current = || !cancel.is_cancelled() && live_scope_current(state, &key.scope, req.epoch);
+    if !current() {
+        return end_closed(app, params, start);
+    }
 
     let live_start_ms = match &key.scope {
         SessionScope::Live(_) => state.live_meeting.lock().ok().and_then(|m| m.clone()).map(|m| m.start_ms).unwrap_or(0),
@@ -928,10 +940,17 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
             }
         };
         let top_k = if is_small_mode(mode) { req.rag_top_k.min(SMALL_MODE_TOP_K) } else { req.rag_top_k };
-        match retrieve_rag(state, question_text, tail_chars(&recent, 500), top_k, &req_scope.scope, live_owner(&key.scope)).await {
-            Ok(found) => rag = found,
-            Err(e) => log::warn!("RAG retrieval for the Claude session failed: {e}"),
+        let retrieval = retrieve_rag(state, question_text, tail_chars(&recent, 500), top_k, &req_scope.scope, live_owner(&key.scope));
+        match cancellable(params, retrieval).await {
+            Ok(Ok(found)) => rag = found,
+            Ok(Err(e)) => log::warn!("RAG retrieval for the Claude session failed: {e}"),
+            Err(_) => return SessionOutcome::Done(Ok(None)),
         }
+    }
+
+    // Preparation can outlive the meeting. Never send the old prompt to the AI Log.
+    if !current() {
+        return end_closed(app, params, start);
     }
     // Bookmark suggestions cite segment ids: the session already holds every
     // line tagged with its id (preload and deltas), so nothing extra is sent.
@@ -984,12 +1003,14 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
     // What was sent and to which model, for the caller (saved chat, replay).
     let sent: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
     let on_sent = |prompt: &str, model: &str, new_count: usize| {
+        if !current() { return; }
         if let Ok(mut slot) = sent.lock() {
             *slot = Some((prompt.to_string(), model.to_string()));
         }
         let _ = app.emit(
             "llm_stream_start",
             StreamStartPayload {
+                meeting_id: params.meeting_id(),
                 mode: mode.to_string(),
                 model: model.to_string(),
                 provider: state.cli_settings.active().display_name().to_string(),
@@ -1149,9 +1170,13 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
 /// A session request whose meeting closed: just end the stream (no outage,
 /// no fallback).
 fn end_closed(app: &AppHandle, params: &GenerationParams, start: std::time::Instant) -> SessionOutcome {
+    if is_cancelled(params) {
+        return SessionOutcome::Done(Ok(None));
+    }
     let _ = app.emit(
         "llm_stream_end",
         StreamEndPayload {
+            meeting_id: params.meeting_id(),
             total_tokens: 0,
             latency_ms: start.elapsed().as_millis() as u64,
             request_id: params.request_id.clone(),
@@ -1358,6 +1383,17 @@ pub async fn generate_assist(
     // Every stream carries a request id so listeners can tell streams apart.
     let request_id = request_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
+    let (scope, epoch) = request_scope(&state, past_meeting_id.as_deref());
+    // Even a first turn or a selection carries the initiating meeting. Check
+    // ownership before discarding any history unrelated to the selected lines.
+    let dialogue = if let Some(history) = dialogue {
+        let recipient = if images.is_empty() { None } else { active_harness(&state) };
+        let text = history.render(&mode, live_owner(&scope), recipient)?;
+        if has_selection { String::new() } else { text }
+    } else {
+        String::new()
+    };
+
     // Extract what we need from the intelligence engine under its lock
     let (generation_guard, last_question, cancel_token, action_config_snapshot, composed_instructions, session_instructions) = {
         let intel = state
@@ -1375,7 +1411,7 @@ pub async fn generate_assist(
             crate::intelligence::Claim::Background(engine.begin_background_generation(&request_id))
         } else {
             crate::intelligence::Claim::Foreground(
-                engine.begin_generation(&request_id).ok_or_else(|| UserError::new("ai.generationRunning"))?,
+                engine.begin_owned_generation(&request_id, live_owner(&scope))?,
             )
         };
 
@@ -1425,17 +1461,7 @@ pub async fn generate_assist(
         .unwrap_or(global_defaults.temperature);
 
     // ── Route: warm Claude session, fallback provider, or stateless ──
-    let (scope, epoch) = request_scope(&state, past_meeting_id.as_deref());
-    // Even a first turn or a selection carries the initiating meeting. Check
-    // ownership before discarding any history unrelated to the selected lines.
-    let dialogue = if let Some(history) = dialogue {
-        let recipient = if images.is_empty() { None } else { active_harness(&state) };
-        let text = history.render(&mode, live_owner(&scope), recipient)?;
-        if has_selection { String::new() } else { text }
-    } else {
-        String::new()
-    };
-    let targets_answer = !dialogue.is_empty() && matches!(mode.as_str(), "Shorten" | "FollowUp");
+    let targets_answer = !dialogue.is_empty() && live_agent::ACTIONS.answer_actions.contains(&mode);
     let effective_question = effective_question(has_selection || targets_answer, custom_question.as_deref(), include_question, last_question);
     // What this request may use: its own meeting's scope (a past meeting's for
     // its summary and chat), never another workspace's material.
@@ -1655,7 +1681,7 @@ pub async fn generate_assist(
             cancel: Some(cancel_token.clone()),
             ..GenerationParams::default()
         };
-        stateless_provider(&state, &app_handle, &route, &params).await?
+        cancellable(&params, stateless_provider(&state, &app_handle, &route, &params)).await??
     };
 
     // Check for active Gemini context cache — only applies when Gemini is the provider
@@ -1704,7 +1730,8 @@ pub async fn generate_assist(
         .map(|q| q.to_string())
         .or_else(|| effective_question.as_ref().map(|q| q.text.clone()));
     let mut rag = if rag_wanted && !cache_skipped {
-        retrieve_rag(&state, question_text.clone(), tail_chars(&transcript_text, 500), rag_top_k, &scoped.scope, live_owner(&scope)).await?
+        let retrieval = retrieve_rag(&state, question_text.clone(), tail_chars(&transcript_text, 500), rag_top_k, &scoped.scope, live_owner(&scope));
+        cancellable(&params, retrieval).await??
     } else {
         RagRetrieval::default()
     };
@@ -1723,7 +1750,8 @@ pub async fn generate_assist(
     if plan.library && is_answer_mode(&mode) {
         let query = question_text.clone().unwrap_or_else(|| tail_chars(&transcript_text, 500));
         let limit = if small { SMALL_MODE_TOP_K } else { rag_top_k.max(3) };
-        let (text, chunks) = retrieve_folder_text(&state, &scoped.scope, query, limit).await;
+        let folders = retrieve_folder_text(&state, &scoped.scope, query, limit);
+        let (text, chunks) = cancellable(&params, folders).await?;
         folder_text = text;
         rag.chunks.extend(chunks);
     }
@@ -1767,6 +1795,9 @@ pub async fn generate_assist(
 {}", crate::context::excerpt_rules(&scoped.scope));
     }
 
+    if !live_scope_current(&state, &scope, epoch) || cancel_token.is_cancelled() {
+        return Err(UserError::new("ai.cancelled"));
+    }
     // Run the generation asynchronously
     let mode_clone = mode.clone();
     let result = IntelligenceEngine::generate_assist(
@@ -1811,6 +1842,7 @@ pub async fn generate_assist(
 #[command]
 pub async fn cancel_generation(
     request_id: Option<String>,
+    meeting_id: Option<String>,
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
@@ -1819,23 +1851,21 @@ pub async fn cancel_generation(
         .as_ref()
         .ok_or_else(UserError::not_ready)?;
 
-    let engine = intel
+    let mut engine = intel
         .lock()
         .map_err(|_| UserError::busy())?;
 
     // Only sets the flag: providers stop at the next chunk and the generation guard is
     // released when `generate_assist` returns. The cancelled end event is emitted here so
     // the UI settles immediately, tagged with the in-flight request id.
-    let in_flight = match request_id.as_deref() {
-        Some(id) => engine.cancel_request(id),
-        None => engine.cancel(),
-    };
+    let in_flight = engine.stop_generation(request_id.as_deref(), meeting_id.as_deref());
     drop(engine);
 
-    if let Some(request_id) = in_flight {
+    if let Some((request_id, meeting_id)) = in_flight {
         let _ = app_handle.emit(
             "llm_stream_end",
             StreamEndPayload {
+                meeting_id,
                 total_tokens: 0,
                 latency_ms: 0,
                 request_id: Some(request_id),
@@ -1844,7 +1874,7 @@ pub async fn cancel_generation(
             },
         );
     }
-    log::info!("Generation cancelled");
+    log::debug!("Generation stop handled");
     Ok(())
 }
 

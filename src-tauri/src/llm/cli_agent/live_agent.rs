@@ -21,6 +21,21 @@ pub enum Mode {
     Autonomous,
 }
 
+/// Shared with the overlay, including queued work and image previews. The
+/// harness still validates the requested grant independently of model routing.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LiveActions {
+    pub agent_actions: Vec<String>,
+    pub answer_actions: Vec<String>,
+    pub deep_actions: Vec<String>,
+    deep_agents: Vec<Mode>,
+}
+
+pub(crate) static ACTIONS: std::sync::LazyLock<LiveActions> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../../src/lib/liveActions.json")).expect("bundled live action policy")
+});
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Permission {
@@ -101,7 +116,7 @@ pub fn folder(requested: Option<&Path>) -> Result<PathBuf, String> {
 impl Request {
     pub fn validate(&self, scope: &SessionScope, active: Option<CliAgentKind>, action: &str) -> Result<(), String> {
         if !matches!(scope, SessionScope::Live(id) if !id.is_empty() && id == &self.meeting_id)
-            || !matches!(action, "Assist" | "AskQuestion")
+            || !ACTIONS.agent_actions.iter().any(|allowed| allowed == action)
             || Some(self.provider) != active
             || harness(self.provider).is_none()
         {
@@ -111,10 +126,7 @@ impl Request {
     }
 
     pub fn tier(&self) -> Tier {
-        match self.mode {
-            Mode::Assistant => Tier::Fast,
-            Mode::Autonomous => Tier::Deep,
-        }
+        if ACTIONS.deep_agents.contains(&self.mode) { Tier::Deep } else { Tier::Fast }
     }
 
     pub fn instructions(&self) -> &'static str {

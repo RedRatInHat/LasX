@@ -5,7 +5,6 @@
 import { useEffect, useState } from "react";
 import { Zap } from "lucide-react";
 import { useStreamStore } from "../stores/streamStore";
-import { useStreamTimingStore } from "../stores/streamTimingStore";
 import { formatDuration, lastAnswerTooltip } from "../lib/agentUsage";
 import { Tooltip } from "../ui";
 import { useFormat, useT } from "../i18n";
@@ -28,16 +27,11 @@ export function StreamLatency({ divider }: { divider?: React.ReactNode }) {
   const fmt = useFormat();
   const isStreaming = useStreamStore((s) => s.isStreaming);
   const latencyMs = useStreamStore((s) => s.latencyMs);
-  const startedAt = useStreamTimingStore((s) => s.startedAt);
-  const firstTokenAt = useStreamTimingStore((s) => s.firstTokenAt);
-  const running = useStreamTimingStore((s) => s.requestId != null);
-  const lastFirstTokenMs = useStreamTimingStore((s) => s.lastFirstTokenMs);
-  const live = isStreaming && running && startedAt != null;
+  const startedAt = useStreamStore((s) => s.requestStartedAt);
+  const firstTokenAt = useStreamStore((s) => s.firstTokenAt);
+  const lastFirstTokenMs = useStreamStore((s) => s.responseHistory[0]?.first_token_ms ?? null);
+  const live = isStreaming && startedAt != null;
   const now = useNow(live);
-
-  useEffect(() => {
-    useStreamTimingStore.getState().init();
-  }, []);
 
   if (!isStreaming && latencyMs == null) return null;
 

@@ -115,7 +115,7 @@ describe("an answer you ask for", () => {
 
   it("leaves the question it stopped as a card to click, not marked answered", async () => {
     const question = { text: "What would you do?", confidence: 1, timestamp_ms: 1, source: "Them" as const };
-    useQuestionStore.getState().answerLine(question, "line");
+    useQuestionStore.getState().beginAnswer(question, "line", "auto-1");
     useStreamStore.getState().startStream("Assist", "m", "p", { requestId: "auto-1" });
     useQuestionStore.getState().setAutoAnswer(ref({ requestId: "auto-1" }));
     vi.mocked(cancelGeneration).mockImplementation(async () => useStreamStore.getState().endStream(0));

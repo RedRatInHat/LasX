@@ -7,6 +7,7 @@
 // Stopped automatic answers aren't kept. Logs carry counts and timings only.
 
 import { cancelGeneration } from "./ipc";
+import { settleLiveRequest } from "./liveStream";
 import { logToFile } from "./logger";
 import { runUserAction } from "./userAction";
 import { captureForRequest } from "./assistCapture";
@@ -14,11 +15,13 @@ import { requestToggles } from "../stores/assistSourcesStore";
 import type { ImageAttachment, SelectionAbout, TurnSignal } from "./types";
 import { useQuestionStore, type AutoAnswerRef } from "../stores/questionStore";
 import { useStreamStore } from "../stores/streamStore";
+import { useMeetingStore } from "../stores/meetingStore";
 import { useConfigStore } from "../stores/configStore";
-import { beginLiveRequest, type AskDraft } from "./liveRequest";
+import { beginLiveRequest, LiveRequestError, type LiveRequest, type AskDraft } from "./liveRequest";
 import { canAttachImages } from "./imageAttachments";
 import { isBackendCode } from "./backendMessage";
-import { liveImageTier } from "./liveAgent";
+import { targetsAnswer } from "./liveAgent";
+import i18n from "../i18n";
 
 /** Longest wait for a stopped answer to let go before the next one starts. */
 export const RELEASE_WAIT_MS = 2000;
@@ -82,17 +85,23 @@ export function answerRunning(): boolean {
   return stream.isStreaming || stream.phase === "sending";
 }
 
-/**
- * Stops `ref` if it's still running, without keeping it. Resolves once it has
- * let go, at most RELEASE_WAIT_MS later, so the next answer isn't refused.
- */
-export async function stopAutoAnswer(ref: AutoAnswerRef): Promise<void> {
+/** Stop exactly the generation the user selected. */
+export async function stopLiveRequest(requestId: string, discard = false): Promise<void> {
   const stream = useStreamStore.getState();
-  if (!stream.isRunning(ref.requestId)) return;
-  stream.discardRequest(ref.requestId);
-  await cancelGeneration(ref.requestId).catch(() => {});
-  // Stopped while still sending: no end event will settle the progress.
-  useStreamStore.getState().clearPending(ref.requestId);
+  if (!stream.isRunning(requestId)) return;
+  // Invalidate preparation synchronously. The native stop can race dispatch
+  // in either direction, but may never cancel the next request.
+  if (discard || stream.pendingRequestId === requestId) stream.discardRequest(requestId);
+  const owner = stream.requestOrigin?.meetingId ?? useMeetingStore.getState().activeMeeting?.id;
+  await (owner ? cancelGeneration(requestId, owner) : cancelGeneration(requestId));
+  // The IPC acknowledgement and the stream-end event travel independently.
+  // A late end is idempotent, including when the next request already started.
+  settleLiveRequest(requestId, { kind: "cancelled", latencyMs: 0 });
+}
+
+export async function stopAutoAnswer(ref: AutoAnswerRef): Promise<void> {
+  if (!useStreamStore.getState().isRunning(ref.requestId)) return;
+  await stopLiveRequest(ref.requestId, true).catch(() => {});
   await Promise.race([ref.done, new Promise((resolve) => setTimeout(resolve, RELEASE_WAIT_MS))]);
 }
 
@@ -129,21 +138,35 @@ export function runYourAction(
   mode: string, question?: string, images?: ImageAttachment[], about?: SelectionAbout,
   draft?: AskDraft,
 ): Promise<void> {
-  const request = beginLiveRequest(mode, { manual: true, history: draft?.history });
-  const { agent, history, provider } = request;
+  return submitManual(beginLiveRequest(mode, { manual: true, history: draft?.history }), question, images, about, draft?.fromHistory);
+}
+
+export function submitManual(
+  request: LiveRequest, question?: string, images?: ImageAttachment[], about?: SelectionAbout,
+  fromHistory = false,
+): Promise<void> {
+  const { mode, agent, history, provider } = request;
   const sources = requestToggles();
   // Voice Ask has no composer. An explicit list, including [], is authoritative.
   const reuse = mode === "AskQuestion" && !about && images === undefined &&
-    history.snapshot?.provider === provider && canAttachImages(useConfigStore.getState(), liveImageTier());
+    history.snapshot?.provider === provider && canAttachImages(useConfigStore.getState(), request.tier);
   const attachments = reuse ? history.snapshot?.images : images;
+  const needsAnswer = !about && targetsAnswer(mode) && !history.turns.length;
+  // A queued transformation cannot acquire an unseen answer while waiting.
+  const incomplete = needsAnswer && answerRunning();
   return inTurn(async () => {
     request.validate(!!request.source || !!attachments?.length);
+    // A transformation needs a stable subject before it displaces another
+    // request. A completed history tab remains usable while a new answer runs.
+    if (incomplete || (needsAnswer && answerRunning())) {
+      throw new LiveRequestError(i18n.t("backend:ai.generationRunning"));
+    }
     if (autoAnswerRunning()) await makeWayForYou(agent && mode === "Assist" ? question : undefined);
     const frames = request.source ? await captureForRequest(request, answerRunning()) : attachments;
     const answer = runUserAction(mode, question, {
       request,
       ...(frames?.length ? { images: frames } : {}),
-      ...(reuse || draft?.fromHistory ? { fromHistory: true } : {}),
+      ...(reuse || fromHistory ? { fromHistory: true } : {}),
       ...(sources ? { sources } : {}),
       ...(about ? { about } : {}),
     });
@@ -176,7 +199,7 @@ export function inTurn<T>(task: () => T | Promise<T>): Promise<T> {
   return result;
 }
 
-const counts = { early: 0, kept: 0, withdrawn: 0, answered: 0, held: 0, stoppedForYou: 0 };
+const counts = { early: 0, kept: 0, withdrawn: 0, started: 0, held: 0, stoppedForYou: 0 };
 type AutoAnswerEvent = keyof typeof counts;
 
 /** One log line per event, with running totals; never any transcript text. */

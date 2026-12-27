@@ -1,7 +1,8 @@
 import { useEffect } from "react";
-import { onMeetingAiCheck, onStreamEnd, onWindowMeetingEnded } from "../lib/events";
+import { onMeetingAiCheck, onWindowMeetingEnded } from "../lib/events";
 import { clearMeetingAiCheck, showMeetingAiCheck } from "../lib/meetingAiCheck";
 import { useMeetingStore } from "../stores/meetingStore";
+import { useStreamStore } from "../stores/streamStore";
 
 /**
  * The notice of the background AI check (see `lib/meetingAiCheck.ts`), in every window. It goes away
@@ -15,7 +16,9 @@ export function useMeetingAiCheckNotice(): void {
       pending.then((unlisten) => (alive ? unlisteners.push(unlisten) : unlisten())).catch(() => {});
     };
     add(onMeetingAiCheck((event) => showMeetingAiCheck(event, () => useMeetingStore.getState().openSettings("llm"))));
-    add(onStreamEnd((event) => { if (!event.cancelled) clearMeetingAiCheck(); }));
+    unlisteners.push(useStreamStore.subscribe((state, previous) => {
+      if (state.currentId && state.currentId !== previous.currentId) clearMeetingAiCheck();
+    }));
     add(onWindowMeetingEnded(clearMeetingAiCheck));
     return () => {
       alive = false;

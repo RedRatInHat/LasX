@@ -11,9 +11,9 @@ import { useConfigStore } from "../stores/configStore";
 import { isMacPlatform } from "../lib/shortcutLabel";
 import { useStealthSupported } from "../lib/stealthSupport";
 import { useMeetingStore } from "../stores/meetingStore";
-import { cancelGeneration, cancelScreenPicker, readScreenText } from "../lib/ipc";
+import { cancelScreenPicker, readScreenText } from "../lib/ipc";
 import { backendTextNow } from "../lib/backendMessage";
-import { runYourAction, useAutoAnswerRunning } from "../lib/autoAnswer";
+import { runYourAction, stopLiveRequest, useAutoAnswerRunning } from "../lib/autoAnswer";
 import { AskImageChips, askPlaceholder, useAskImages } from "./AskImages";
 import { imageRefusal } from "../lib/imageAttachments";
 import { SCREENSHOT_EVENT, captureScreenIntoAsk, screenPickerHint, takePendingScreenshots } from "../lib/screenCapture";
@@ -112,8 +112,10 @@ export function ModeButtons() {
   const handleClick = useCallback(
     (mode: string) => {
       if (isStreaming) {
-        if (streaming && currentMode === mode) {
-          cancelGeneration().catch(() => showToast(t("modeButtons.cancelFailed"), "error"));
+        if (currentMode === mode) {
+          const { pendingRequestId, streamRequestId } = useStreamStore.getState();
+          const id = pendingRequestId ?? streamRequestId;
+          if (id) stopLiveRequest(id).catch(() => showToast(t("modeButtons.cancelFailed"), "error"));
           return;
         }
         if (locked) return;
@@ -127,7 +129,7 @@ export function ModeButtons() {
       if ((SELECTION_MODES as readonly string[]).includes(mode) && askAboutSelection(mode)) return;
       runYourAction(mode).catch((err) => showToast(err instanceof Error ? err.message : t("modeButtons.generateFailed"), "error"));
     },
-    [isStreaming, locked, streaming, currentMode, t]
+    [isStreaming, locked, currentMode, t]
   );
 
   const {
@@ -145,7 +147,7 @@ export function ModeButtons() {
     remove: removeAskImage,
     removeSent: removeSentImages,
     clear: clearAskImages,
-  } = useAskImages(askInputVisible, !!askInputText);
+  } = useAskImages(askInputVisible && !locked, !!askInputText);
 
   // The overlay stays mounted between meetings: each meeting starts with an
   // empty Ask box (no leftover text or screenshots from the last one).
@@ -269,7 +271,7 @@ export function ModeButtons() {
       draft: { history: askHistory, fromHistory },
       fallbackError: t("modeButtons.sendFailed"),
       onSending: setAskSending,
-      onSent: () => { if (!fromHistory) removeSentImages(carried); },
+      onSent: () => removeSentImages(fromHistory ? [] : carried),
       // A failed send keeps the typed text and the images, to send again.
       onFailed: (typed) => setAskInputText((current) => current || typed),
     });

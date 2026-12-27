@@ -5,7 +5,7 @@ import { displayedAnswer, useStreamStore } from "../stores/streamStore";
 import { isCliAgent, resolveListedModel } from "./cliAgents";
 import { DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { imageRefusal } from "./imageAttachments";
-import { liveImageTier, requestForAction } from "./liveAgent";
+import { liveTier, requestForAction, targetsAnswer } from "./liveAgent";
 import type { LiveDialogue, LiveTurnOrigin } from "./types";
 
 /** A projection of streamStore, not a second history. Only the selected turn
@@ -18,7 +18,7 @@ export interface LiveHistory {
 
 export function selectLiveHistory(mode: string): LiveHistory {
   const meetingId = useMeetingStore.getState().activeMeeting?.id;
-  const target = mode === "Shorten" || mode === "FollowUp";
+  const target = targetsAnswer(mode);
   if (!meetingId || (!target && mode !== "Assist" && mode !== "AskQuestion")) {
     return { meetingId, turns: [] };
   }
@@ -49,13 +49,15 @@ export function meetingGuard(history?: LiveHistory) {
 
 export class LiveRequestError extends Error {}
 
-function recipient() {
+function recipient(tier: ReturnType<typeof liveTier>) {
   const { llmProvider, llmModel, cliAgentConfigs, cliAgentModels } = useConfigStore.getState();
   if (!isCliAgent(llmProvider)) return JSON.stringify([llmProvider, llmModel]);
-  const tier = liveImageTier();
-  const selected = cliAgentConfigs?.[llmProvider]?.[tier] ?? "";
+  const config = cliAgentConfigs?.[llmProvider];
+  const selected = config?.[tier] ?? "";
+  const effort = tier === "deep_model" ? config?.deep_effort : config?.fast_effort;
+  const thinking = tier === "deep_model" ? config?.deep_thinking : config?.fast_thinking;
   const model = resolveListedModel(cliAgentModels?.[llmProvider], selected, llmProvider);
-  return JSON.stringify([llmProvider, tier, selected, model?.resolved_model]);
+  return JSON.stringify([llmProvider, tier, selected, model?.resolved_model, effort, thinking]);
 }
 
 /** Freeze the destination before queuing. Even Interview (no agent) is an
@@ -71,23 +73,24 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
     last: useStreamStore.getState().lastUserRequest,
     at: Date.now(),
   };
-  const target = recipient();
+  const tier = liveTier(mode, agent);
+  const target = recipient(tier);
   const manualAssist = options.manual && mode === "Assist";
   const source = manualAssist ? useMeetingStore.getState().assistSource : null;
   const isCurrent = () => {
     const meeting = useMeetingStore.getState();
     return sameMeeting() && agent === requestForAction(mode)
       && (!agent || (agent.meetingId === meetingId && agent.provider === provider))
-      && (!manualAssist || source === meeting.assistSource) && recipient() === target;
+      && (!manualAssist || source === meeting.assistSource) && recipient(tier) === target;
   };
   const validate = (withImages = false) => {
     if (!isCurrent()) throw new LiveRequestError(i18n.t("images:assist.changed"));
     if (withImages) {
-      const refusal = imageRefusal(useConfigStore.getState(), liveImageTier());
+      const refusal = imageRefusal(useConfigStore.getState(), tier);
       if (refusal) throw new LiveRequestError(refusal);
     }
   };
-  return { mode, history, scope, provider, agent, source, sameMeeting, isCurrent, validate };
+  return { id: crypto.randomUUID(), mode, history, scope, provider, agent, source, tier, sameMeeting, isCurrent, validate };
 }
 
 export type LiveRequest = ReturnType<typeof beginLiveRequest>;

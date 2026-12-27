@@ -50,7 +50,7 @@ export function useAskImages(visible: boolean, hasText: boolean) {
   const [history, setHistory] = useState<LiveHistory>();
   const [omitted, setOmitted] = useState<number[] | null>(null);
   useLayoutEffect(() => {
-    if (visible && !history) setHistory(selectLiveHistory("AskQuestion"));
+    if (visible && !sending && !history) setHistory(selectLiveHistory("AskQuestion"));
     if (!visible && !sending && !hasText && !images.length && !preparing) {
       setHistory(undefined);
       setOmitted(null);
@@ -146,6 +146,10 @@ export function useAskImages(visible: boolean, hasText: boolean) {
    * one attached while the request was on its way stays.
    */
   const removeSent = useCallback((sent: ImageAttachment[]) => {
+    // Only this successfully submitted draft is consumed. A queued file
+    // belongs to the next draft, bound when its composer actually opens.
+    setHistory(undefined);
+    setOmitted(null);
     if (sent.length === 0) return;
     count.current = Math.max(0, count.current - sent.length);
     setImages((prev) => prev.filter((image) => !sent.includes(image)));

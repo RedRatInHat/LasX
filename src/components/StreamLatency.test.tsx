@@ -1,12 +1,12 @@
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Handler = (payload: unknown) => void;
 const { handlers, register } = vi.hoisted(() => {
   const handlers: Record<string, Handler> = {};
   const register = (name: string) => (handler: Handler) => {
-    handlers[name] = handler;
+    handlers[name] = (event) => handler({ meeting_id: "live", ...(event as object) });
     return Promise.resolve(() => {
       delete handlers[name];
     });
@@ -21,17 +21,21 @@ vi.mock("../lib/events", () => ({
   onStreamEnd: register("end"),
   onStreamError: register("error"),
   onStreamSources: register("sources"),
+  onStreamActivity: register("activity"),
 }));
 
 import { StreamLatency } from "./StreamLatency";
 import { useStreamStore } from "../stores/streamStore";
-import { resetStreamTimingForTests } from "../stores/streamTimingStore";
+import { useStreamBuffer } from "../hooks/useStreamBuffer";
+import { useMeetingStore } from "../stores/meetingStore";
+import type { Meeting } from "../lib/types";
 
 describe("StreamLatency (footer)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    resetStreamTimingForTests();
-    useStreamStore.setState({ isStreaming: false, latencyMs: null });
+    useStreamStore.getState().resetForMeeting();
+    useMeetingStore.setState({ activeMeeting: { id: "live" } as Meeting });
+    renderHook(() => useStreamBuffer());
   });
 
   afterEach(() => {
@@ -49,7 +53,7 @@ describe("StreamLatency (footer)", () => {
     await act(async () => {});
     act(() => {
       handlers.start({ mode: "Assist", request_id: "r1" });
-      useStreamStore.setState({ isStreaming: true, latencyMs: null });
+      handlers.start({ mode: "Assist", meeting_id: "old", request_id: "stale" });
     });
     act(() => vi.advanceTimersByTime(2_300));
     expect(screen.getByTestId("stream-latency")).toHaveTextContent("Thinking 2.3 s");
@@ -68,7 +72,7 @@ describe("StreamLatency (footer)", () => {
         cancelled: false,
         usage: { input_tokens: 1, cache_read_tokens: 0, cache_write_tokens: 0, output_tokens: 1, thinking_tokens: 0, cost_usd: null, first_token_ms: 640 },
       });
-      useStreamStore.setState({ isStreaming: false, latencyMs: 31_189 });
+      handlers.end({ request_id: "r1", meeting_id: "old", latency_ms: 1 });
     });
     const el = screen.getByTestId("stream-latency");
     expect(el).toHaveTextContent("31 s");
@@ -82,8 +86,10 @@ describe("StreamLatency (footer)", () => {
     render(<StreamLatency />);
     await act(async () => {});
     act(() => {
+      handlers.start({ mode: "Assist", request_id: "r2" });
+      handlers.token({ request_id: "r2", token: "OK" });
+      handlers.end({ request_id: "r2", latency_ms: 850 });
       handlers.start({ mode: "MeetingSummary", request_id: "past" });
-      useStreamStore.setState({ isStreaming: false, latencyMs: 850 });
     });
     expect(screen.getByTestId("stream-latency")).toHaveTextContent("850 ms");
   });

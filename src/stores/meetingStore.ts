@@ -561,7 +561,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     if (meeting) {
       try {
         const { cancelGeneration } = await import("../lib/ipc");
-        await cancelGeneration();
+        await cancelGeneration(undefined, meeting.id);
       } catch { /* nothing in flight */ }
       try {
         await ipcEndMeeting(meeting.id);

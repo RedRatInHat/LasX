@@ -248,7 +248,7 @@ pub fn tier_for(mode: &str, scope: &SessionScope, cfg: &ClaudeCliConfig) -> Tier
         return Tier::Fast;
     }
     match scope {
-        SessionScope::Live(_) if mode == "Recap" => Tier::Deep,
+        SessionScope::Live(_) if super::live_agent::ACTIONS.deep_actions.iter().any(|m| m == mode) => Tier::Deep,
         SessionScope::Live(_) | SessionScope::Utility => Tier::Fast,
         SessionScope::Past(_) => Tier::Deep,
         // Notes and the brief default to the cheapest tier; a chat to the better one.

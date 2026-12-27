@@ -11,7 +11,8 @@ describe("questionStore: the same words from another person", () => {
   it("a known different speaker asking the same thing gets a new card", () => {
     const s = useQuestionStore.getState();
     s.addQuestion(q("What is the budget?", "alice"), "seg-1");
-    useQuestionStore.getState().markAssisted(0);
+    s.beginAnswer(q("What is the budget?", "alice"), "seg-1", "alice-1");
+    s.settleRequest("alice-1", true);
     useQuestionStore.getState().addQuestion(q("What is the budget?", "bob"), "seg-2");
     const qs = useQuestionStore.getState().questions;
     expect(qs).toHaveLength(2);

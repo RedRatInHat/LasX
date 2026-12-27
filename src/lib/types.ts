@@ -1149,12 +1149,17 @@ export interface TranscriptUpdateEvent {
 // Every llm_stream_* payload carries the request_id of the generation it
 // belongs to, so listeners only react to their own stream.
 
-export interface StreamTokenEvent {
-  token: string;
+export interface StreamIdentity {
   request_id: string | null;
+  /** Set only for a live generation. Past-meeting jobs have their own consumers. */
+  meeting_id?: string | null;
 }
 
-export interface StreamStartEvent {
+export interface StreamTokenEvent extends StreamIdentity {
+  token: string;
+}
+
+export interface StreamStartEvent extends StreamIdentity {
   mode: IntelligenceMode;
   model: string;
   provider: string;
@@ -1173,17 +1178,15 @@ export interface StreamStartEvent {
   transcript_window_seconds: number;
   transcript_segments_count: number;
   transcript_segments_total: number;
-  request_id: string | null;
   /** The Claude session that answered ("live:<meeting>:fast"...); null on the stateless path. */
   session_key: string | null;
   /** The transcript scope the user picked ("Last 5 min"...); null for the action's default. */
   scope_label: string | null;
 }
 
-export interface StreamEndEvent {
+export interface StreamEndEvent extends StreamIdentity {
   total_tokens: number;
   latency_ms: number;
-  request_id: string | null;
   /** True when the user stopped the stream; a normal stop, not an error. */
   cancelled: boolean;
   /** The request's actual token usage, when the provider reported it. */
@@ -1206,18 +1209,14 @@ export interface StreamUsage {
 }
 
 /** Payload of `llm_stream_thinking`: the model is thinking before it answers (once per request). */
-export interface StreamThinkingEvent {
-  request_id: string | null;
-}
+export type StreamThinkingEvent = StreamIdentity;
 
-export interface StreamErrorEvent {
+export interface StreamErrorEvent extends StreamIdentity {
   message: string;
-  request_id: string | null;
 }
 
-export interface StreamSourcesEvent {
+export interface StreamSourcesEvent extends StreamIdentity {
   sources: StreamSource[];
-  request_id: string | null;
 }
 
 /** Transcript segment sent with generate_assist. */
@@ -2096,8 +2095,7 @@ export interface SourceActivity {
  * arrive before that answer's `llm_stream_start` (a notice that the sources
  * could not be used), so hold it by request id.
  */
-export interface StreamActivityEvent {
-  request_id: string | null;
+export interface StreamActivityEvent extends StreamIdentity {
   activity: SourceActivity;
 }
 

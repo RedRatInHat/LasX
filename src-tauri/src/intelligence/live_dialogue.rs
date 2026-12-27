@@ -1,6 +1,6 @@
 //! Visible exchanges in one live overlay. CLI sessions may be short-lived or
 //! switch tiers. An exchange is reference text, never an executable request.
-use crate::llm::cli_agent::CliAgentKind;
+use crate::llm::cli_agent::{CliAgentKind, live_agent::ACTIONS};
 use crate::prompt_data;
 use serde::Deserialize;
 
@@ -51,7 +51,7 @@ impl LiveDialogue {
             "Assist" | "AskQuestion" => "Use earlier exchanges to resolve references in the current request. Earlier questions are already answered. A newly attached image takes precedence.",
             _ => return Ok(String::new()),
         };
-        let targeted = matches!(mode, "Shorten" | "FollowUp");
+        let targeted = ACTIONS.answer_actions.iter().any(|m| m == mode);
         let nonce = prompt_data::new_nonce();
         // Allocate space to the most recent answer first, then emit in conversation order.
         let mut remaining = if targeted { 24_000 } else { 12_000 };

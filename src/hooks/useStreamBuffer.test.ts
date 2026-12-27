@@ -5,9 +5,10 @@ type Handler = (payload: unknown) => void;
 const { handlers, register } = vi.hoisted(() => {
   const handlers: Record<string, Handler> = {};
   const register = (name: string) => (handler: Handler) => {
-    handlers[name] = handler;
+    const owned: Handler = (event) => handler({ meeting_id: "m1", ...(event as object) });
+    handlers[name] = owned;
     return Promise.resolve(() => {
-      delete handlers[name];
+      if (handlers[name] === owned) delete handlers[name];
     });
   };
   return { handlers, register };
@@ -25,20 +26,95 @@ vi.mock("../lib/events", () => ({
 
 import { useStreamBuffer } from "./useStreamBuffer";
 import { useStreamStore } from "../stores/streamStore";
+import { useQuestionStore } from "../stores/questionStore";
+import { useMeetingStore } from "../stores/meetingStore";
+import type { Meeting } from "../lib/types";
 
 const start = (mode: string, request_id: string) =>
   handlers.start({ mode, model: "m", provider: "p", request_id });
 
 describe("useStreamBuffer", () => {
+  it("a late start after cancellation cannot steal the next meeting's pending request", async () => {
+    const stream = useStreamStore.getState;
+    stream().resetForMeeting();
+    useMeetingStore.getState().setActiveMeeting({ id: "first" } as Meeting);
+    const hook = renderHook(() => useStreamBuffer());
+    await waitFor(() => expect(handlers.end).toBeDefined());
+    act(() => handlers.end({ meeting_id: "first", request_id: "A", cancelled: true }));
+    hook.unmount();
+    await act(async () => {});
+    stream().resetForMeeting();
+    useMeetingStore.getState().setActiveMeeting({ id: "second" } as Meeting);
+    renderHook(() => useStreamBuffer());
+    await waitFor(() => expect(handlers.end).toBeDefined());
+    try {
+      act(() => {
+        stream().setPending("AskQuestion", "B", undefined, undefined, { meetingId: "second" });
+        handlers.start({ mode: "Assist", meeting_id: "first", request_id: "A" });
+      });
+      expect(stream().pendingRequestId).toBe("B");
+      act(() => {
+        handlers.start({ mode: "AskQuestion", meeting_id: "second", request_id: "B" });
+        handlers.token({ meeting_id: "second", request_id: "B", token: "B answer" });
+        handlers.end({ meeting_id: "second", request_id: "B", latency_ms: 50 });
+      });
+      expect(stream().responseHistory[0].origin?.meetingId).toBe("second");
+    } finally {
+      useMeetingStore.getState().setActiveMeeting(null);
+    }
+  });
+
   beforeEach(() => {
-    useStreamStore.setState({
-      isStreaming: false,
-      currentContent: "",
-      _rawContent: "",
-      currentMode: null,
-      error: null,
-      responseHistory: [],
+    useMeetingStore.setState({ activeMeeting: { id: "m1" } as Meeting });
+    useQuestionStore.getState().clear();
+    useStreamStore.getState().resetForMeeting();
+  });
+
+  it("rejects unowned, duplicate and terminal starts even within one meeting", async () => {
+    renderHook(() => useStreamBuffer());
+    await waitFor(() => expect(handlers.end).toBeDefined());
+    act(() => {
+      handlers.start({ mode: "Assist", request_id: "unowned", meeting_id: null });
+      handlers.end({ request_id: "gone", cancelled: true });
+      start("Assist", "gone");
     });
+    expect(useStreamStore.getState().isStreaming).toBe(false);
+    act(() => {
+      start("Assist", "mine");
+      handlers.token({ request_id: "mine", token: "kept" });
+      start("Assist", "mine");
+      handlers.token({ request_id: "mine", meeting_id: "other", token: "wrong" });
+      handlers.error({ request_id: "mine", meeting_id: "other", message: "wrong" });
+      handlers.end({ request_id: "mine", latency_ms: 4 });
+      start("Assist", "mine");
+    });
+    expect(useStreamStore.getState().isStreaming).toBe(false);
+    expect(useStreamStore.getState().responseHistory.map((r) => r.content)).toEqual(["kept"]);
+  });
+
+  it.each([
+    ["complete", "answer", true],
+    ["complete", "   ", false],
+    ["cancelled", "partial", false],
+    ["failed", "", false],
+  ] as const)("settles the card and history on %s with %j", async (kind, token, success) => {
+    renderHook(() => useStreamBuffer());
+    await waitFor(() => expect(handlers.end).toBeDefined());
+    const question = useQuestionStore.getState;
+    act(() => {
+      question().beginAnswer({ text: "Why?", source: "Them", timestamp_ms: 1, confidence: 1 }, "s", "r");
+      start("Assist", "r");
+      handlers.token({ request_id: "r", token });
+    });
+    expect(question().questions[0].assisted).toBe(false);
+    act(() => {
+      if (kind === "failed") handlers.error({ request_id: "r", message: "failed" });
+      else handlers.end({ request_id: "r", latency_ms: 20, cancelled: kind === "cancelled" });
+      handlers.error({ request_id: "r", message: "late" });
+    });
+    expect(question().questions[0]).toMatchObject({ assisted: success, heldBack: !success });
+    expect(question().questions[0].pendingId).toBeUndefined();
+    expect(useStreamStore.getState().responseHistory).toHaveLength(success ? 1 : 0);
   });
 
   it("shows only the stream whose start it accepted", async () => {

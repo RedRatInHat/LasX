@@ -1,7 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { inTurn, runYourAction } from "../lib/autoAnswer";
+import { inTurn, runYourAction, stopAutoAnswer } from "../lib/autoAnswer";
+import { ASK_TOGGLE_EVENT } from "../lib/hotkeys";
+import { deliverScreenshot } from "../lib/screenCapture";
+import { useQuestionStore } from "../stores/questionStore";
 import { beginLiveRequest } from "../lib/liveRequest";
 import { sendAsk } from "./sendAsk";
 import { runUserAction } from "../lib/userAction";
@@ -37,6 +40,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useQuestionStore.getState().clear();
   vi.unstubAllGlobals();
   stream().resetForMeeting();
   useLiveAgent.setState({ access: null });
@@ -101,6 +105,155 @@ function holdQueue() {
   const pending = inTurn(() => gate);
   return async () => { release(); await pending; };
 }
+
+function startAutomatic() {
+  useLiveAgent.setState({ access: null });
+  const request = beginLiveRequest("Assist");
+  const requestId = request.id;
+  const done = runUserAction("Assist", "Early?", { request })
+    .catch(() => {});
+  const ref = { requestId, segmentId: "line", question: "Early?", early: true, done };
+  useQuestionStore.getState().setAutoAnswer(ref);
+  return ref;
+}
+
+it("withdraws an early answer during transcript preparation before it can reach IPC", async () => {
+  const ref = startAutomatic();
+  expect(stream().pendingRequestId).toBe(ref.requestId);
+  await stopAutoAnswer(ref);
+  await ref.done;
+  expect(sent).toEqual([]);
+  expect(stream().phase).toBe("idle");
+});
+
+it("submits just the manual answer when it takes over during preparation", async () => {
+  const ref = startAutomatic();
+  await runYourAction("Assist", "Manual");
+  await ref.done;
+  expect(sent.map((r) => r.requestId)).toEqual([expect.not.stringMatching(/^early$/)]);
+  expect(stream().pendingRequestId).toBe(sent[0].requestId);
+});
+
+it("binds a shortcut opened during generation to the answer visible when Ask appears", async () => {
+  render(<ModeButtons />);
+  await act(async () => { await runYourAction("AskQuestion", "First", [frame]); });
+  act(() => {
+    stream().startStream("AskQuestion", "model", "codex_cli", { requestId: sent[0].requestId });
+    stream().appendToken("First answer");
+    window.dispatchEvent(new CustomEvent(ASK_TOGGLE_EVENT, { detail: "focus" }));
+  });
+  expect(screen.queryByLabelText("Ask a question")).toBeNull();
+  act(() => stream().endStream(20));
+  expect(screen.getByText("From history")).toBeInTheDocument();
+  await submitQuestion("Another detail?");
+  expect(sent[1].images).toEqual([frame]);
+  expect(sent[1].dialogue?.turns[0].answer).toBe("First answer");
+});
+
+it("keeps a queued screenshot for the next draft and advances its dialogue after success", async () => {
+  await runYourAction("AskQuestion", "First", [frame]);
+  finish("First answer");
+  let resolve!: () => void;
+  const waiting = new Promise<void>((done) => { resolve = done; });
+  mockIPC((cmd, args) => {
+    if (cmd === "generate_assist") {
+      sent.push(args as typeof sent[number]);
+      return waiting;
+    }
+  }, { shouldMockEvents: true });
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 10, height: 10, close() {} }));
+  render(<ModeButtons />);
+  fireEvent.click(screen.getByRole("button", { name: /^Ask/ }));
+  await submitQuestion("Second");
+  act(() => stream().startStream("AskQuestion", "model", "codex_cli", { requestId: sent[1].requestId }));
+  await act(async () => deliverScreenshot(new File([new Uint8Array([2])], "new.png", { type: "image/png" })));
+  await act(async () => {
+    stream().appendToken("Second answer");
+    stream().endStream(20);
+    resolve();
+    await waiting;
+  });
+  expect(await screen.findByAltText("Attached image 1")).toHaveAttribute("src", "data:image/png;base64,Ag==");
+  await submitQuestion("Third");
+  expect(sent[2].images).toEqual([changed]);
+  expect(sent[2].dialogue?.turns.map((t) => t.answer)).toEqual(["Second answer", "First answer"]);
+});
+
+async function streamingAutomatic() {
+  await runYourAction("AskQuestion", "First", [frame]);
+  finish("Previous unrelated answer");
+  const ref = startAutomatic();
+  await ref.done;
+  stream().startStream("Assist", "model", "codex_cli", { requestId: ref.requestId });
+  stream().appendToken("Still writing");
+  mockIPC((cmd, args) => {
+    if (cmd === "cancel_generation") stream().endStream(5);
+    if (cmd === "generate_assist") sent.push(args as typeof sent[number]);
+  }, { shouldMockEvents: true });
+}
+
+it("does not withdraw the only subject of a queued answer transformation", async () => {
+  await streamingAutomatic();
+  await expect(runYourAction("Shorten")).rejects.toThrow();
+  expect(sent).toHaveLength(2);
+  expect(stream().isStreaming).toBe(true);
+});
+
+it("keeps the target fixed even when the answer finishes inside the decision queue", async () => {
+  await streamingAutomatic();
+  const release = holdQueue();
+  const outcome = runYourAction("FollowUp").then(() => "sent", () => "refused");
+  stream().endStream(15);
+  await release();
+  expect(await outcome).toBe("refused");
+  expect(sent).toHaveLength(2);
+  expect(stream().responseHistory[0].content).toBe("Still writing");
+});
+
+it("does not send an empty transformation from the Shorten button while Auto-Answer writes", async () => {
+  await streamingAutomatic();
+  render(<ModeButtons />);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Short/ }));
+    await inTurn(() => {});
+  });
+  expect(sent).toHaveLength(2);
+  expect(stream().isStreaming).toBe(true);
+  act(() => stream().endStream(20));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Short/ })); });
+  expect(sent[2].dialogue?.turns[0].answer).toBe("Still writing");
+});
+
+it("pins the actual recipient of each action, independent of the image tier", async () => {
+  const { cliAgentConfigs } = useConfigStore.getState();
+  const change = (tier: "fast_model" | "deep_model", value: string) => {
+    const configs = useConfigStore.getState().cliAgentConfigs;
+    useConfigStore.setState({ cliAgentConfigs: { ...configs, codex_cli: { ...configs.codex_cli, [tier]: value } } });
+  };
+  try {
+    const access = useLiveAgent.getState().access!;
+    useLiveAgent.setState({ access: null });
+    change("fast_model", "fast");
+    change("deep_model", "deep");
+    const results: boolean[] = [];
+    for (const mode of ["Recap", "Shorten"]) {
+      if (mode === "Shorten") {
+        useLiveAgent.setState({ access: { ...access, request: { ...access.request, mode: "autonomous" } } });
+      }
+      for (const tier of ["deep_model", "fast_model"] as const) {
+        const release = holdQueue();
+        const pending = runYourAction(mode).then(() => true, () => false);
+        change(tier, mode + tier);
+        await release();
+        results.push(await pending);
+        if (stream().phase === "sending") finish("Response");
+      }
+    }
+    expect(results).toEqual([false, true, true, false]);
+  } finally {
+    useConfigStore.setState({ cliAgentConfigs });
+  }
+});
 
 it("never hands a queued Interview draft and its pasted pixels to another meeting", async () => {
   useLiveAgent.setState({ access: null });
@@ -187,7 +340,7 @@ it("keeps the chosen answer and its images together when Auto-Answer finishes du
   const text = "What is at the top?";
   fireEvent.change(screen.getByLabelText("Ask a question"), { target: { value: text } });
   await act(async () => {
-    await runUserAction("Assist", "Another topic?", { requestId: "auto", request: beginLiveRequest("Assist") });
+    await runUserAction("Assist", "Another topic?", { request: beginLiveRequest("Assist") });
   });
   act(() => finish("Other speaker"));
   const input = screen.getByLabelText("Ask a question");
@@ -283,7 +436,7 @@ it("reuses the exact pinned frames for another question, but never for automatic
   finish("One topic");
   const id = stream().currentId!;
   stream().pinResponse(id);
-  await runUserAction("Assist", "Automatic?", { requestId: "automatic" });
+  await runUserAction("Assist", "Automatic?");
   expect(sent[1].images).toBeUndefined();
   finish("Auto");
   stream().setResponseTab(`pinned-${id}`);

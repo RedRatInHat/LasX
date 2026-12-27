@@ -92,6 +92,9 @@ interface StreamState {
   isRunning: (requestId: string) => boolean;
   /** When `requestId` ends, drop it: not kept in History, not left on screen. */
   discardRequest: (requestId: string) => void;
+  /** Admission after the last await, including a stop before native registration. */
+  canDispatch: (requestId: string) => boolean;
+  canStart: (requestId: string) => boolean;
   setPhase: (phase: StreamPhase) => void;
   startStream: (mode: IntelligenceMode, model: string, provider: string, details?: StreamStartDetails) => void;
   setSources: (sources: StreamSource[]) => void;
@@ -100,7 +103,7 @@ interface StreamState {
    * request's `llm_stream_start`: it waits by request id until the stream starts.
    */
   addActivity: (requestId: string | null, activity: SourceActivity) => void;
-  endStream: (latencyMs: number) => void;
+  endStream: (latencyMs: number, cancelled?: boolean, firstTokenMs?: number | null) => void;
   setError: (error: string | null) => void;
   clearCurrent: () => void;
   pinResponse: (id: string) => void;
@@ -224,6 +227,14 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     return state.pendingRequestId === requestId || (state.isStreaming && state.streamRequestId === requestId);
   },
 
+  canDispatch: (requestId) => get().pendingRequestId === requestId && !discarded.has(requestId),
+
+  // The launcher mirrors streams requested by the overlay without its own click.
+  canStart: (requestId) => {
+    const state = get();
+    return !state.isStreaming && !discarded.has(requestId)
+      && (state.pendingRequestId === null || state.pendingRequestId === requestId);
+  },
   discardRequest: (requestId) => {
     discarded.add(requestId);
   },
@@ -290,7 +301,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     }
   },
 
-  endStream: (latencyMs) => {
+  endStream: (latencyMs, cancelled = false, firstTokenMs) => {
     const state = get();
     // Strip <think> tags from the final stored content
     const content = stripThinkTags(state._rawContent);
@@ -309,20 +320,23 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       source_chips: state.currentChips.length > 0 ? dedupeChips(state.currentChips) : undefined,
       source_notices: state.currentNotices.length > 0 ? state.currentNotices : undefined,
       total_ms: started !== null ? now - started : latencyMs,
-      first_token_ms: started !== null && state.firstTokenAt !== null ? state.firstTokenAt - started : undefined,
+      first_token_ms: firstTokenMs ?? (started !== null && state.firstTokenAt !== null ? state.firstTokenAt - started : undefined),
       scope_label: state.streamMeta?.scopeLabel ?? null,
       ...(state.requestAbout ? { about: state.requestAbout } : {}),
       ...(state.requestOrigin ? { origin: state.requestOrigin } : {}),
     };
     // A stream stopped before any words is nothing to keep, nor is one NexQ
     // stopped and asked to drop.
-    const dropped = state.streamRequestId !== null && discarded.delete(state.streamRequestId);
-    const keep = !dropped && content.trim().length > 0;
+    const dropped = state.streamRequestId !== null && discarded.has(state.streamRequestId);
+    // A partial manual stop can still be read on screen and in the log.
+    // Never offer it to the next action as a completed turn.
+    const keep = !cancelled && !dropped && content.trim().length > 0;
 
     set((s) => ({
       isStreaming: false,
       currentContent: dropped ? "" : content,
-      latencyMs,
+      ...(dropped ? { _rawContent: "", currentSources: [], ...NO_ACTIVITY } : {}),
+      latencyMs: keep ? latencyMs : null,
       ...IDLE_PROGRESS,
       currentId: keep ? response.id : null,
       responseHistory: keep ? [response, ...s.responseHistory].slice(0, RESPONSE_HISTORY_CAP) : s.responseHistory,

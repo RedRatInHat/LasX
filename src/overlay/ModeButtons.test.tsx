@@ -712,6 +712,17 @@ describe("ModeButtons while an answer runs", () => {
     expect(cancelGeneration).toHaveBeenCalledWith("auto-1");
   });
 
+  it("stops the pending request before the first token and addresses only its owner", async () => {
+    const state = useStreamStore.getState;
+    state().setPending("Assist", "before-start", undefined, undefined, { meetingId: "m1" });
+    render(<ModeButtons />);
+    fireEvent.click(button(/^Assist/));
+    expect(state().canDispatch("before-start")).toBe(false);
+    expect(cancelGeneration).toHaveBeenCalledWith("before-start", "m1");
+    await waitFor(() => expect(state().phase).toBe("idle"));
+    expect(runUserAction).not.toHaveBeenCalled();
+  });
+
   it("the running action's own button still just stops it", async () => {
     automaticAnswerRunning();
     render(<ModeButtons />);

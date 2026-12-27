@@ -1,3 +1,4 @@
+import policy from "./liveActions.json";
 import { create } from "zustand";
 import type { LLMProviderType, TranscriptSegment } from "./types";
 
@@ -38,9 +39,19 @@ export interface LiveAccess {
 // The active request belongs exclusively to the current meeting.
 export const useLiveAgent = create<{ access: LiveAccess | null }>(() => ({ access: null }));
 
-/** Same tier as live_agent::Request::tier. Both image entry points use this choice. */
+/** Live requests and capture controls use the same policy as Rust's
+ * manager::tier_for and live_agent::Request::tier. */
+export function liveTier(action: string, agent?: AgentRequest): "fast_model" | "deep_model" {
+  const deep = agent ? policy.deepAgents.includes(agent.mode) : policy.deepActions.includes(action);
+  return deep ? "deep_model" : "fast_model";
+}
+
 export function liveImageTier(access: LiveAccess | null = useLiveAgent.getState().access) {
-  return access?.request.mode === "autonomous" ? "deep_model" : "fast_model";
+  return liveTier("AskQuestion", access?.request);
+}
+
+export function targetsAnswer(action: string) {
+  return policy.answerActions.includes(action);
 }
 
 export function useLiveImageTier() {
@@ -48,7 +59,7 @@ export function useLiveImageTier() {
 }
 
 export function requestForAction(action: string): AgentRequest | undefined {
-  if (action !== "AskQuestion" && action !== "Assist") return;
+  if (!policy.agentActions.includes(action)) return;
   return useLiveAgent.getState().access?.request;
 }
 

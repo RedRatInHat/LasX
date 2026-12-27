@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Transcript event handlers the component subscribes, so a test can send lines.
 const listeners = vi.hoisted(() => ({
@@ -53,12 +53,18 @@ function setDefaults(defaults: Partial<GlobalDefaults>) {
 const setAutoTrigger = (on: boolean) => setDefaults({ autoTrigger: on });
 
 const initialProvider = useConfigStore.getState().llmProvider;
+beforeEach(() => {
+  vi.mocked(runUserAction).mockImplementation(async (_mode, _text, opts) => {
+    const id = opts?.request?.id;
+    if (id) useQuestionStore.getState().settleRequest(id, true);
+  });
+});
 afterEach(() => {
   cleanup();
   useMeetingStore.getState().setActiveMeeting(null);
   useConfigStore.setState({ llmProvider: initialProvider });
   vi.useRealTimers();
-  vi.mocked(runUserAction).mockReset().mockImplementation(() => Promise.resolve());
+  vi.mocked(runUserAction).mockReset();
   vi.mocked(cancelGeneration).mockClear();
   useQuestionStore.getState().clear();
   useLiveAgent.setState({ access: null });
@@ -89,7 +95,7 @@ async function settle() {
 function answersRunUntilStopped() {
   const running = new Map<string, () => void>();
   vi.mocked(runUserAction).mockImplementation((_mode, _q, opts) => {
-    const id = opts?.requestId ?? "?";
+    const id = opts?.request?.id ?? "?";
     useStreamStore.setState({ isStreaming: true, streamRequestId: id });
     return new Promise<void>((resolve) => running.set(id, resolve));
   });
@@ -100,7 +106,7 @@ function answersRunUntilStopped() {
 }
 
 const askedFor = () => vi.mocked(runUserAction).mock.calls.map((c) => c[1]);
-const requestOf = (n: number) => vi.mocked(runUserAction).mock.calls[n][2]?.requestId;
+const requestOf = (n: number) => vi.mocked(runUserAction).mock.calls[n][2]?.request?.id;
 
 describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)", () => {
   it("answers as soon as the provider says the speaker finished, with no quiet wait", async () => {
@@ -180,7 +186,6 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
     answersRunUntilStopped();
     useQuestionStore.getState().addQuestion(
       { text: "Which database did you pick?", confidence: 1, timestamp_ms: 1, source: "Them" }, "them_old");
-    useQuestionStore.getState().markAssisted(0);
     useQuestionStore.getState().holdBack("them_old", "Which database did you pick?");
     render(<QuestionDetector />);
     send(turnLine("What would you do first?", "end"));
@@ -225,13 +230,14 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
     send(turnLine(question, "end"));
     await settle();
     expect(runUserAction).toHaveBeenCalledWith("Assist", question, {
-      requestId: expect.any(String), request: expect.objectContaining({ agent: request, source: null }),
+      request: expect.objectContaining({ id: expect.any(String), agent: request, source: null }),
     });
     fireEvent.click(screen.getByText(/Где находится проект/));
     await settle();
     expect(cancelGeneration).not.toHaveBeenCalled();
     expect(runUserAction).toHaveBeenCalledTimes(1);
-    expect(useQuestionStore.getState().questions[0].assisted).toBe(true);
+    expect(useQuestionStore.getState().questions[0]).toMatchObject({ assisted: false, pendingId: requestOf(0) });
+    expect(screen.queryByText("Answered")).toBeNull();
   });
 
   it("a click that gets no answer stays a card to click, and says why", async () => {
@@ -260,6 +266,20 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
 });
 
 describe("Auto-Answer without turn signals (Deepgram Nova and the others)", () => {
+  it("returns a failed automatic question to the card without marking it answered or retrying it", async () => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    vi.mocked(runUserAction).mockRejectedValueOnce(new Error("Provider unavailable"));
+    useTranscriptStore.setState({ segments: [seg("What would you do first?")] });
+    render(<QuestionDetector />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS * 3); });
+    await settle();
+    expect(runUserAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Answered")).toBeNull();
+    expect(useQuestionStore.getState().questions[0]).toMatchObject({ assisted: false, heldBack: true });
+    expect(useQuestionStore.getState().autoAnswer).toBeNull();
+  });
+
   it.each(["assistant", "autonomous"] as const)("GigaAM silence triggers %s with the selected permission and working folder", async (mode) => {
     vi.useFakeTimers();
     setAutoTrigger(true);
@@ -273,7 +293,7 @@ describe("Auto-Answer without turn signals (Deepgram Nova and the others)", () =
     await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
     await settle();
     expect(runUserAction).toHaveBeenCalledExactlyOnceWith("Assist", question, {
-      requestId: expect.any(String), request: expect.objectContaining({ agent: request, source: null }),
+      request: expect.objectContaining({ id: expect.any(String), agent: request, source: null }),
     });
   });
 
@@ -593,7 +613,13 @@ describe("Personal sources and automatic answers", () => {
     });
   }
 
-  afterEach(() => {
+  beforeEach(() => {
+  vi.mocked(runUserAction).mockImplementation(async (_mode, _text, opts) => {
+    const id = opts?.request?.id;
+    if (id) useQuestionStore.getState().settleRequest(id, true);
+  });
+});
+afterEach(() => {
     useConfigStore.setState({ llmProvider: providerBefore });
     useMeetingStore.getState().setActiveMeeting(null);
     vi.mocked(captureAssistSource).mockReset();
@@ -664,7 +690,13 @@ describe("who asked", () => {
     speakers.ensureRemoteSpeaker("S2");
   }
 
-  afterEach(() => {
+  beforeEach(() => {
+  vi.mocked(runUserAction).mockImplementation(async (_mode, _text, opts) => {
+    const id = opts?.request?.id;
+    if (id) useQuestionStore.getState().settleRequest(id, true);
+  });
+});
+afterEach(() => {
     useSpeakerStore.getState().reset();
     useTranscriptStore.setState({ segments: [] });
   });

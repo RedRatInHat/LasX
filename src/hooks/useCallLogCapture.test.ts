@@ -6,9 +6,10 @@ type Handler = (payload: unknown) => void;
 const { handlers, register } = vi.hoisted(() => {
   const handlers: Record<string, Handler> = {};
   const register = (name: string) => (handler: Handler) => {
-    handlers[name] = handler;
+    const owned: Handler = (event) => handler({ meeting_id: "m1", ...(event as object) });
+    handlers[name] = owned;
     return Promise.resolve(() => {
-      delete handlers[name];
+      if (handlers[name] === owned) delete handlers[name];
     });
   };
   return { handlers, register };
@@ -85,6 +86,35 @@ describe("useCallLogCapture", () => {
     await act(async () => {});
     expect(handlers.end).toBeDefined();
   }
+
+  it("never shows or persists a late agent prompt from another meeting", async () => {
+    await mount();
+    act(() => {
+      start("old", { meeting_id: "previous", session_key: null, user_prompt: "belongs to previous" });
+      handlers.token({ meeting_id: "previous", request_id: "old", token: "old answer" });
+      handlers.end({ meeting_id: "previous", request_id: "old", cancelled: false });
+    });
+    expect(useCallLogStore.getState().entries).toEqual([]);
+    expect(ipc.saveMeetingAiInteractions).not.toHaveBeenCalled();
+  });
+
+  it("rejects late starts after stop and does not persist duplicate or unowned entries", async () => {
+    await mount();
+    act(() => {
+      handlers.end({ request_id: "A", cancelled: true });
+      start("A");
+      start("other", { meeting_id: null });
+      start("B");
+      start("B");
+      handlers.token({ request_id: "B", meeting_id: "m2", token: "wrong" });
+      handlers.token({ request_id: "B", token: "right" });
+      handlers.end({ request_id: "B", latency_ms: 30 });
+      start("B");
+    });
+    expect(useCallLogStore.getState().entries).toHaveLength(1);
+    expect(entry().responseContent).toBe("right");
+    expect(ipc.saveMeetingAiInteractions).toHaveBeenCalledTimes(1);
+  });
 
   it("does not fail a slow answer: tokens after 30 s still complete and persist it", async () => {
     await mount();

@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { useEffect } from "react";
+import { liveStreamFor } from "../lib/liveStream";
 import {
   onStreamStart,
   onStreamToken,
@@ -29,7 +30,10 @@ function isPersistable(e: LogEntry): boolean {
 }
 
 export function useCallLogCapture() {
+  const meetingId = useMeetingStore((s) => s.activeMeeting?.id);
   useEffect(() => {
+    if (!meetingId) return;
+    const stream = liveStreamFor(meetingId);
     const unlisteners: Array<Promise<() => void>> = [];
     // request_id → log entry id, kept until the stream's end or error.
     const entryIds = new Map<string, string>();
@@ -50,14 +54,13 @@ export function useCallLogCapture() {
         requestId,
         setTimeout(() => {
           timers.delete(requestId);
-          useCallLogStore.getState().markStalled(entryId);
+          if (stream.current()) useCallLogStore.getState().markStalled(entryId);
         }, STALL_TIMEOUT_MS)
       );
     };
 
     const persist = () => {
-      const meetingId = useMeetingStore.getState().activeMeeting?.id;
-      if (!meetingId) return;
+      if (!stream.current()) return;
       const interactions = useCallLogStore
         .getState()
         .entries.filter(isPersistable)
@@ -81,8 +84,8 @@ export function useCallLogCapture() {
 
     unlisteners.push(
       onStreamStart((event) => {
+        if (!stream.accepts(event) || entryIds.has(event.request_id)) return;
         const requestId = event.request_id;
-        if (!requestId) return;
         const id = crypto.randomUUID();
         entryIds.set(requestId, id);
 
@@ -136,7 +139,7 @@ export function useCallLogCapture() {
 
     unlisteners.push(
       onStreamToken((event) => {
-        if (!event.request_id) return;
+        if (!stream.accepts(event)) return;
         const entryId = entryIds.get(event.request_id);
         if (entryId) {
           clearStallTimer(event.request_id);
@@ -148,7 +151,7 @@ export function useCallLogCapture() {
     // Thinking proves the model is working: the stall clock starts over.
     unlisteners.push(
       onStreamThinking((event) => {
-        if (!event.request_id) return;
+        if (!stream.accepts(event)) return;
         const entryId = entryIds.get(event.request_id);
         if (entryId && timers.has(event.request_id)) armStallTimer(event.request_id, entryId);
       })
@@ -156,7 +159,7 @@ export function useCallLogCapture() {
 
     unlisteners.push(
       onStreamEnd((event) => {
-        if (!event.request_id) return;
+        if (!stream.finish(event)) return;
         clearStallTimer(event.request_id);
         const entryId = entryIds.get(event.request_id);
         if (!entryId) return;
@@ -174,7 +177,7 @@ export function useCallLogCapture() {
 
     unlisteners.push(
       onStreamError((event) => {
-        if (!event.request_id) return;
+        if (!stream.finish(event)) return;
         clearStallTimer(event.request_id);
         const entryId = entryIds.get(event.request_id);
         if (entryId) {
@@ -185,10 +188,11 @@ export function useCallLogCapture() {
     );
 
     return () => {
+      stream.dispose();
       timers.forEach((timer) => clearTimeout(timer));
       timers.clear();
       entryIds.clear();
       unlisteners.forEach((p) => p.then((unlisten) => unlisten()));
     };
-  }, []);
+  }, [meetingId]);
 }

@@ -5,12 +5,14 @@
 // generateAssist directly and never carry a scope.
 
 import { generateAssist } from "./ipc";
+import { settleLiveRequest } from "./liveStream";
 import { resolveScope } from "./contextScope";
 import { actionNameForMode } from "./actionNames";
 import i18n from "../i18n";
 import type { ImageAttachment, LiveDialogue, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
 import { beginLiveRequest, LiveRequestError, type LiveRequest } from "./liveRequest";
+import { targetsAnswer } from "./liveAgent";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 
@@ -21,14 +23,12 @@ export function actionLabel(mode: string): string {
 
 /**
  * Resolves once the answer has finished (or was stopped); rejects when it
- * couldn't start (the code "ai.generationRunning" when another answer is running). `requestId` lets the
- * caller name the request, to stop exactly this one later.
+ * couldn't start (the code "ai.generationRunning" when another answer is running). The live request carries its id from preparation through completion.
  */
 export async function runUserAction(
   mode: string,
   customQuestion?: string,
   opts: {
-    requestId?: string;
     images?: ImageAttachment[];
     request?: LiveRequest;
     fromHistory?: boolean;
@@ -51,8 +51,8 @@ export async function runUserAction(
   const { setting, last, at } = request.scope;
   const stream = useStreamStore.getState();
   const scope = resolveScope(setting, mode, actionLabel(mode), last, at);
-  const requestId = opts.requestId ?? crypto.randomUUID();
-  // Another action is already on its way: the backend will refuse this one.
+  const requestId = request.id;
+  // A second click cannot inherit another request’s pending slot.
   const busy = stream.isStreaming || stream.phase === "sending";
 
   // Send the owner even for a first turn. A selection starts a new subject.
@@ -66,7 +66,7 @@ export async function runUserAction(
     dialogue.imageProvider = provider;
   }
   // Text transformations inherit the link, never the wire attachments.
-  const derived = !opts.about && (mode === "Shorten" || mode === "FollowUp");
+  const derived = !opts.about && targetsAnswer(mode);
   const snapshot = opts.images?.length
     ? { provider, images: opts.images }
     : derived ? history.snapshot : undefined;
@@ -82,7 +82,12 @@ export async function runUserAction(
   try {
     await generateAssist(mode, customQuestion, {
       requestId,
-      beforeInvoke: validate,
+      beforeInvoke: () => {
+        validate();
+        if (!useStreamStore.getState().canDispatch(requestId)) {
+          throw new LiveRequestError(i18n.t(busy ? "backend:ai.generationRunning" : "backend:ai.cancelled"));
+        }
+      },
       ...(dialogue ? { dialogue } : {}),
       // Only an explicitly bound request authorizes a live agent.
       ...(opts.request?.agent ? { agent: opts.request.agent } : {}),
@@ -92,13 +97,10 @@ export async function runUserAction(
       ...(opts.about ? { selectedSegmentIds: opts.about.segmentIds } : {}),
     });
   } catch (err) {
-    const store = useStreamStore.getState();
-    store.clearPending(requestId);
-    // The request failed after its stream started, and the backend's error event
-    // didn't end it: don't leave the answer panel streaming forever.
-    if (store.isStreaming && store.streamRequestId === requestId) {
-      store.setError(typeof err === "string" ? err : err instanceof Error ? err.message : "Request failed");
-    }
+    if (request.sameMeeting()) settleLiveRequest(requestId, {
+      kind: "failed",
+      message: typeof err === "string" ? err : err instanceof Error ? err.message : "Request failed",
+    });
     throw err;
   }
 }

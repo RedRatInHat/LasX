@@ -1,0 +1,6 @@
+{
+  "agentActions": ["Assist", "AskQuestion"],
+  "answerActions": ["Shorten", "FollowUp"],
+  "deepActions": ["Recap"],
+  "deepAgents": ["autonomous"]
+}

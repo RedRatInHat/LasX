@@ -505,8 +505,8 @@ export async function generateAssist(
 }
 
 /** Stops the answer being generated; with `requestId`, only if that one is still running. */
-export async function cancelGeneration(requestId?: string): Promise<void> {
-  return invoke("cancel_generation", requestId ? { requestId } : {});
+export async function cancelGeneration(requestId?: string, meetingId?: string): Promise<void> {
+  return invoke("cancel_generation", { ...(requestId ? { requestId } : {}), ...(meetingId ? { meetingId } : {}) });
 }
 
 export async function setAutoTrigger(enabled: boolean): Promise<void> {
