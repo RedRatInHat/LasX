@@ -1426,13 +1426,14 @@ pub async fn generate_assist(
 
     // ── Route: warm Claude session, fallback provider, or stateless ──
     let (scope, epoch) = request_scope(&state, past_meeting_id.as_deref());
-    // Resolve once, before dispatch. A transcript selection is an explicit new subject.
-    let dialogue = match dialogue {
-        Some(history) if !has_selection => {
-            let recipient = if images.is_empty() { None } else { active_harness(&state) };
-            history.render(&mode, live_owner(&scope), recipient)?
-        }
-        _ => String::new(),
+    // Even a first turn or a selection carries the initiating meeting. Check
+    // ownership before discarding any history unrelated to the selected lines.
+    let dialogue = if let Some(history) = dialogue {
+        let recipient = if images.is_empty() { None } else { active_harness(&state) };
+        let text = history.render(&mode, live_owner(&scope), recipient)?;
+        if has_selection { String::new() } else { text }
+    } else {
+        String::new()
     };
     let targets_answer = !dialogue.is_empty() && matches!(mode.as_str(), "Shorten" | "FollowUp");
     let effective_question = effective_question(has_selection || targets_answer, custom_question.as_deref(), include_question, last_question);

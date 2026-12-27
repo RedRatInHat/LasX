@@ -25,6 +25,7 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
 }));
 
 import { AUTO_TRIGGER_DELAY_MS, QuestionDetector, QuestionPanel, lastSentence, looksLikeQuestion } from "./QuestionDetector";
+import { inTurn } from "../lib/autoAnswer";
 import { runUserAction } from "../lib/userAction";
 import { useLiveAgent } from "../lib/liveAgent";
 import { cancelGeneration, captureAssistSource } from "../lib/ipc";
@@ -39,7 +40,7 @@ import { DEFAULT_SOURCES_CONFIG, useSourcesStore } from "../stores/sourcesStore"
 import { resetMeetingScopedStores } from "../stores/resetMeeting";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useSpeakerStore } from "../stores/speakerStore";
-import type { GlobalDefaults, TranscriptSegment, TurnSignal } from "../lib/types";
+import type { GlobalDefaults, Meeting, TranscriptSegment, TurnSignal } from "../lib/types";
 
 const seg = (text: string, is_final = true): TranscriptSegment =>
   ({ id: "them_1", text, speaker: "Them", timestamp_ms: 1, is_final, confidence: 1 }) as TranscriptSegment;
@@ -51,8 +52,11 @@ function setDefaults(defaults: Partial<GlobalDefaults>) {
 
 const setAutoTrigger = (on: boolean) => setDefaults({ autoTrigger: on });
 
+const initialProvider = useConfigStore.getState().llmProvider;
 afterEach(() => {
   cleanup();
+  useMeetingStore.getState().setActiveMeeting(null);
+  useConfigStore.setState({ llmProvider: initialProvider });
   vi.useRealTimers();
   vi.mocked(runUserAction).mockReset().mockImplementation(() => Promise.resolve());
   vi.mocked(cancelGeneration).mockClear();
@@ -210,6 +214,8 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
     setAutoTrigger(true);
     answersRunUntilStopped();
     const request = { meetingId: "m", provider: "codex_cli", mode, permission: "inherit", folder: null } as const;
+    useMeetingStore.getState().setActiveMeeting({ id: "m" } as Meeting);
+    useConfigStore.setState({ llmProvider: "codex_cli" });
     useLiveAgent.setState({ access: { request, voice: false } });
     render(<QuestionDetector />);
     const question = "Где находится проект?";
@@ -218,7 +224,9 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
     expect(runUserAction).not.toHaveBeenCalled();
     send(turnLine(question, "end"));
     await settle();
-    expect(runUserAction).toHaveBeenCalledWith("Assist", question, { requestId: expect.any(String), agent: request });
+    expect(runUserAction).toHaveBeenCalledWith("Assist", question, {
+      requestId: expect.any(String), request: expect.objectContaining({ agent: request, source: null }),
+    });
     fireEvent.click(screen.getByText(/Где находится проект/));
     await settle();
     expect(cancelGeneration).not.toHaveBeenCalled();
@@ -256,18 +264,24 @@ describe("Auto-Answer without turn signals (Deepgram Nova and the others)", () =
     vi.useFakeTimers();
     setAutoTrigger(true);
     const request = { meetingId: "m", provider: "codex_cli", mode, permission: "full", folder: "/example/project" } as const;
+    useMeetingStore.getState().setActiveMeeting({ id: "m" } as Meeting);
+    useConfigStore.setState({ llmProvider: "codex_cli" });
     useLiveAgent.setState({ access: { request, voice: false } });
     const question = "Где находится проект?";
     useTranscriptStore.setState({ segments: [seg(question)] });
     render(<QuestionDetector />);
     await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
     await settle();
-    expect(runUserAction).toHaveBeenCalledExactlyOnceWith("Assist", question, { requestId: expect.any(String), agent: request });
+    expect(runUserAction).toHaveBeenCalledExactlyOnceWith("Assist", question, {
+      requestId: expect.any(String), request: expect.objectContaining({ agent: request, source: null }),
+    });
   });
 
   it("does not grant new permissions to a pending question from Interview", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);
+    useMeetingStore.getState().setActiveMeeting({ id: "m" } as Meeting);
+    useConfigStore.setState({ llmProvider: "codex_cli" });
     useTranscriptStore.setState({ segments: [seg("Где находится проект?")] });
     render(<QuestionDetector />);
     const request = { meetingId: "m", provider: "codex_cli", mode: "autonomous", permission: "full", folder: null } as const;
@@ -275,6 +289,37 @@ describe("Auto-Answer without turn signals (Deepgram Nova and the others)", () =
     await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
     await settle();
     expect(runUserAction).not.toHaveBeenCalled();
+  });
+
+  it("does not carry a quiet Interview timer into the next meeting", async () => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    useMeetingStore.getState().setActiveMeeting({ id: "first" } as Meeting);
+    useTranscriptStore.setState({ segments: [seg("What would you do first?")] });
+    render(<QuestionDetector />);
+    useMeetingStore.getState().setActiveMeeting({ id: "second" } as Meeting);
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    await settle();
+    expect(runUserAction).not.toHaveBeenCalled();
+    expect(useQuestionStore.getState().questions[0].assisted).toBe(false);
+  });
+
+  it("a queued timer cannot submit the next question before its own quiet interval", async () => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    const first = seg("What would you do first?");
+    useTranscriptStore.setState({ segments: [first] });
+    render(<QuestionDetector />);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const blocked = inTurn(() => gate);
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    act(() => useTranscriptStore.setState({ segments: [first, { ...seg("What comes next?"), id: "second" }] }));
+    await act(async () => { release(); await blocked; await inTurn(() => {}); });
+    expect(runUserAction).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    await settle();
+    expect(askedFor()).toEqual(["What comes next?"]);
   });
 
   it("a refused automatic answer leaves the question to click, not marked answered", async () => {
@@ -360,7 +405,7 @@ describe("QuestionPanel", () => {
     expect(runUserAction).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Get AI assistance for this question" }));
-    expect(runUserAction).toHaveBeenCalledWith("Assist", "What would you do first?", { sources: expect.objectContaining({ library: true }) });
+    expect(runUserAction).toHaveBeenCalledWith("Assist", "What would you do first?", { request: expect.any(Object), sources: expect.objectContaining({ library: true }) });
   });
 
   it("shows nothing and answers nothing with detection off", () => {
@@ -603,7 +648,7 @@ describe("Personal sources and automatic answers", () => {
     fireEvent.click(screen.getByText(/Which database did you pick\?/));
     await settle();
     expect(vi.mocked(runUserAction)).toHaveBeenCalledWith(
-      "Assist", "Which database did you pick?", { sources: { library: true, tools: true } },
+      "Assist", "Which database did you pick?", { request: expect.any(Object), sources: { library: true, tools: true } },
     );
   });
 });

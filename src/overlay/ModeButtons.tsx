@@ -131,6 +131,7 @@ export function ModeButtons() {
   );
 
   const {
+    history: askHistory,
     images: askImages,
     fromHistory,
     preparing: preparingImage,
@@ -144,7 +145,7 @@ export function ModeButtons() {
     remove: removeAskImage,
     removeSent: removeSentImages,
     clear: clearAskImages,
-  } = useAskImages();
+  } = useAskImages(askInputVisible, !!askInputText);
 
   // The overlay stays mounted between meetings: each meeting starts with an
   // empty Ask box (no leftover text or screenshots from the last one).
@@ -253,9 +254,9 @@ export function ModeButtons() {
   };
 
   const handleAskSubmit = useCallback(() => {
-    if (locked || preparingImage || (fromHistory && !askInputText.trim())) return;
+    if (locked || askSending || !askHistory || preparingImage || (fromHistory && !askInputText.trim())) return;
     // A screenshot taken while this request is on its way is not part of it.
-    const carried = askSending ? [] : askImages;
+    const carried = askImages;
     // The model may have changed since the image was attached: say so before sending, not after.
     const refusal = carried.length > 0 ? imageRefusal(useConfigStore.getState(), liveImageTier()) : null;
     if (refusal) {
@@ -265,6 +266,7 @@ export function ModeButtons() {
     const sent = sendAsk({
       typed: askInputText,
       images: carried,
+      draft: { history: askHistory, fromHistory },
       fallbackError: t("modeButtons.sendFailed"),
       onSending: setAskSending,
       onSent: () => { if (!fromHistory) removeSentImages(carried); },
@@ -274,7 +276,7 @@ export function ModeButtons() {
     if (!sent) return;
     setAskInputText("");
     setAskInputVisible(false);
-  }, [askInputText, askImages, askSending, fromHistory, preparingImage, locked, removeSentImages, setAskSending, t]);
+  }, [askInputText, askHistory, askImages, askSending, fromHistory, preparingImage, locked, removeSentImages, setAskSending, t]);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">

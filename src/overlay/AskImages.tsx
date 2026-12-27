@@ -1,10 +1,9 @@
-import { liveImageTier, useLiveAgent } from "../lib/liveAgent";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { liveImageTier, useLiveImageTier } from "../lib/liveAgent";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { ImageAttachment } from "../lib/types";
 import {
   MAX_IMAGES,
-  answerImages,
   clipboardHasText,
   imageFilesFrom,
   imageProblem,
@@ -17,7 +16,7 @@ import {
 import { showToast } from "../stores/toastStore";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
-import { displayedAnswer, useStreamStore } from "../stores/streamStore";
+import { selectLiveHistory, type LiveHistory } from "../lib/liveRequest";
 import i18n, { useT } from "../i18n";
 import { Tooltip } from "../ui";
 
@@ -34,7 +33,7 @@ export function askPlaceholder(canAttach: boolean): string {
  * image, is left alone, so plain text pastes as usual. Unsupported providers
  * and text-only models get a hint before anything is sent.
  */
-export function useAskImages() {
+export function useAskImages(visible: boolean, hasText: boolean) {
   const t = useT("images");
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const [preparing, setPreparing] = useState(0);
@@ -42,16 +41,23 @@ export function useAskImages() {
   // A request with these images is on its way: they aren't shown meanwhile.
   const [sending, setSending] = useState(false);
   const [announcement, setAnnouncement] = useState("");
-  const tier = useLiveAgent((s) => liveImageTier(s.access));
+  const tier = useLiveImageTier();
   const canAttach = useConfigStore((s) => canAttachImages(s, tier));
   const provider = useConfigStore((s) => s.llmProvider);
   const meetingId = useMeetingStore((s) => s.activeMeeting?.id);
-  const open = useStreamStore(displayedAnswer);
-  // History is a view of the selected response, never another copy in the
-  // paste queue. A new attachment replaces it and gets all three slots.
+  // A draft owns one selection, even while another answer changes the panel.
+  // Closing an empty composer releases it. A failed send retains the selection.
+  const [history, setHistory] = useState<LiveHistory>();
   const [omitted, setOmitted] = useState<number[] | null>(null);
-  useEffect(() => setOmitted(null), [open?.id]);
-  const previous = canAttach && !preparing && !images.length ? answerImages(open, meetingId, provider) : undefined;
+  useLayoutEffect(() => {
+    if (visible && !history) setHistory(selectLiveHistory("AskQuestion"));
+    if (!visible && !sending && !hasText && !images.length && !preparing) {
+      setHistory(undefined);
+      setOmitted(null);
+    }
+  }, [visible, history, sending, hasText, images.length, preparing]);
+  const previous = canAttach && !preparing && !images.length && history?.meetingId === meetingId
+    && history?.snapshot?.provider === provider ? history.snapshot.images : undefined;
   const kept = previous && omitted ? previous.filter((_, i) => !omitted.includes(i)) : previous;
   // Selected as plain strings: an object built per call would never compare equal.
   const noteText = useConfigStore((s) => imageNote(s, tier)?.text ?? "");
@@ -149,6 +155,8 @@ export function useAskImages() {
   const clear = useCallback(() => {
     count.current = 0;
     generation.current++;
+    setHistory(undefined);
+    setSending(false);
     setPreparing(0);
     setOmitted(null);
     setImages([]);
@@ -156,7 +164,7 @@ export function useAskImages() {
   }, []);
 
   return {
-    images: kept ?? images, fromHistory: !!kept?.length, preparing: preparing > 0,
+    history, images: kept ?? images, fromHistory: !!kept?.length, preparing: preparing > 0,
     sending, setSending, canAttach, note: noteText ? { text: noteText, tone: noteTone } : null,
     announcement, onPaste, attach, remove, removeSent, clear,
   };

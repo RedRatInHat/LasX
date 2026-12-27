@@ -9,16 +9,16 @@
 import { cancelGeneration } from "./ipc";
 import { logToFile } from "./logger";
 import { runUserAction } from "./userAction";
-import { prepareAssistCapture } from "./assistCapture";
+import { captureForRequest } from "./assistCapture";
 import { requestToggles } from "../stores/assistSourcesStore";
 import type { ImageAttachment, SelectionAbout, TurnSignal } from "./types";
 import { useQuestionStore, type AutoAnswerRef } from "../stores/questionStore";
-import { displayedAnswer, useStreamStore } from "../stores/streamStore";
+import { useStreamStore } from "../stores/streamStore";
 import { useConfigStore } from "../stores/configStore";
-import { useMeetingStore } from "../stores/meetingStore";
-import { answerImages, canAttachImages, imageRefusal } from "./imageAttachments";
+import { beginLiveRequest, type AskDraft } from "./liveRequest";
+import { canAttachImages } from "./imageAttachments";
 import { isBackendCode } from "./backendMessage";
-import { liveImageTier, requestForAction } from "./liveAgent";
+import { liveImageTier } from "./liveAgent";
 
 /** Longest wait for a stopped answer to let go before the next one starts. */
 export const RELEASE_WAIT_MS = 2000;
@@ -125,43 +125,31 @@ export async function makeWayForYou(replacingQuestion?: string): Promise<void> {
  * stops for it; an answer you asked for earlier doesn't, so this one is refused.
  * Settles with your answer, without holding up the Auto-Answer steps meanwhile.
  */
-export function runYourAction(mode: string, question?: string, images?: ImageAttachment[], about?: SelectionAbout): Promise<void> {
-  let answer: Promise<void> = Promise.resolve();
-  // Snapshot before waiting. A later mode switch must never upgrade an earlier request.
-  const agent = requestForAction(mode);
-  // Voice Ask has no composer. A composer sends exactly the visible chips
-  // (including [] after removal). Pin the same answer before the async queue.
-  const open = mode === "AskQuestion" && !about ? displayedAnswer(useStreamStore.getState()) : null;
-  const config = useConfigStore.getState();
-  const previous = answerImages(open, useMeetingStore.getState().activeMeeting?.id, config.llmProvider);
-  if (images === undefined && previous && canAttachImages(config, liveImageTier())) images = previous;
-  const imageAnswer = open && previous && images?.length && images.every((image) => previous.includes(image))
-    ? open : undefined;
-  // The pills as they are when you ask: a flip while this answer streams is for the next one.
+export function runYourAction(
+  mode: string, question?: string, images?: ImageAttachment[], about?: SelectionAbout,
+  draft?: AskDraft,
+): Promise<void> {
+  const request = beginLiveRequest(mode, { manual: true, history: draft?.history });
+  const { agent, history, provider } = request;
   const sources = requestToggles();
-  // Only a deliberate Assist. Auto-Answer never passes here, and Ask owns its attachments.
-  const capture = mode === "Assist" ? prepareAssistCapture() : null;
+  // Voice Ask has no composer. An explicit list, including [], is authoritative.
+  const reuse = mode === "AskQuestion" && !about && images === undefined &&
+    history.snapshot?.provider === provider && canAttachImages(useConfigStore.getState(), liveImageTier());
+  const attachments = reuse ? history.snapshot?.images : images;
   return inTurn(async () => {
+    request.validate(!!request.source || !!attachments?.length);
     if (autoAnswerRunning()) await makeWayForYou(agent && mode === "Assist" ? question : undefined);
-    if (imageAnswer) {
-      const refusal = imageRefusal(useConfigStore.getState(), liveImageTier());
-      if (refusal) throw new Error(refusal);
-    }
-    if (capture) {
-      const frames = await capture(answerRunning());
-      if (!frames) return;
-      images = frames;
-    }
-    const opts = {
-      ...(agent ? { agent } : {}),
-      ...(images && images.length > 0 ? { images } : {}),
-      ...(imageAnswer ? { imageAnswer } : {}),
+    const frames = request.source ? await captureForRequest(request, answerRunning()) : attachments;
+    const answer = runUserAction(mode, question, {
+      request,
+      ...(frames?.length ? { images: frames } : {}),
+      ...(reuse || draft?.fromHistory ? { fromHistory: true } : {}),
       ...(sources ? { sources } : {}),
       ...(about ? { about } : {}),
-    };
-    if (agent && agent !== requestForAction(mode)) return;
-    answer = Object.keys(opts).length > 0 ? runUserAction(mode, question, opts) : runUserAction(mode, question);
-  }).then(() => answer);
+    });
+    // Release the decision queue immediately, but require an actual submission.
+    return { answer };
+  }).then(({ answer }) => answer);
 }
 
 // Decisions run one at a time, so one never starts while another's stop is

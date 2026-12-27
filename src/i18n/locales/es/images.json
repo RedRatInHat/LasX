@@ -28,7 +28,7 @@
     "empty": "No hay ventanas que coincidan",
     "loading": "Cargando…",
     "pickFailed": "No se pudo elegir la fuente. Vuelve a intentarlo.",
-    "changed": "No se envió nada. Cambió la fuente o el modelo. Vuelve a intentarlo.",
+    "changed": "No se envió nada. Cambió la reunión, la fuente o la configuración del agente. Revísalas y vuelve a intentarlo.",
     "failed": "No se envió nada. Restaura las ventanas, cambia de fuente o desactiva las capturas en Ayuda."
   },
   "ask": {

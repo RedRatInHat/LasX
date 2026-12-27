@@ -5,7 +5,7 @@ import { useElementSize, NARROW_CARD_PX } from "./useElementSize";
 import { HelpCircle, Sparkles, Check, Clock, X } from "lucide-react";
 import { onQuestionDetected, onTranscriptFinal, onTranscriptUpdate } from "../lib/events";
 import { runUserAction } from "../lib/userAction";
-import { AssistCaptureError } from "../lib/assistCapture";
+import { beginLiveRequest, LiveRequestError, meetingGuard, type LiveRequest } from "../lib/liveRequest";
 import {
   isRefused, answerRunning, autoAnswerRunning, decideTurnStep, inTurn, logAutoAnswer, runYourAction, sameQuestion,
   stopAutoAnswer,
@@ -99,7 +99,10 @@ export function lastSentence(text: string): string {
  * Starts an automatic answer to `question` (a line's question), unless another
  * answer is running: then the question stays a card to click.
  */
-function startAutoAnswer(question: DetectedQuestion, segmentId: string | undefined, early: boolean, detail?: string) {
+function startAutoAnswer(
+  request: LiveRequest, question: DetectedQuestion, segmentId: string | undefined, early: boolean, detail?: string,
+) {
+  if (!request.isCurrent()) return;
   const store = useQuestionStore.getState();
   if (answerRunning()) {
     store.holdBack(segmentId, question.text);
@@ -109,23 +112,22 @@ function startAutoAnswer(question: DetectedQuestion, segmentId: string | undefin
   if (segmentId !== undefined) store.answerLine(question, segmentId);
   const requestId = crypto.randomUUID();
   // Share the active mode and its execution permissions, never the manual screen capture.
-  const agent = requestForAction("Assist");
-  const done = runUserAction("Assist", question.text, { requestId, ...(agent ? { agent } : {}) }).catch((err) => {
+  const done = runUserAction("Assist", question.text, { requestId, request }).catch((err) => {
     // Refused: an answer started elsewhere in the meantime.
-    if (!isRefused(err)) return;
+    if (!request.sameMeeting() || (!isRefused(err) && !(err instanceof LiveRequestError))) return;
     const now = useQuestionStore.getState();
     now.holdBack(segmentId, question.text);
     if (now.autoAnswer?.requestId === requestId) now.setAutoAnswer(null);
     logAutoAnswer("held");
   });
-  if (segmentId !== undefined) store.setAutoAnswer({ requestId, segmentId, question: question.text, early, done, agent: !!agent });
+  if (segmentId !== undefined) store.setAutoAnswer({ requestId, segmentId, question: question.text, early, done, agent: !!request.agent });
   logAutoAnswer(early ? "early" : "answered", detail);
 }
 
 /** Auto-Answer for a line that carries the provider's turn signal. */
-async function onTurnSignal(seg: TranscriptSegment, signalAt: number) {
+async function onTurnSignal(request: LiveRequest, seg: TranscriptSegment, signalAt: number) {
   if (!seg.turn || !useAIActionsStore.getState().configs.globalDefaults.autoTrigger) return;
-  if (requestForAction("Assist") && seg.turn !== "end") return;
+  if (!request.isCurrent() || (request.agent && seg.turn !== "end")) return;
   const store = useQuestionStore.getState();
   const sentence = lastSentence(seg.text);
   const question = sentence && looksLikeQuestion(sentence) ? sentence : null;
@@ -148,7 +150,7 @@ async function onTurnSignal(seg: TranscriptSegment, signalAt: number) {
     // The line as the store has it (its speaker settled), else the event's own copy.
     const stored = useTranscriptStore.getState().segments.find((s) => s.id === seg.id) ?? seg;
     const q = { text: step.question, confidence: 0.9, timestamp_ms: seg.timestamp_ms, source: seg.speaker, speakerKey: askerKeyOf(stored) };
-    startAutoAnswer(q, seg.id, step.early, `${seg.turn}, ${Date.now() - signalAt} ms after the signal`);
+    startAutoAnswer(request, q, seg.id, step.early, `${seg.turn}, ${Date.now() - signalAt} ms after the signal`);
   }
 }
 
@@ -196,8 +198,8 @@ export function QuestionDetector() {
       if (!segment.turn || !isOtherParty(segment.speaker)) return;
       useQuestionStore.getState().markTurnLine(segment.id);
       const at = Date.now();
-      const agent = requestForAction("Assist");
-      void inTurn(() => agent === requestForAction("Assist") ? onTurnSignal(segment, at) : undefined);
+      const request = beginLiveRequest("Assist");
+      void inTurn(() => onTurnSignal(request, segment, at));
     };
     const updates = onTranscriptUpdate(onLine);
     const finals = onTranscriptFinal(onLine);
@@ -242,12 +244,14 @@ export function QuestionDetector() {
     const store = useQuestionStore.getState();
     if (sameQuestion(store.autoAnswer?.question, question.text) &&
         (store.autoAnswer?.agent ? answerRunning() : autoAnswerRunning() && !requestForAction("Assist"))) return;
+    const current = meetingGuard();
     store.markAssisted(index);
     runYourAction("Assist", question.text).catch((err) => {
+      if (!current()) return;
       // No answer came, so it stays a card to click.
       useQuestionStore.getState().holdBack(question.segmentId, question.text);
       const message = isRefused(err) ? t("questions.stillRunning") : t("questions.generateFailed");
-      showToast(err instanceof AssistCaptureError ? err.message : message, "error");
+      showToast(err instanceof LiveRequestError ? err.message : message, "error");
     });
   }, [questions, t]);
 
@@ -268,20 +272,25 @@ export function QuestionDetector() {
   // provider that detects turns are answered on its signals instead.
   const waiting = autoTrigger && !!latest && !latest.assisted && !latest.heldBack
     && !useQuestionStore.getState().isTurnLine(latest.segmentId);
-  const autoAssist = useCallback(() => {
-    const q = useQuestionStore.getState().questions[0];
-    if (!q || q.assisted || q.heldBack) return;
-    useQuestionStore.getState().markAssisted(0);
-    startAutoAnswer(q, q.segmentId, false, "after the quiet wait");
-  }, []);
   useEffect(() => {
     if (!waiting) return;
-    const agent = requestForAction("Assist");
+    const request = beginLiveRequest("Assist");
+    // The timer may have fired but still be waiting in the decision queue.
+    // More speech cancels that decision too, even within the same meeting.
+    let cancelled = false;
     const timer = setTimeout(() => void inTurn(() => {
-      if (agent === requestForAction("Assist")) autoAssist();
+      if (cancelled || !request.isCurrent()) return;
+      const store = useQuestionStore.getState();
+      const q = store.questions[0];
+      if (!q || q.assisted || q.heldBack) return;
+      store.markAssisted(0);
+      startAutoAnswer(request, q, q.segmentId, false, "after the quiet wait");
     }), AUTO_TRIGGER_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [waiting, latest?.text, otherPartyActivity, autoAssist]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [waiting, latest?.text, latest?.segmentId, otherPartyActivity]);
 
   // A narrow card (a narrow dock column) puts the Assist button on its own line.
   const [cardRef, card] = useElementSize<HTMLDivElement>();

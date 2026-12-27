@@ -27,7 +27,7 @@
     "empty": "Keine passenden Fenster",
     "loading": "Wird geladen…",
     "pickFailed": "Quelle konnte nicht ausgewählt werden. Bitte erneut versuchen.",
-    "changed": "Nichts gesendet. Quelle oder Modell geändert. Bitte erneut versuchen.",
+    "changed": "Nichts gesendet. Besprechung, Quelle oder Agenteneinstellungen haben sich geändert. Bitte prüfen und erneut versuchen.",
     "failed": "Nichts gesendet. Fenster wiederherstellen, Quelle ändern oder Screenshots für die Hilfe ausschalten."
   },
   "ask": {

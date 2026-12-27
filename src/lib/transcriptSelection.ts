@@ -6,6 +6,7 @@
 
 import { mergeConsecutiveSegments, type MergedSegment } from "./mergeSegments";
 import type { SelectionAbout, TranscriptSegment } from "./types";
+import { meetingGuard } from "./liveRequest";
 import { runYourAction } from "./autoAnswer";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { showToast, useToastStore } from "../stores/toastStore";
@@ -148,8 +149,10 @@ export function askAboutSelection(mode: string, opts: { typed?: string; onFailed
   }
   const about: SelectionAbout = { segmentIds: ids, count: selectedBubbleCount(transcript.segments, ids) };
   const typed = opts.typed?.trim() || undefined;
+  const current = meetingGuard();
   transcript.clearSelection();
   runYourAction(mode, typed, undefined, about).catch((err) => {
+    if (!current()) return;
     showToast(typeof err === "string" && err ? err : err instanceof Error ? err.message : i18n.t("app:selection.generateFailed"), "error");
     // Nothing was asked: the lines (and the typed words) come back.
     const now = useTranscriptStore.getState();

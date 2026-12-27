@@ -9,7 +9,8 @@ import { useTranscriptStore } from "../stores/transcriptStore";
 import { runYourAction } from "../lib/autoAnswer";
 import { runUserAction } from "../lib/userAction";
 import { useLiveAgent, voiceTask, type AgentCapabilities } from "../lib/liveAgent";
-import type { TranscriptSegment } from "../lib/types";
+import { useMeetingStore } from "../stores/meetingStore";
+import type { Meeting, TranscriptSegment } from "../lib/types";
 
 let caps: AgentCapabilities | null;
 const persisted = vi.hoisted(() => new Map<string, unknown>());
@@ -29,6 +30,7 @@ beforeEach(() => {
   caps = { assistant: ["inherit", "ask", "full"], autonomous: ["inherit", "ask", "review", "full"],
     inherited: "full" };
   mockWindows("overlay");
+  useMeetingStore.getState().setActiveMeeting({ id: "m" } as Meeting);
   mockIPC((cmd, args) => {
     if (cmd === "live_agent_capabilities") return caps;
     if (cmd === "generate_assist") calls.push(args as Record<string, unknown>);
@@ -42,7 +44,7 @@ beforeEach(() => {
   useTranscriptStore.setState({ segments: [] });
   calls.length = 0;
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); useMeetingStore.getState().setActiveMeeting(null); vi.unstubAllGlobals(); });
 
 async function choose(name: string) {
   fireEvent.click(screen.getByRole("button", { name: /Agent mode/ }));
@@ -66,6 +68,7 @@ describe("live access in the overlay", () => {
     expect(calls[3]).not.toHaveProperty("agent");
     await runYourAction("Recap");
     expect(calls[4]).not.toHaveProperty("agent");
+    useMeetingStore.getState().setActiveMeeting({ id: "next" } as Meeting);
     view.rerender(<LiveAgentButton meetingId="next" online remember />);
     expect(useLiveAgent.getState().access?.request).toEqual({ ...(calls[1].agent as object), meetingId: "next" });
     await runYourAction("Assist", "next meeting");
@@ -139,6 +142,7 @@ describe("live access in the overlay", () => {
     useConfigStore.setState(useConfigStore.getInitialState());
     expect(useLiveAgent.getState().access).toBeNull();
     await useConfigStore.getState().loadConfig();
+    useMeetingStore.getState().setActiveMeeting({ id: "two" } as Meeting);
     render(<LiveAgentButton meetingId="two" online remember />);
     await runYourAction("AskQuestion", "Where is the project?");
     expect(calls[0].agent).toEqual({
@@ -196,6 +200,43 @@ describe("live access in the overlay", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(received).toEqual([true]);
     off();
+  });
+
+  it("runs only fresh final phrases appended to the same microphone paragraph", async () => {
+    render(<LiveAgentButton meetingId="m" online remember />);
+    await choose("Assistant");
+    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    const emitMic = async (text: string, final = true) => {
+      await act(async () => useTranscriptStore.getState().updateInterimSegment({
+        ...line("you_1_acc_0", text), is_final: final,
+      }));
+    };
+    await emitMic("Начнём.");
+    await emitMic("Начнём. Некс Кью, где", false);
+    expect(calls).toHaveLength(0);
+    await emitMic("Начнём. Некс Кью, где проект?");
+    expect(calls.map((c) => c.customQuestion)).toEqual(["где проект?"]);
+    useStreamStore.getState().clearPending(calls[0].requestId as string);
+    await emitMic("Начнём.");
+    await emitMic("Начнём. Некс Кью, где проект?");
+    await emitMic("Начнём. Некс Кью, где проект? Спасибо.");
+    await emitMic("Некс Кью, исправленная расшифровка");
+    expect(calls.map((c) => c.customQuestion)).toEqual(["где проект?"]);
+  });
+
+  it("waits for a new mic phrase when voice is enabled mid-utterance", async () => {
+    useTranscriptStore.setState({ segments: [{ ...line("mic"), is_final: false }] });
+    render(<LiveAgentButton meetingId="m" online remember />);
+    await choose("Assistant");
+    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await act(async () => useTranscriptStore.getState().updateInterimSegment(line("mic")));
+    expect(calls).toHaveLength(0);
+    await act(async () => useTranscriptStore.getState().updateInterimSegment(
+      line("mic", line("mic").text + " NexQ, explain the code"),
+    ));
+    expect(calls.map((c) => c.customQuestion)).toEqual(["explain the code"]);
   });
 
   it("only runs new confirmed voice requests from the mic after explicit opt-in, once per line", async () => {

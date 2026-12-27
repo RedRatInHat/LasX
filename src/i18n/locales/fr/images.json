@@ -28,7 +28,7 @@
     "empty": "Aucune fenêtre correspondante",
     "loading": "Chargement…",
     "pickFailed": "Impossible de choisir une source. Réessayez.",
-    "changed": "Rien n’a été envoyé. La source ou le modèle a changé. Réessayez.",
+    "changed": "Rien n’a été envoyé. La réunion, la source ou les réglages de l’agent ont changé. Vérifiez-les et réessayez.",
     "failed": "Rien n’a été envoyé. Restaurez les fenêtres, changez de source ou désactivez les captures dans Aide."
   },
   "ask": {

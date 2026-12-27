@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { AppWindow, Check, ChevronDown, CircleOff, Layers, Monitor, RefreshCw, Scan, Search, X } from "lucide-react";
 import { useT } from "../i18n";
+import { useLiveImageTier } from "../lib/liveAgent";
 import { imageRefusal, MAX_IMAGES } from "../lib/imageAttachments";
 import { cancelScreenPicker, listAssistScreens, listAssistWindows, pickAssistArea, pickWholeAssistArea, previewAssistWindows, setAssistOutline } from "../lib/ipc";
 import { screenPickerHint } from "../lib/screenCapture";
@@ -28,7 +29,8 @@ function description(source: AssistSource) {
 export function AssistSourcePicker({ meetingId }: { meetingId: string }) {
   const t = useT("images");
   const source = useMeetingStore((s) => s.assistSource);
-  const refusal = useConfigStore(imageRefusal);
+  const tier = useLiveImageTier();
+  const refusal = useConfigStore((s) => imageRefusal(s, tier));
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   // Display previews and the live selector share one native desktop slot. The

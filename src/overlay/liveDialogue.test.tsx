@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { runYourAction } from "../lib/autoAnswer";
+import { inTurn, runYourAction } from "../lib/autoAnswer";
+import { beginLiveRequest } from "../lib/liveRequest";
+import { sendAsk } from "./sendAsk";
 import { runUserAction } from "../lib/userAction";
 import { useLiveAgent } from "../lib/liveAgent";
 import type { IntelligenceMode, LiveDialogue, Meeting } from "../lib/types";
@@ -21,6 +23,7 @@ const oldProvider = useConfigStore.getState().llmProvider;
 beforeEach(() => {
   mockWindows("overlay");
   mockIPC((cmd, args) => {
+    if (cmd === "list_assist_windows" || cmd === "list_assist_screens") return [];
     if (cmd === "capture_assist_source") return capture();
     if (cmd === "generate_assist") sent.push(args as typeof sent[number]);
   }, { shouldMockEvents: true });
@@ -92,6 +95,189 @@ async function submitQuestion(text: string) {
   await act(async () => { fireEvent.keyDown(input, { key: "Enter" }); });
 }
 
+function holdQueue() {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const pending = inTurn(() => gate);
+  return async () => { release(); await pending; };
+}
+
+it("never hands a queued Interview draft and its pasted pixels to another meeting", async () => {
+  useLiveAgent.setState({ access: null });
+  const release = holdQueue();
+  const outcome = runYourAction("AskQuestion", "Only for meeting one", [frame]).then(() => "sent", () => "cancelled");
+  useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting);
+  stream().resetForMeeting();
+  await release();
+  expect(await outcome).toBe("cancelled");
+  expect(sent).toHaveLength(0);
+  expect(stream().phase).not.toBe("sending");
+});
+
+it("rechecks ownership immediately before IPC, after asynchronous transcript lookup", async () => {
+  useLiveAgent.setState({ access: null });
+  const running = runUserAction("AskQuestion", "Question one", { images: [frame] });
+  expect(stream().phase).toBe("sending");
+  useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting);
+  stream().resetForMeeting();
+  stream().setPending("Assist", "second");
+  await expect(running).rejects.toThrow(/Nothing sent/);
+  expect(sent).toHaveLength(0);
+  expect(stream().pendingRequestId).toBe("second");
+});
+
+it("does not give queued Interview work a new grant or a new provider", async () => {
+  const access = useLiveAgent.getState().access;
+  useLiveAgent.setState({ access: null });
+  const release = holdQueue();
+  const pending = runYourAction("Assist", "A question");
+  useLiveAgent.setState({ access });
+  await release();
+  await expect(pending).rejects.toThrow(/Nothing sent/);
+  useLiveAgent.setState({ access: null });
+  const releaseAgain = holdQueue();
+  const image = runYourAction("AskQuestion", "Image", [frame]);
+  useConfigStore.setState({ llmProvider: "claude_cli" });
+  await releaseAgain();
+  await expect(image).rejects.toThrow(/Nothing sent/);
+  expect(sent).toHaveLength(0);
+});
+
+it("freezes the chosen text even if the selected tab changes while a transformation waits", async () => {
+  await runYourAction("AskQuestion", "First", [frame]);
+  finish("First answer");
+  const first = stream().currentId!;
+  await runYourAction("AskQuestion", "Second", [changed]);
+  finish("Second answer");
+  stream().setResponseTab(`resp-${first}`);
+  const release = holdQueue();
+  const transform = runYourAction("Shorten");
+  stream().setResponseTab("current");
+  await release();
+  await transform;
+  expect(sent[2].dialogue?.turns.map((turn) => turn.answer)).toEqual(["First answer"]);
+  expect(sent[2].images).toBeUndefined();
+  finish("Short");
+  await runYourAction("AskQuestion", "More?");
+  expect(sent[3].images).toEqual([frame]);
+});
+
+it("keeps the requested transcript range without consuming the next one while queued", async () => {
+  const { contextScope, contextScopeSticky } = useConfigStore.getState();
+  try {
+    useConfigStore.setState({ contextScope: { kind: "minutes", minutes: 5 }, contextScopeSticky: false });
+    const release = holdQueue();
+    const pending = runYourAction("Assist", "What was discussed?");
+    useConfigStore.setState({ contextScope: { kind: "minutes", minutes: 10 } });
+    await release();
+    await pending;
+    expect(sent[0]).toMatchObject({ scope: { kind: "minutes", minutes: 5 } });
+    expect(useConfigStore.getState().contextScope).toEqual({ kind: "minutes", minutes: 10 });
+  } finally {
+    useConfigStore.setState({ contextScope, contextScopeSticky });
+  }
+});
+
+it("keeps the chosen answer and its images together when Auto-Answer finishes during composition", async () => {
+  await runYourAction("AskQuestion", "Picture", [frame]);
+  finish("Original description");
+  render(<ModeButtons />);
+  fireEvent.click(screen.getByRole("button", { name: /^Ask/ }));
+  expect(screen.getByText("From history")).toBeInTheDocument();
+  const text = "What is at the top?";
+  fireEvent.change(screen.getByLabelText("Ask a question"), { target: { value: text } });
+  await act(async () => {
+    await runUserAction("Assist", "Another topic?", { requestId: "auto", request: beginLiveRequest("Assist") });
+  });
+  act(() => finish("Other speaker"));
+  const input = screen.getByLabelText("Ask a question");
+  expect(input).toHaveValue(text);
+  await act(async () => { fireEvent.keyDown(input, { key: "Enter" }); });
+  expect(sent[2].images).toEqual([frame]);
+  expect(sent[2].dialogue?.turns.map((t) => t.answer)).toEqual(["Original description"]);
+  expect(sent[2].dialogue?.imageProvider).toBe("codex_cli");
+  expect(JSON.stringify(sent[2].dialogue)).not.toContain(frame.data);
+});
+
+it("reports a cancelled agent submission as a failure and returns its draft", async () => {
+  const release = holdQueue();
+  const onSent = vi.fn();
+  const onFailed = vi.fn();
+  const settled = new Promise<void>((resolve) => {
+    sendAsk({ typed: "Where?", images: [frame], fallbackError: "failed", onSent, onFailed,
+      onSending: (sending) => { if (!sending) resolve(); } });
+  });
+  useLiveAgent.setState({ access: null });
+  await release();
+  await settled;
+  expect(sent).toHaveLength(0);
+  expect(onSent).not.toHaveBeenCalled();
+  expect(onFailed).toHaveBeenCalledWith("Where?");
+});
+
+it("keeps a cancelled draft for retry with its original image selection in the same meeting", async () => {
+  await runYourAction("AskQuestion", "First", [frame, changed]);
+  finish("First answer");
+  render(<ModeButtons />);
+  const open = () => fireEvent.click(screen.getByRole("button", { name: /^Ask/ }));
+  open();
+  fireEvent.click(screen.getByLabelText("Remove image 1"));
+  const release = holdQueue();
+  await submitQuestion("A detail?");
+  await act(async () => {
+    useLiveAgent.setState({ access: null });
+    await release();
+    await inTurn(() => {});
+  });
+  expect(sent).toHaveLength(1);
+  open();
+  const input = screen.getByLabelText("Ask a question");
+  expect(input).toHaveValue("A detail?");
+  await act(async () => { fireEvent.keyDown(input, { key: "Enter" }); });
+  expect(sent[1].images).toEqual([changed]);
+  expect(sent[1]).not.toHaveProperty("agent");
+});
+
+it("never restores the failed draft in the next meeting", async () => {
+  render(<ModeButtons />);
+  fireEvent.click(screen.getByRole("button", { name: /^Ask/ }));
+  const release = holdQueue();
+  await submitQuestion("Meeting one");
+  await act(async () => {
+    useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting);
+    useLiveAgent.setState({ access: null });
+    stream().resetForMeeting();
+    await release();
+    await inTurn(() => {});
+  });
+  fireEvent.click(screen.getByRole("button", { name: /^Ask/ }));
+  expect(screen.getByLabelText("Ask a question")).toHaveValue("");
+  expect(sent).toHaveLength(0);
+});
+
+it.each([true, false])("uses the actual Autonomous model for the source gallery (vision = %s)", async (vision) => {
+  const os = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+  const { cliAgentConfigs, cliAgentModels } = useConfigStore.getState();
+  const info = (value: string, takes_images: boolean) => ({
+    value, resolved_model: value, display_name: value, description: "", supports_effort: false, effort_levels: [], takes_images,
+  });
+  try {
+    useConfigStore.setState({
+      cliAgentConfigs: { ...cliAgentConfigs, codex_cli: { ...cliAgentConfigs.codex_cli, fast_model: "a", deep_model: "b" } },
+      cliAgentModels: { ...cliAgentModels, codex_cli: [info("a", !vision), info("b", vision)] },
+    });
+    const access = useLiveAgent.getState().access!;
+    useLiveAgent.setState({ access: { ...access, request: { ...access.request, mode: "autonomous" } } });
+    render(<ModeButtons />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Screen for Assist/ })); });
+    expect(screen.queryAllByRole("tab").length > 0).toBe(vision);
+  } finally {
+    cleanup();
+    os.mockRestore();
+    useConfigStore.setState({ cliAgentConfigs, cliAgentModels });
+  }
+});
+
 it("reuses the exact pinned frames for another question, but never for automatic or unrelated tasks", async () => {
   await runYourAction("AskQuestion", "First image", [frame, changed]);
   finish("One topic");
@@ -119,7 +305,7 @@ it("reuses the exact pinned frames for another question, but never for automatic
   useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting);
   await runYourAction("AskQuestion", "New meeting?");
   expect(sent[5].images).toBeUndefined();
-  expect(sent[5].dialogue).toBeUndefined();
+  expect(sent[5].dialogue).toEqual({ meetingId: "m2", turns: [] });
   stream().resetForMeeting();
   expect(JSON.stringify(stream())).not.toContain(frame.data);
 });
@@ -202,9 +388,9 @@ it("carries the current and pinned answer across modes but honors picked lines a
   expect(sent[2].dialogue?.turns[0].answer).toBe("Snapshot one");
   finish("Questions");
   await runYourAction("FollowUp", undefined, undefined, { segmentIds: ["s"], count: 1 });
-  expect(sent[3]).not.toHaveProperty("dialogue");
+  expect(sent[3].dialogue).toEqual({ meetingId: "m1", turns: [] });
   finish("New answer");
   useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting);
   await runYourAction("AskQuestion", "Now?");
-  expect(sent[4]).not.toHaveProperty("dialogue");
+  expect(sent[4].dialogue).toEqual({ meetingId: "m2", turns: [] });
 });

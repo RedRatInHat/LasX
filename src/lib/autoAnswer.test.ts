@@ -126,7 +126,7 @@ describe("an answer you ask for", () => {
 
   it("runs at once when nothing has to stop first", () => {
     void runYourAction("Recap");
-    expect(runUserAction).toHaveBeenCalledWith("Recap", undefined, { sources: { library: true, tools: false } });
+    expect(runUserAction).toHaveBeenCalledWith("Recap", undefined, { request: expect.any(Object), sources: { library: true, tools: false } });
   });
 
   it("stops a running automatic answer, then runs yours", async () => {
@@ -136,7 +136,7 @@ describe("an answer you ask for", () => {
 
     await runYourAction("WhatToSay");
     expect(cancelGeneration).toHaveBeenCalledWith("auto-1");
-    expect(runUserAction).toHaveBeenCalledWith("WhatToSay", undefined, { sources: { library: true, tools: false } });
+    expect(runUserAction).toHaveBeenCalledWith("WhatToSay", undefined, { request: expect.any(Object), sources: { library: true, tools: false } });
     expect(vi.mocked(cancelGeneration).mock.invocationCallOrder[0])
       .toBeLessThan(vi.mocked(runUserAction).mock.invocationCallOrder[0]);
   });
@@ -200,8 +200,8 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
     await runYourAction("Assist", "Detected?");
     await runYourAction("Assist", undefined, undefined, about);
     const sources = { library: true, tools: false };
-    expect(runUserAction).toHaveBeenNthCalledWith(1, "Assist", "Detected?", { images: [image], sources });
-    expect(runUserAction).toHaveBeenNthCalledWith(2, "Assist", undefined, { images: [next], sources, about });
+    expect(runUserAction).toHaveBeenNthCalledWith(1, "Assist", "Detected?", { request: expect.any(Object), images: [image], sources });
+    expect(runUserAction).toHaveBeenNthCalledWith(2, "Assist", undefined, { request: expect.any(Object), images: [next], sources, about });
   });
 
   it("uses the new crop, ignores stale edits and never sends a screenshot stopped during capture", async () => {
@@ -234,7 +234,7 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
       expect(useMeetingStore.getState().assistSource).toBeNull();
       await runYourAction("Assist", "Third");
       expect(captureAssistSource).toHaveBeenCalledTimes(2);
-      expect(runUserAction).toHaveBeenLastCalledWith("Assist", "Third", { sources: { library: true, tools: false } });
+      expect(runUserAction).toHaveBeenLastCalledWith("Assist", "Third", { request: expect.any(Object), sources: { library: true, tools: false } });
     } finally {
       unlisten();
       clearMocks();
@@ -263,12 +263,12 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
       vi.mocked(captureAssistSource).mockResolvedValueOnce([image]);
       await runYourAction("Assist", "Check this code");
       expect(runUserAction).toHaveBeenCalledWith("Assist", "Check this code", expect.objectContaining({
-        agent: request, images: [image],
+        request: expect.objectContaining({ agent: request }), images: [image],
       }));
       await runYourAction("AskQuestion", "Manual", [image]);
       expect(captureAssistSource).toHaveBeenCalledTimes(1);
       expect(runUserAction).toHaveBeenCalledWith("AskQuestion", "Manual", expect.objectContaining({
-        agent: request, images: [image],
+        request: expect.objectContaining({ agent: request }), images: [image],
       }));
     } finally {
       useConfigStore.setState({ cliAgentConfigs, cliAgentModels });
@@ -308,8 +308,7 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
       return [image];
     });
     const request = runYourAction("Assist");
-    if (change === "meeting") await request;
-    else await expect(request).rejects.toThrow(/Nothing sent/);
+    await expect(request).rejects.toThrow(/Nothing sent/);
     expect(captureAssistSource).toHaveBeenCalledTimes(1);
     expect(runUserAction).not.toHaveBeenCalled();
     if (change === "meeting") expect(useMeetingStore.getState().assistSource).toBeNull();
@@ -331,29 +330,29 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
   it("an action button sends the pills as the meeting has them", async () => {
     setUp("claude_cli");
     await runYourAction("Assist");
-    expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, { sources: { library: true, tools: false } });
+    expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, { request: expect.any(Object), sources: { library: true, tools: false } });
   });
 
   it("Tools on with no server behind it in this workspace is sent as off", async () => {
     setUp("claude_cli", { library: true, tools: true }, { servers: [] });
     await runYourAction("WhatToSay");
-    expect(runUserAction).toHaveBeenCalledWith("WhatToSay", undefined, { sources: { library: true, tools: false } });
+    expect(runUserAction).toHaveBeenCalledWith("WhatToSay", undefined, { request: expect.any(Object), sources: { library: true, tools: false } });
   });
 
   it("an API provider still sends Knowledge (it works everywhere) and never Tools", async () => {
     setUp("openai", { library: true, tools: true });
     await runYourAction("Assist", "q");
-    expect(runUserAction).toHaveBeenCalledWith("Assist", "q", { sources: { library: true, tools: false } });
+    expect(runUserAction).toHaveBeenCalledWith("Assist", "q", { request: expect.any(Object), sources: { library: true, tools: false } });
   });
 
   it("each meeting has its own pills", async () => {
     setUp("claude_cli", { library: true, tools: true });
     useAssistSourcesStore.getState().setPill("m1", "library", false);
     await runYourAction("Assist");
-    expect(runUserAction).toHaveBeenLastCalledWith("Assist", undefined, { sources: { library: false, tools: true } });
+    expect(runUserAction).toHaveBeenLastCalledWith("Assist", undefined, { request: expect.any(Object), sources: { library: false, tools: true } });
     meeting("m2");
     await runYourAction("Assist");
-    expect(runUserAction).toHaveBeenLastCalledWith("Assist", undefined, { sources: { library: true, tools: true } });
+    expect(runUserAction).toHaveBeenLastCalledWith("Assist", undefined, { request: expect.any(Object), sources: { library: true, tools: true } });
   });
 
   it("a pill flipped after the click applies to the next answer only", async () => {
@@ -366,7 +365,7 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
       useStreamStore.getState().endStream(0);
     });
     await runYourAction("Assist");
-    expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, { sources: { library: true, tools: false } });
+    expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, { request: expect.any(Object), sources: { library: true, tools: false } });
   });
 
 });

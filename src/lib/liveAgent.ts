@@ -43,6 +43,10 @@ export function liveImageTier(access: LiveAccess | null = useLiveAgent.getState(
   return access?.request.mode === "autonomous" ? "deep_model" : "fast_model";
 }
 
+export function useLiveImageTier() {
+  return useLiveAgent((s) => liveImageTier(s.access));
+}
+
 export function requestForAction(action: string): AgentRequest | undefined {
   if (action !== "AskQuestion" && action !== "Assist") return;
   return useLiveAgent.getState().access?.request;

@@ -28,7 +28,7 @@
     "empty": "Nenhuma janela encontrada",
     "loading": "Carregando…",
     "pickFailed": "Não foi possível escolher a fonte. Tente novamente.",
-    "changed": "Nada foi enviado. A fonte ou o modelo mudou. Tente novamente.",
+    "changed": "Nada foi enviado. A reunião, a fonte ou as configurações do agente mudaram. Confira e tente novamente.",
     "failed": "Nada foi enviado. Restaure as janelas, mude a fonte ou desative as capturas em Ajuda."
   },
   "ask": {

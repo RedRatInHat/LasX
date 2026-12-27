@@ -57,7 +57,7 @@ function paste(files: File[], text = "") {
 describe("useAskImages with OpenCode", () => {
   it("attaches an image for a model that sees images, with no note", async () => {
     useOpenCode("anthropic/claude-sonnet", [model("anthropic/claude-sonnet", true)]);
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     expect(result.current.canAttach).toBe(true);
     expect(result.current.note).toBeNull();
     await act(async () => result.current.onPaste(paste([png("a")]).event));
@@ -66,7 +66,7 @@ describe("useAskImages with OpenCode", () => {
 
   it("refuses a paste for a model that can't see images, before anything is sent", async () => {
     useOpenCode("deepseek/deepseek-chat", [model("deepseek/deepseek-chat", false)]);
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     expect(result.current.canAttach).toBe(false);
     expect(askPlaceholder(result.current.canAttach)).toBe("Ask about the meeting…");
     await act(async () => result.current.onPaste(paste([png("a")]).event));
@@ -77,7 +77,7 @@ describe("useAskImages with OpenCode", () => {
 
   it("attaches when the model does not say, and notes that OpenCode drops images for a text-only model", async () => {
     useOpenCode("some/unlisted", [model("other/model", true)]);
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     expect(result.current.canAttach).toBe(true);
     expect(result.current.note).toEqual({ tone: "info", text: DROPS });
     await act(async () => result.current.onPaste(paste([png("a")]).event));
@@ -97,7 +97,7 @@ describe("useAskImages with OpenCode", () => {
 
 describe("useAskImages", () => {
   it("attaches a pasted screenshot and takes over the paste", async () => {
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     const { event, preventDefault } = paste([png("a")]);
     await act(async () => result.current.onPaste(event));
     expect(preventDefault).toHaveBeenCalled();
@@ -106,14 +106,14 @@ describe("useAskImages", () => {
   });
 
   it("announces an attached image politely", async () => {
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     await act(async () => result.current.onPaste(paste([png("a")]).event));
     await waitFor(() => expect(result.current.announcement).toBe("Image attached (1 of 3)"));
   });
 
   it("with another provider takes the paste, attaches nothing and warns", async () => {
     useConfigStore.setState({ llmProvider: "openai" });
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     expect(result.current.canAttach).toBe(false);
     const { event, preventDefault } = paste([png("a")]);
     await act(async () => result.current.onPaste(event));
@@ -127,7 +127,7 @@ describe("useAskImages", () => {
 
   it("with another provider still lets a text paste through", async () => {
     useConfigStore.setState({ llmProvider: "openai" });
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     const { event, preventDefault } = paste([png("cells")], "A1\tB1");
     await act(async () => result.current.onPaste(event));
     expect(preventDefault).not.toHaveBeenCalled();
@@ -141,7 +141,7 @@ describe("useAskImages", () => {
   });
 
   it("lets text through when the clipboard has text and a picture (Excel, Word, web)", async () => {
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     const { event, preventDefault } = paste([png("cells")], "A1\tB1");
     await act(async () => result.current.onPaste(event));
     expect(preventDefault).not.toHaveBeenCalled();
@@ -150,13 +150,13 @@ describe("useAskImages", () => {
   });
 
   it("still attaches the image when the clipboard text is only whitespace", async () => {
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     await act(async () => result.current.onPaste(paste([png("a")], "  \n").event));
     await waitFor(() => expect(result.current.images).toHaveLength(1));
   });
 
   it("ignores a paste with no image", () => {
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     const { event, preventDefault } = paste([], "just text");
     act(() => result.current.onPaste(event));
     expect(preventDefault).not.toHaveBeenCalled();
@@ -164,7 +164,7 @@ describe("useAskImages", () => {
   });
 
   it("never holds more than the limit when pastes come in quick succession", async () => {
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     await act(async () => {
       // Two pastes before the first read finishes.
       result.current.onPaste(paste([png("a"), png("b")]).event);
@@ -176,7 +176,7 @@ describe("useAskImages", () => {
   });
 
   it("attaches files from the capture shortcut the same way, with the same limit", async () => {
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     await act(async () => result.current.attach([png("a"), png("b")]));
     await waitFor(() => expect(result.current.images).toHaveLength(2));
     await act(async () => result.current.attach([png("c"), png("d")]));
@@ -188,7 +188,7 @@ describe("useAskImages", () => {
 
   it("refuses captured files with another provider", async () => {
     useConfigStore.setState({ llmProvider: "openai" });
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     await act(async () => result.current.attach([png("a")]));
     await new Promise((r) => setTimeout(r, 50));
     expect(result.current.images).toHaveLength(0);
@@ -198,7 +198,7 @@ describe("useAskImages", () => {
   });
 
   it("frees the slot of a removed image", async () => {
-    const { result } = renderHook(() => useAskImages());
+    const { result } = renderHook(() => useAskImages(true, false));
     await act(async () => result.current.onPaste(paste([png("a"), png("b"), png("c")]).event));
     await waitFor(() => expect(result.current.images).toHaveLength(3));
     act(() => result.current.remove(0));

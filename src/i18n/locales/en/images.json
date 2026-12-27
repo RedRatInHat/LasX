@@ -27,7 +27,7 @@
     "empty": "No matching windows",
     "loading": "Loading…",
     "pickFailed": "Couldn’t select a source. Try again.",
-    "changed": "Nothing sent. The source or model changed. Try again.",
+    "changed": "Nothing sent. The meeting, source or agent settings changed. Review them and try again.",
     "failed": "Nothing sent. Restore the selected windows, choose a new source or turn off screenshots for Assist."
   },
   "ask": {

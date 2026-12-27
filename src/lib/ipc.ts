@@ -482,6 +482,7 @@ export async function generateAssist(
     );
   }
 
+  opts.beforeInvoke?.();
   return invoke("generate_assist", {
     mode,
     ...(opts.dialogue && !opts.pastMeetingId ? { dialogue: opts.dialogue } : {}),

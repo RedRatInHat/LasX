@@ -41,6 +41,9 @@ impl LiveDialogue {
         {
             return Err("The original image or its provider changed. Please select the answer again.");
         }
+        if self.turns.is_empty() {
+            return Ok(String::new());
+        }
         let purpose = match mode {
             "Shorten" => "Shorten only the selected answer below. Preserve its findings, including any explanation of an earlier image. Do not re-answer the transcript or ask for the image again.",
             "FollowUp" => "Use the selected answer below as the subject of the follow-up questions.",
@@ -111,6 +114,17 @@ mod tests {
                 {"hadImages": false, "question": "Where?", "answer": "Unrelated file path."}
             ]
         })).unwrap()
+    }
+
+    #[test]
+    fn a_first_turn_binds_the_meeting_without_adding_prompt_text() {
+        let mut first = history();
+        first.turns.clear();
+        assert_eq!(first.render("AskQuestion", Some("live-1"), None).unwrap(), "");
+        assert!(first.render("AskQuestion", Some("live-2"), None).is_err());
+        assert!(first.render("Assist", None, None).is_err());
+        first.image_provider = Some(CliAgentKind::Codex);
+        assert!(first.render("AskQuestion", Some("live-1"), Some(CliAgentKind::Codex)).is_err());
     }
 
     #[test]

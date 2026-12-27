@@ -4,7 +4,7 @@
 
 import i18n from "../i18n";
 import { resolveListedModel } from "./cliAgents";
-import type { AIResponse, ClaudeModelInfo, ImageAttachment } from "./types";
+import type { ClaudeModelInfo, ImageAttachment } from "./types";
 
 const say = (key: string, options?: Record<string, unknown>): string => i18n.t(key, { ns: "images", ...options });
 
@@ -59,13 +59,6 @@ export function imageVision(state: ImageProviderState, tier: ImageTier = "fast_m
 /** Whether an image may be attached now: the provider carries images and its model is not known to be blind. */
 export function canAttachImages(state: ImageProviderState, tier: ImageTier = "fast_model"): boolean {
   return providerReadsImages(state.llmProvider) && imageVision(state, tier) !== "blind";
-}
-
-/** Only frames from the open answer for this meeting and recipient can be reused. */
-export function answerImages(answer: AIResponse | null, meetingId: string | undefined, provider: string) {
-  const origin = answer?.origin;
-  if (!origin || origin.meetingId !== meetingId || origin.snapshot?.provider !== provider) return;
-  return origin.snapshot.images;
 }
 
 /** Why an image is refused, or `null` when it can be attached. */

@@ -1,0 +1,93 @@
+import i18n from "../i18n";
+import { useConfigStore } from "../stores/configStore";
+import { useMeetingStore } from "../stores/meetingStore";
+import { displayedAnswer, useStreamStore } from "../stores/streamStore";
+import { isCliAgent, resolveListedModel } from "./cliAgents";
+import { DEFAULT_CONTEXT_SCOPE } from "./contextScope";
+import { imageRefusal } from "./imageAttachments";
+import { liveImageTier, requestForAction } from "./liveAgent";
+import type { LiveDialogue, LiveTurnOrigin } from "./types";
+
+/** A projection of streamStore, not a second history. Only the selected turn
+ * can lend its frames. The text turns are safe to send separately from them. */
+export interface LiveHistory {
+  meetingId?: string;
+  turns: LiveDialogue["turns"];
+  snapshot?: LiveTurnOrigin["snapshot"];
+}
+
+export function selectLiveHistory(mode: string): LiveHistory {
+  const meetingId = useMeetingStore.getState().activeMeeting?.id;
+  const target = mode === "Shorten" || mode === "FollowUp";
+  if (!meetingId || (!target && mode !== "Assist" && mode !== "AskQuestion")) {
+    return { meetingId, turns: [] };
+  }
+  const state = useStreamStore.getState();
+  const open = displayedAnswer(state);
+  const answers = target || state.responseTab !== "current"
+    ? (open ? [open] : [])
+    : state.responseHistory.slice(0, 4);
+  const turns = answers.flatMap(({ origin, content }) => {
+    if (origin?.meetingId !== meetingId || !content.trim()) return [];
+    return [{ question: origin.question, answer: content, hadImages: !!origin.snapshot }];
+  });
+  const snapshot = mode !== "Assist" && open?.origin?.meetingId === meetingId && answers[0] === open && open.content.trim()
+    ? open.origin.snapshot : undefined;
+  return { meetingId, turns, snapshot };
+}
+
+export interface AskDraft {
+  history: LiveHistory;
+  fromHistory: boolean;
+}
+
+/** Only the originating meeting may consume the result or restore a draft. */
+export function meetingGuard(history?: LiveHistory) {
+  const id = history ? history.meetingId : useMeetingStore.getState().activeMeeting?.id;
+  return () => useMeetingStore.getState().activeMeeting?.id === id;
+}
+
+export class LiveRequestError extends Error {}
+
+function recipient() {
+  const { llmProvider, llmModel, cliAgentConfigs, cliAgentModels } = useConfigStore.getState();
+  if (!isCliAgent(llmProvider)) return JSON.stringify([llmProvider, llmModel]);
+  const tier = liveImageTier();
+  const selected = cliAgentConfigs?.[llmProvider]?.[tier] ?? "";
+  const model = resolveListedModel(cliAgentModels?.[llmProvider], selected, llmProvider);
+  return JSON.stringify([llmProvider, tier, selected, model?.resolved_model]);
+}
+
+/** Freeze the destination before queuing. Even Interview (no agent) is an
+ * explicit choice. A new meeting or a new grant never inherits waiting work. */
+export function beginLiveRequest(mode: string, options: { history?: LiveHistory; manual?: boolean } = {}) {
+  const history = options.history ?? selectLiveHistory(mode);
+  const { meetingId } = history;
+  const sameMeeting = meetingGuard(history);
+  const agent = requestForAction(mode);
+  const { llmProvider: provider, contextScope } = useConfigStore.getState();
+  const scope = {
+    setting: contextScope ?? DEFAULT_CONTEXT_SCOPE,
+    last: useStreamStore.getState().lastUserRequest,
+    at: Date.now(),
+  };
+  const target = recipient();
+  const manualAssist = options.manual && mode === "Assist";
+  const source = manualAssist ? useMeetingStore.getState().assistSource : null;
+  const isCurrent = () => {
+    const meeting = useMeetingStore.getState();
+    return sameMeeting() && agent === requestForAction(mode)
+      && (!agent || (agent.meetingId === meetingId && agent.provider === provider))
+      && (!manualAssist || source === meeting.assistSource) && recipient() === target;
+  };
+  const validate = (withImages = false) => {
+    if (!isCurrent()) throw new LiveRequestError(i18n.t("images:assist.changed"));
+    if (withImages) {
+      const refusal = imageRefusal(useConfigStore.getState(), liveImageTier());
+      if (refusal) throw new LiveRequestError(refusal);
+    }
+  };
+  return { mode, history, scope, provider, agent, source, sameMeeting, isCurrent, validate };
+}
+
+export type LiveRequest = ReturnType<typeof beginLiveRequest>;

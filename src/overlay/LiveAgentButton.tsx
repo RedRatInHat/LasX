@@ -27,14 +27,26 @@ function useVoiceRequests(access: LiveAccess | null, online: boolean) {
   const t = useT("overlay");
   useEffect(() => {
     if (!access?.voice || !online) return;
-    // Discard pre-existing lines, including partial lines already in flight.
-    const seen = new Set(useTranscriptStore.getState().segments.map((s) => s.id));
+    // A streaming engine can append many finals to one paragraph id. Remember
+    // the confirmed prefix, not the interim hypothesis. Null consumes the first
+    // confirmation of a phrase already in flight when consent was granted.
+    const confirmed = new Map<string, string | null>();
+    for (const line of useTranscriptStore.getState().segments) {
+      if (line.speaker === "User") confirmed.set(line.id, line.is_final && !line.pending_text ? line.text : null);
+    }
     return useTranscriptStore.subscribe((state, prev) => {
       if (state.segments === prev.segments || useLiveAgent.getState().access !== access) return;
       for (const line of state.segments) {
-        if (!line.is_final || line.pending_text || seen.has(line.id)) continue;
-        seen.add(line.id);
-        const question = voiceTask(line);
+        if (line.speaker !== "User" || !line.is_final || line.pending_text) continue;
+        const prefix = confirmed.get(line.id);
+        // A temporary rollback to a shorter final must not replay a command
+        // when the recognizer publishes its full paragraph again.
+        if (prefix === line.text || (prefix && prefix.startsWith(line.text + " "))) continue;
+        confirmed.set(line.id, line.text);
+        // Edits and replacements only advance the baseline. Never scan an
+        // arbitrary sentence for a wake word or replay the previous command.
+        if (prefix === null || (prefix && !line.text.startsWith(prefix + " "))) continue;
+        const question = voiceTask({ ...line, text: line.text.slice(prefix?.length ?? 0) });
         if (!question) continue;
         if (answerRunning()) {
           showToast(t("agent.busy"), "error");
