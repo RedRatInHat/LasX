@@ -1551,6 +1551,8 @@ export interface GlobalDefaults {
   temperature: number;
   questionDetection: boolean;
   autoTrigger: boolean;
+  gigaamSilenceMs: number;
+  autoAnswerDelayMs: number;
 }
 
 export interface InstructionPresets {

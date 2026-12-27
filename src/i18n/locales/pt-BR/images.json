@@ -9,11 +9,21 @@
   "wrongType": "Só é possível anexar imagens PNG, JPEG, GIF e WebP",
   "tooLarge": "Essa imagem é grande demais. Cole uma área menor.",
   "assist": {
+    "menu": "Configurações da Ajuda",
+    "timing": {
+      "gigaamSilenceMs": "Silêncio GigaAM",
+      "gigaamSilenceMsHelp": "Tempo de silêncio que o GigaAM aguarda para concluir uma fala. Vale para os dois canais mesmo com a resposta automática desativada.",
+      "autoAnswerDelayMs": "Espera",
+      "autoAnswerDelayMsHelp": "Tempo de espera após uma pergunta detectada. Se a outra pessoa voltar a falar, a contagem recomeça. Os mecanismos que sinalizam o fim do turno usam esse sinal.",
+      "value": "{{ms}} ms"
+    },
+    "changeArea": "Alterar área",
+    "stopSharing": "Desativar capturas",
     "title": "Captura para Ajuda",
     "window": "Janela",
     "application": "Aplicativo",
     "area": "Área",
-    "hint": "A cada pedido de ajuda, o agente recebe uma nova captura com o contexto da conversa. Só nesta reunião.",
+    "hint": "Nesta reunião, tanto a Ajuda quanto a resposta automática enviam uma nova captura da fonte selecionada com o contexto da conversa.",
     "off": "Desativar",
     "screen": "Tela inteira",
     "screenN": "Tela {{n}}",

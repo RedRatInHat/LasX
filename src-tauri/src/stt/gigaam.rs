@@ -15,7 +15,10 @@ use ort::{
 use rustfft::{num_complex::Complex, FftPlanner};
 use std::{
     path::{Path, PathBuf},
-    sync::mpsc as std_mpsc,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc as std_mpsc, Arc,
+    },
     thread,
 };
 use tokio::sync::mpsc;
@@ -23,6 +26,28 @@ use tokio::sync::mpsc;
 const WINDOW: usize = 320;
 const HOP: usize = 160;
 pub const DEFAULT_CONTEXT_MS: u32 = 160;
+pub(crate) const DEFAULT_SILENCE_MS: u64 = 1_000;
+
+/// The two workers share only the live setting. Speech history is per stream.
+#[derive(Clone)]
+pub(crate) struct SilenceThreshold(Arc<AtomicU64>);
+
+impl Default for SilenceThreshold {
+    fn default() -> Self {
+        Self(Arc::new(AtomicU64::new(DEFAULT_SILENCE_MS)))
+    }
+}
+
+impl SilenceThreshold {
+    pub(crate) fn set_ms(&self, ms: u64) {
+        self.0.store(ms.clamp(100, 3_000), Ordering::Relaxed);
+    }
+
+    fn ms(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
 /// No line runs longer than this, as with the other live engines: a speaker who never pauses
 /// still gets a final line, and the model's text does not grow without end.
 const MAX_SEGMENT_SAMPLES: usize = 15 * 16_000;
@@ -345,6 +370,7 @@ impl Stream {
 // is uncertain (for example with a quiet microphone).
 struct Endpoint {
     vad: Box<dyn super::vad::Vad>,
+    threshold: SilenceThreshold,
     pending: Vec<f32>,
     silence: usize,
     // All times use capture time, even while the recognizer drains a backlog.
@@ -355,9 +381,10 @@ struct Endpoint {
 }
 
 impl Endpoint {
-    fn new(vad: Box<dyn super::vad::Vad>) -> Self {
+    fn new(vad: Box<dyn super::vad::Vad>, threshold: SilenceThreshold) -> Self {
         Self {
             vad,
+            threshold,
             pending: Vec::new(),
             silence: 0,
             first_packet: None,
@@ -368,12 +395,10 @@ impl Endpoint {
     }
 
     // Measure missing samples on the capture clock, not on the worker clock.
-    // An empty queue during mute is as much a boundary as one second of VAD silence.
-    const PAUSE_MS: u64 = 1_000;
-
+    // Missing packets and VAD silence use the same threshold.
     fn gap_before(&self, audio: &[i16], end_ms: u64) -> bool {
         let start = end_ms.saturating_sub(audio.len() as u64 / 16);
-        self.first_packet.is_some() && start.saturating_sub(self.end) >= Self::PAUSE_MS
+        self.first_packet.is_some() && start.saturating_sub(self.end) >= self.threshold.ms()
     }
 
     fn feed(&mut self, audio: &[i16], end_ms: u64) {
@@ -412,7 +437,7 @@ impl Endpoint {
         self.silence = 0;
     }
     fn should_finish(&self) -> bool {
-        self.silence >= Self::PAUSE_MS as usize * 16
+        self.silence >= self.threshold.ms() as usize * 16
     }
     fn reset(&mut self) {
         self.pending.clear();
@@ -443,6 +468,7 @@ fn queue_chunk(tx: &std_mpsc::SyncSender<AudioChunk>, chunk: AudioChunk, dropped
 
 pub struct GigaAmSTT {
     context_ms: u32,
+    silence_threshold: SilenceThreshold,
     model_dir: PathBuf,
     cuda: Option<(CudaModel, cuda::Warn)>,
     language: String,
@@ -466,6 +492,7 @@ impl GigaAmSTT {
     pub fn with_context_ms(context_ms: u32) -> Self {
         Self {
             context_ms,
+            silence_threshold: SilenceThreshold::default(),
             model_dir: PathBuf::new(),
             cuda: None,
             language: "ru".into(),
@@ -475,6 +502,10 @@ impl GigaAmSTT {
             _local_session: crate::stt::local_threads::LocalSession::register(),
         }
     }
+    pub(crate) fn set_silence_threshold(&mut self, threshold: SilenceThreshold) {
+        self.silence_threshold = threshold;
+    }
+
     pub fn set_cuda(&mut self, model: CudaModel, warn: impl Fn() + Send + Sync + 'static) {
         self.cuda = Some((model, std::sync::Arc::new(warn)));
     }
@@ -497,6 +528,7 @@ impl STTProvider for GigaAmSTT {
         let dir = self.model_dir.clone();
         context_frames(self.context_ms)?;
         let context_ms = self.context_ms;
+        let silence_threshold = self.silence_threshold.clone();
         let cuda = self.cuda.clone();
         let language = super::provider::reported_language(&self.language);
         validate(&dir)?;
@@ -518,7 +550,7 @@ impl STTProvider for GigaAmSTT {
                 let mut stream = cuda::Decoder::new(cpu, cuda, context_ms, language.as_deref().unwrap_or("auto"));
                 let detector = super::vad::create();
                 log::info!("GigaAM endpointing uses {} VAD", detector.name());
-                let mut endpoint = Endpoint::new(detector);
+                let mut endpoint = Endpoint::new(detector, silence_threshold);
                 let mut last_text = String::new();
                 let mut segment = 0u64;
                 let mut segment_samples = 0usize;
@@ -656,7 +688,7 @@ mod endpoint_tests {
 
     #[test]
     fn capture_clock_does_not_charge_silence_to_the_next_phrase() {
-        let mut endpoint = Endpoint::new(Box::new(NoSpeech));
+        let mut endpoint = Endpoint::new(Box::new(NoSpeech), SilenceThreshold::default());
         endpoint.feed(&[0; 160], 10);
         assert_eq!(endpoint.timing(320), (0, 10));
         endpoint.feed(&[0; 160], 20);
@@ -676,7 +708,7 @@ mod endpoint_tests {
     #[test]
     fn a_capture_gap_breaks_the_turn_before_and_after_recognition() {
         for recognized in [false, true] {
-            let mut endpoint = Endpoint::new(Box::new(NoSpeech));
+            let mut endpoint = Endpoint::new(Box::new(NoSpeech), SilenceThreshold::default());
             assert!(!endpoint.gap_before(&[0; 160], 154_010));
             endpoint.feed(&[0; 160], 154_010);
             if recognized {
@@ -852,8 +884,34 @@ mod endpoint_tests {
     }
 
     #[test]
+    fn both_live_channels_apply_silence_changes_to_vad_and_capture_gaps() {
+        let threshold = SilenceThreshold::default();
+        let mut you = Endpoint::new(Box::new(NoSpeech), threshold.clone());
+        let mut them = Endpoint::new(Box::new(NoSpeech), threshold.clone());
+        you.feed(&[0; 8192], 512);
+        them.feed(&[0; 512], 32);
+        assert!(!you.should_finish());
+        assert!(!them.gap_before(&[0; 160], 542));
+
+        threshold.set_ms(500);
+        assert!(you.should_finish());
+        assert!(!them.should_finish());
+        assert!(!them.gap_before(&[0; 160], 541));
+        assert!(them.gap_before(&[0; 160], 542));
+        them.feed(&[0; 7168], 480);
+        assert!(!them.should_finish());
+        them.feed(&[0; 512], 512);
+        assert!(them.should_finish());
+        you.recognized();
+        assert!(!you.should_finish());
+        assert!(them.should_finish());
+        threshold.set_ms(800);
+        assert!(!them.should_finish());
+    }
+
+    #[test]
     fn recognized_words_prevent_false_silence_from_cutting_off_speech() {
-        let mut endpoint = Endpoint::new(Box::new(NoSpeech));
+        let mut endpoint = Endpoint::new(Box::new(NoSpeech), SilenceThreshold::default());
         endpoint.feed(&vec![0; 16_384], 1024);
         assert!(endpoint.should_finish());
         endpoint.recognized();

@@ -528,7 +528,9 @@ it.each([true, false])("uses the actual Autonomous model for the source gallery 
     const access = useLiveAgent.getState().access!;
     useLiveAgent.setState({ access: { ...access, request: { ...access.request, mode: "autonomous" } } });
     render(<ModeButtons />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Screen for Assist/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Settings for Assist/ })); });
+    expect(screen.getByRole("switch", { name: "Auto-Answer" })).toBeTruthy();
+    expect(screen.getAllByRole("slider")).toHaveLength(2);
     expect(screen.queryAllByRole("tab").length > 0).toBe(vision);
   } finally {
     cleanup();
@@ -1234,6 +1236,32 @@ describe("Overlay event lifecycle", () => {
       crop: { left: 10, right: 400, top: 12, bottom: 220 },
     },
   } as const;
+
+  it("the Assist menu controls the next automatic screenshot without replacing the selected area", async () => {
+    vi.useFakeTimers();
+    const os = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    try {
+      useMeetingStore.setState({ assistSource: selectedArea });
+      await mountOverlay(true);
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Settings for Assist/ })); });
+      const toggle = screen.getByRole("switch", { name: "Auto-Answer" });
+      fireEvent.click(toggle);
+      fireEvent.change(screen.getByRole("slider", { name: "Answer delay" }), { target: { value: "300" } });
+      await quiet("Как работает этот код?");
+      expect(capture).not.toHaveBeenCalled();
+      expect(sent).toHaveLength(0);
+      fireEvent.click(toggle);
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(299); });
+      expect(capture).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); await inTurn(() => {}); });
+      expect(capture).toHaveBeenCalledOnce();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ mode: "Assist", customQuestion: "Как работает этот код?", images: [frame] });
+    } finally {
+      os.mockRestore();
+    }
+  });
 
   it("quiet-time Assist sends a fresh selected area, retains it for Say, and respects Off", async () => {
     vi.useFakeTimers();

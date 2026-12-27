@@ -9,11 +9,21 @@
   "wrongType": "Seules les images PNG, JPEG, GIF et WebP peuvent être jointes",
   "tooLarge": "Cette image est trop grande. Collez une zone plus petite.",
   "assist": {
+    "menu": "Réglages de l’aide",
+    "timing": {
+      "gigaamSilenceMs": "Silence GigaAM",
+      "gigaamSilenceMsHelp": "Durée de silence nécessaire à GigaAM pour clore une intervention. Ce réglage s’applique aux deux canaux même si la réponse automatique est désactivée.",
+      "autoAnswerDelayMs": "Délai de réponse",
+      "autoAnswerDelayMsHelp": "Attente après la détection d’une question. Si l’autre personne reprend la parole, le délai repart de zéro. Les moteurs dotés d’un signal de fin de tour utilisent ce signal.",
+      "value": "{{ms}} ms"
+    },
+    "changeArea": "Modifier la zone",
+    "stopSharing": "Arrêter les captures",
     "title": "Capture pour Aide",
     "window": "Fenêtre",
     "application": "Application",
     "area": "Zone",
-    "hint": "À chaque demande d’aide, l’agent reçoit une nouvelle capture avec le contexte de la conversation. Pour cette réunion uniquement.",
+    "hint": "Pendant cette réunion, l’aide et la réponse automatique envoient une nouvelle capture de la source choisie avec le contexte de la conversation.",
     "off": "Désactiver",
     "screen": "Écran entier",
     "screenN": "Écran {{n}}",

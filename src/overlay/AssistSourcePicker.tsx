@@ -7,10 +7,11 @@ import { cancelScreenPicker, listAssistScreens, listAssistWindows, pickAssistAre
 import { screenPickerHint } from "../lib/screenCapture";
 import type { AssistArea, AssistPreview, AssistScreen, AssistSource, AssistWindow } from "../lib/types";
 import { cn } from "../lib/utils";
+import { ASSIST_TIMING, useAIActionsStore } from "../stores/aiActionsStore";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { showToast } from "../stores/toastStore";
-import { Button, Dialog, HelpTip, IconButton, Tooltip, TruncatedText } from "../ui";
+import { Button, Dialog, HelpTip, IconButton, Switch, Tooltip, TruncatedText } from "../ui";
 import { ActionTip } from "./ActionTip";
 import { CHIP_BASE } from "./chipStyles";
 
@@ -25,7 +26,43 @@ function description(source: AssistSource) {
   return `${crop.right - crop.left} × ${crop.bottom - crop.top} px · (${monitor.left + crop.left}, ${monitor.top + crop.top})`;
 }
 
-/** The arrow beside Assist changes future manual requests. It never submits a request. */
+/** Global settings apply immediately. Only the screenshot draft belongs to the meeting. */
+function AssistTiming() {
+  const t = useT("images");
+  const ai = useT("settings-ai");
+  const defaults = useAIActionsStore((s) => s.configs.globalDefaults);
+  const update = useAIActionsStore((s) => s.updateGlobalDefaults);
+  const autoLabel = ai("behavior.autoAnswer.label");
+  return (
+    <div className="mb-2 grid grid-cols-2 items-center gap-x-4 gap-y-1 border-b border-border pb-2 min-[540px]:grid-cols-[auto_1fr_1fr] [@media(max-height:350px)]:mb-1 [@media(max-height:350px)]:gap-y-0 [@media(max-height:350px)]:pb-1">
+      <div className="ui-meta col-span-2 flex items-center gap-1.5 font-medium min-[540px]:col-span-1">
+        <Switch checked={defaults.autoTrigger} disabled={!defaults.questionDetection} aria-label={autoLabel}
+          onChange={(autoTrigger) => update({ autoTrigger })} />
+        {autoLabel}
+        <HelpTip label={autoLabel} body={defaults.questionDetection
+          ? ai("behavior.autoAnswer.help") : ai("behavior.autoAnswer.disabledReason")} />
+      </div>
+      {(["gigaamSilenceMs", "autoAnswerDelayMs"] as const).map((key) => {
+        const { min, max, step } = ASSIST_TIMING[key];
+        const label = t(`assist.timing.${key}`);
+        const value = t("assist.timing.value", { ms: defaults[key] });
+        return (
+          <div key={key} className="flex min-w-0 flex-col gap-0.5 max-[409px]:col-span-2 max-[409px]:flex-row max-[409px]:items-center max-[409px]:gap-2">
+            <div className="ui-meta flex items-center gap-1 max-[409px]:w-[10.25rem]">
+              <TruncatedText text={label} className="min-w-0" />
+              <HelpTip label={label} body={t(`assist.timing.${key}Help`)} />
+              <span className="ml-auto shrink-0 font-medium tabular-nums text-primary">{value}</span>
+            </div>
+            <input type="range" aria-label={label} aria-valuetext={value} min={min} max={max} step={step}
+              value={defaults[key]} onChange={(e) => update({ [key]: e.currentTarget.valueAsNumber })}
+              className="ui-focus h-4 w-full min-w-0 cursor-pointer accent-primary max-[409px]:flex-1" />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function AssistSourcePicker({ meetingId }: { meetingId: string }) {
   const t = useT("images");
   const source = useMeetingStore((s) => s.assistSource);
@@ -57,7 +94,7 @@ export function AssistSourcePicker({ meetingId }: { meetingId: string }) {
     }
     if (current()) useMeetingStore.setState({ assistSource: selection });
   }, [meetingId, source, t]);
-  const title = t("assist.title");
+  const title = t("assist.menu");
   const Icon = source ? icons[source.kind] : ChevronDown;
   const label = source?.kind === "screen" ? t("assist.screenN", { n: source.number })
     : source ? t(`assist.${source.kind}`) + (source.kind === "application" ? " · " + source.windows.length : "") : "";
@@ -209,6 +246,8 @@ function Gallery({ source, refusal, close, choose, desktop }: {
   const title = t("assist.title");
   const id = useId();
   const [mode, setMode] = useState<Kind>(source?.kind ?? "window");
+  // Opening settings must not launch a native picker over the timing controls.
+  const [editingArea, setEditingArea] = useState(false);
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -230,7 +269,7 @@ function Gallery({ source, refusal, close, choose, desktop }: {
   }, [windows, filter, application]);
 
   useLayoutEffect(() => {
-    if (refusal) return;
+    if (refusal || (collection === "area" && !editingArea)) return;
     let stale = false;
     let picking = false;
     setLoading(true);
@@ -274,7 +313,7 @@ function Gallery({ source, refusal, close, choose, desktop }: {
       document.removeEventListener("visibilitychange", onVisibility);
       if (picking) void cancelScreenPicker({ assistOnly: true }).catch(() => {});
     };
-  }, [collection, revision, refusal, desktop, choose, close, t]);
+  }, [collection, editingArea, revision, refusal, desktop, choose, close, t]);
 
   const toggle = (w: AssistWindow, checked: boolean) => {
     if (!application) return setDraft({ kind: "window", window: w });
@@ -283,6 +322,7 @@ function Gallery({ source, refusal, close, choose, desktop }: {
     setDraft(next.length ? { kind: "application", windows: next } : null);
   };
   const switchTab = (kind: Kind) => {
+    setEditingArea(kind === "area");
     if (kind === mode) return;
     if (!windowMode || kind === "area" || kind === "screen") {
       setFilter("");
@@ -304,6 +344,7 @@ function Gallery({ source, refusal, close, choose, desktop }: {
 
   const header = (
     <div className="-mt-2">
+      <AssistTiming />
       <div className="mb-1.5 flex h-7 items-center gap-1">
         {search && windowMode ? (
           <>
@@ -349,7 +390,7 @@ function Gallery({ source, refusal, close, choose, desktop }: {
                   active ? "border-primary text-foreground" : "border-transparent")}
                 onClick={() => switchTab(kind)}
                 onKeyDown={(event) => {
-                  if (active && kind === "area" && event.key === "Enter") {
+                  if (active && editingArea && kind === "area" && event.key === "Enter") {
                     event.preventDefault();
                     if (!event.repeat) void pickWholeAssistArea().catch(() => showToast(t("assist.pickFailed"), "error"));
                     return;
@@ -375,9 +416,9 @@ function Gallery({ source, refusal, close, choose, desktop }: {
   const footer = (
     <>
       {source && (
-        <Button size="sm" variant="ghost" aria-label={t("assist.off")} className="ui-meta mr-auto px-1.5"
+        <Button size="sm" variant="ghost" aria-label={t("assist.stopSharing")} className="ui-meta mr-auto px-1.5"
           onClick={() => choose(null)}>
-          <CircleOff size={14} aria-hidden /><span className="hidden min-[410px]:inline">{t("assist.off")}</span>
+          <CircleOff size={14} aria-hidden /><span className="hidden min-[470px]:inline">{t("assist.stopSharing")}</span>
         </Button>
       )}
       {!refusal && application && (
@@ -386,7 +427,14 @@ function Gallery({ source, refusal, close, choose, desktop }: {
           <span className="shrink-0" role="status">{selected.length} / {MAX_IMAGES}</span>
         </span>
       )}
-      <Button size="sm" variant="quiet" className="ui-meta" onClick={close}>{t("common:cancel")}</Button>
+      <Button size="sm" variant="quiet" className="ui-meta" onClick={close}>
+        {editingArea || search || draft !== source ? t("common:cancel") : t("common:titleBar.close")}
+      </Button>
+      {!refusal && mode === "area" && !editingArea && (
+        <Button size="sm" variant="primary" className="ui-meta" onClick={() => switchTab("area")}>
+          {t("assist.changeArea")}
+        </Button>
+      )}
       {!refusal && mode !== "area" && (
         <Button size="sm" variant="primary" className="ui-meta disabled:opacity-50"
           disabled={loading || error || !valid} onClick={() => choose(draft)}>
@@ -398,7 +446,7 @@ function Gallery({ source, refusal, close, choose, desktop }: {
 
   return (
     <div className="contents" onKeyDown={(event) => event.stopPropagation()}>
-      <Dialog open onClose={close} size="lg" title={title} initialFocusRef={activeTab} header={header} footer={footer}>
+      <Dialog open onClose={close} size="lg" title={t("assist.menu")} initialFocusRef={activeTab} header={header} footer={footer}>
         {refusal ? <p className="ui-body text-muted-foreground">{refusal}</p> : (
           <div role="tabpanel" id={id} aria-labelledby={id + mode} className="max-h-[19rem] [@media(max-height:350px)]:-my-1">
             {mode === "area" ? <AreaDiagram area={source?.kind === "area" ? source.area : undefined} />

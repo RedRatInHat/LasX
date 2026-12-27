@@ -267,9 +267,12 @@ pub(crate) mod tests {
         };
         let clips = [read("NEXQ_CUDA_TEST_PCM"), read("NEXQ_CUDA_TEST_PCM_2")];
         let fallback = Arc::new(AtomicUsize::new(0));
+        let silence = super::super::SilenceThreshold::default();
+        silence.set_ms(500);
         let side = |model| {
             let counter = fallback.clone();
             let mut p = GigaAmSTT::with_context_ms(320);
+            p.set_silence_threshold(silence.clone());
             p.set_model_dir(dir.clone());
             p.set_cuda(model, move || {
                 counter.fetch_add(1, Ordering::SeqCst);

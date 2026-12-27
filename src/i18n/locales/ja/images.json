@@ -7,11 +7,21 @@
   "wrongType": "添付できるのは、PNG、JPEG、GIF、WebPの画像のみです",
   "tooLarge": "画像が大きすぎます。範囲を小さくして貼り付けてください。",
   "assist": {
+    "menu": "アシストの設定",
+    "timing": {
+      "gigaamSilenceMs": "GigaAM の無音時間",
+      "gigaamSilenceMsHelp": "GigaAM が発話の終了を判定するまでの無音時間です。自動回答がオフでも両方のチャンネルに適用されます。",
+      "autoAnswerDelayMs": "回答までの時間",
+      "autoAnswerDelayMsHelp": "質問を認識してからの待ち時間です。相手が話し続けると計測をやり直します。発話終了の通知に対応するエンジンではその通知に従います。",
+      "value": "{{ms}} ミリ秒"
+    },
+    "changeArea": "範囲を変更",
+    "stopSharing": "撮影を停止",
     "title": "アシスト用のスクリーンショット",
     "window": "ウィンドウ",
     "application": "アプリ",
     "area": "範囲",
-    "hint": "アシストを使うたびに、会話の文脈と新しい画像をエージェントに送信します。この会議のみ有効です。",
+    "hint": "この会議では、アシストと自動回答のどちらも、選択した対象の最新のスクリーンショットを会話の文脈とともに送信します。",
     "off": "オフにする",
     "screen": "画面全体",
     "screenN": "画面 {{n}}",

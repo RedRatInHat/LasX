@@ -24,7 +24,7 @@ vi.mock("../lib/ipc", async (importOriginal) => ({
   captureAssistSource: vi.fn(),
 }));
 
-import { AUTO_TRIGGER_DELAY_MS, QuestionDetector, QuestionPanel, lastSentence, looksLikeQuestion } from "./QuestionDetector";
+import { QuestionDetector, QuestionPanel, lastSentence, looksLikeQuestion } from "./QuestionDetector";
 import { inTurn } from "../lib/autoAnswer";
 import { runUserAction } from "../lib/userAction";
 import { useLiveAgent } from "../lib/liveAgent";
@@ -50,7 +50,8 @@ function setDefaults(defaults: Partial<GlobalDefaults>) {
   useAIActionsStore.setState({ configs: { ...configs, globalDefaults: { ...configs.globalDefaults, ...defaults } } });
 }
 
-const setAutoTrigger = (on: boolean) => setDefaults({ autoTrigger: on });
+const AUTO_TRIGGER_DELAY_MS = 1500;
+const setAutoTrigger = (on: boolean) => setDefaults({ autoTrigger: on, autoAnswerDelayMs: AUTO_TRIGGER_DELAY_MS });
 
 const initialProvider = useConfigStore.getState().llmProvider;
 beforeEach(() => {
@@ -269,6 +270,39 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
 });
 
 describe("Auto-Answer without turn signals (Deepgram Nova and the others)", () => {
+  it("waits the configured 300 ms after the final line and answers only once", async () => {
+    vi.useFakeTimers();
+    setDefaults({ autoTrigger: true, autoAnswerDelayMs: 300 });
+    const question = "Как работает код?";
+    useTranscriptStore.setState({ segments: [seg(question)] });
+    render(<QuestionDetector />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(299); });
+    expect(askedFor()).toEqual([]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    await settle();
+    expect(askedFor()).toEqual([question]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(askedFor()).toEqual([question]);
+  });
+
+  it("replaces the pending wait on edit, cancels on off and honors zero on re-enable", async () => {
+    vi.useFakeTimers();
+    setDefaults({ autoTrigger: true, autoAnswerDelayMs: 300 });
+    const question = "What is the difference?";
+    useTranscriptStore.setState({ segments: [seg(question)] });
+    render(<QuestionDetector />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    act(() => setDefaults({ autoAnswerDelayMs: 500 }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(askedFor()).toEqual([]);
+    act(() => setDefaults({ autoTrigger: false }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(askedFor()).toEqual([]);
+    act(() => setDefaults({ autoTrigger: true, autoAnswerDelayMs: 0 }));
+    await settle();
+    expect(askedFor()).toEqual([question]);
+  });
+
   it("returns a failed automatic question to the card without marking it answered or retrying it", async () => {
     vi.useFakeTimers();
     setAutoTrigger(true);

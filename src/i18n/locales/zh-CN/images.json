@@ -7,11 +7,21 @@
   "wrongType": "只能附加 PNG、JPEG、GIF 和 WebP 图片",
   "tooLarge": "图片太大。请粘贴较小的区域。",
   "assist": {
+    "menu": "辅助设置",
+    "timing": {
+      "gigaamSilenceMs": "GigaAM 静音时长",
+      "gigaamSilenceMsHelp": "GigaAM 根据这段静音时间判断发言结束。即使关闭自动回答，该设置也对两个声道生效。",
+      "autoAnswerDelayMs": "回答延迟",
+      "autoAnswerDelayMsHelp": "识别到问题后的等待时间。对方继续说话时重新计时。支持发言结束信号的引擎使用该信号。",
+      "value": "{{ms}} 毫秒"
+    },
+    "changeArea": "更改区域",
+    "stopSharing": "停止截图",
     "title": "辅助截图",
     "window": "窗口",
     "application": "应用",
     "area": "区域",
-    "hint": "每次手动请求辅助时，都会将新截图和对话上下文发送给智能体。仅在本次会议中有效。",
+    "hint": "在本次会议中，辅助和自动回答都会将所选来源的新截图和对话上下文一起发送。",
     "off": "关闭",
     "screen": "整个屏幕",
     "screenN": "屏幕 {{n}}",

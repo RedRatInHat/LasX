@@ -36,6 +36,7 @@ import { ModeButtons } from "./ModeButtons";
 import { cancelGeneration, cancelScreenPicker, captureScreenUnderCursor, readScreenText, listAssistWindows, listAssistScreens, setAssistOutline, captureAssistSource, pickAssistArea, pickWholeAssistArea } from "../lib/ipc";
 import { runUserAction } from "../lib/userAction";
 import { useQuestionStore } from "../stores/questionStore";
+import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
@@ -78,7 +79,7 @@ describe("the source beside Assist on Windows", () => {
   const windows = ["Editor", "Output", "Terminal", "Debug", "Hidden", "Browser"].map((title, i) => ({
     id: String(i), title, app: i === 5 ? "Web" : "IDE", group: i === 5 ? "web" : "dev", minimized: i === 4,
   }));
-  const open = () => fireEvent.click(button(/^Screen for Assist/));
+  const open = () => fireEvent.click(button(/^Settings for Assist/));
   const tab = (name: string) => screen.getByRole("tab", { name });
   const draw = () => act(async () => { fireEvent.click(tab("Area")); });
   const pendingPick = () => {
@@ -102,9 +103,48 @@ describe("the source beside Assist on Windows", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    useAIActionsStore.setState(useAIActionsStore.getInitialState());
     useConfigStore.setState({ llmProvider: providerBefore });
     useMeetingStore.getState().setActiveMeeting(null);
     vi.mocked(captureAssistSource).mockClear();
+  });
+
+  it("edits live settings without selecting a new area or sending a request", async () => {
+    const save = vi.spyOn(useAIActionsStore.getState(), "saveConfigs").mockResolvedValue();
+    const bounds = { left: 0, top: 0, right: 300, bottom: 200 };
+    const source = { kind: "area" as const, area: { monitor: bounds, crop: bounds, display: "saved" } };
+    useMeetingStore.setState({ assistSource: source });
+    render(<ModeButtons />);
+    await act(async () => { open(); });
+    const toggle = () => screen.getByRole("switch", { name: "Auto-Answer" });
+    const range = (name: string) => screen.getByRole("slider", { name });
+    fireEvent.click(toggle());
+    fireEvent.change(range("GigaAM silence"), { target: { value: "500" } });
+    fireEvent.change(range("Answer delay"), { target: { value: "300" } });
+    expect(useAIActionsStore.getState().configs.globalDefaults).toMatchObject({
+      autoTrigger: true, gigaamSilenceMs: 500, autoAnswerDelayMs: 300,
+    });
+    fireEvent.click(button(/^Close$/));
+    await act(async () => { open(); });
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    expect(range("GigaAM silence").getAttribute("aria-valuetext")).toBe("500 ms");
+    expect(range("Answer delay").getAttribute("aria-valuetext")).toBe("300 ms");
+    fireEvent.click(toggle());
+    expect(useAIActionsStore.getState().configs.globalDefaults.autoTrigger).toBe(false);
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(pickAssistArea).not.toHaveBeenCalled();
+    expect(captureAssistSource).not.toHaveBeenCalled();
+    expect(runUserAction).not.toHaveBeenCalled();
+    expect(useMeetingStore.getState().assistSource).toBe(source);
+  });
+
+  it("respects disabled question detection without disabling GigaAM timing", async () => {
+    const { configs } = useAIActionsStore.getState();
+    useAIActionsStore.setState({ configs: { ...configs, globalDefaults: { ...configs.globalDefaults, questionDetection: false } } });
+    render(<ModeButtons />);
+    await act(async () => { open(); });
+    expect(screen.getByRole("switch", { name: "Auto-Answer" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("slider", { name: "GigaAM silence" }).hasAttribute("disabled")).toBe(false);
   });
 
   it("only the main button sends, and disabling restores ordinary Assist", async () => {
@@ -116,7 +156,7 @@ describe("the source beside Assist on Windows", () => {
     expect(runUserAction).not.toHaveBeenCalled();
     expect(useMeetingStore.getState().assistSource).toBeNull();
     fireEvent.click(button(/^Apply$/));
-    expect(button(/^Screen for Assist/).textContent).toContain("Window");
+    expect(button(/^Settings for Assist/).textContent).toContain("Window");
     fireEvent.click(button(/^Assist/));
     await waitFor(() => expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, expect.objectContaining({
       images: [{ media_type: "image/png", data: "AQ==" }],
@@ -124,7 +164,7 @@ describe("the source beside Assist on Windows", () => {
     expect(captureAssistSource).toHaveBeenCalledWith({ kind: "window", window: windows[0] });
     expect(screen.queryByLabelText("Ask a question")).toBeNull();
     open();
-    fireEvent.click(button(/^Turn off$/));
+    fireEvent.click(button(/^Stop screenshots$/));
     fireEvent.click(button(/^Assist/));
     await waitFor(() => expect(runUserAction).toHaveBeenCalledTimes(2));
     expect(captureAssistSource).toHaveBeenCalledTimes(1);
@@ -271,6 +311,8 @@ describe("the source beside Assist on Windows", () => {
     vi.mocked(listAssistScreens).mockClear().mockResolvedValue([{ area, preview: null }]);
     render(<StrictMode><ModeButtons /></StrictMode>);
     await act(async () => { open(); });
+    expect(pickAssistArea).not.toHaveBeenCalled();
+    await draw();
     expect(pickAssistArea).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(tab("Area"), { key: "ArrowLeft" });
     expect(cancelScreenPicker).toHaveBeenCalledTimes(1);
@@ -303,6 +345,8 @@ describe("the source beside Assist on Windows", () => {
     await draw();
     expect(screen.queryByRole("dialog")).toBeNull();
     await act(async () => { open(); });
+    expect(pickAssistArea).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(button(/^Change area$/)); });
     expect(pickAssistArea).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(setAssistOutline).toHaveBeenCalledTimes(1);
