@@ -183,16 +183,66 @@ fn matches(result: &Value, roots: &[PathBuf], name: &str) -> Option<Vec<PathBuf>
     Some(hits)
 }
 
-/// App-server delivers ranked snapshots, sometimes many per second. Retain
-/// only the latest snapshot, and never queue filenames as meeting events.
-/// A full leaf or stem match is useful immediately. A partial match is
-/// provisional until completion (a similarly named item may arrive first).
+/// A full leaf is conclusive. A stem or substring can still be displaced by a
+/// later snapshot or another spelling. On ties keep the earlier spelling.
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Rank {
+    #[default]
+    Empty,
+    Substring,
+    Stem,
+    Leaf,
+}
+
+#[derive(Default)]
+pub(super) struct Hits {
+    rank: Rank,
+    pub paths: Vec<PathBuf>,
+}
+
+impl Hits {
+    pub fn exact(&self) -> bool {
+        self.rank == Rank::Leaf
+    }
+
+    pub fn prefer(&mut self, other: Self) {
+        if other.rank > self.rank {
+            *self = other;
+        }
+    }
+
+    fn ranked(paths: Vec<PathBuf>, query: &str) -> Self {
+        let query = query.to_lowercase();
+        let mut hits = Self::default();
+        for path in paths {
+            let matches = |leaf: &std::ffi::OsStr| leaf.to_string_lossy().to_lowercase() == query;
+            let rank = if path.file_name().is_some_and(matches) {
+                Rank::Leaf
+            } else if path.file_stem().is_some_and(matches) {
+                Rank::Stem
+            } else {
+                Rank::Substring
+            };
+            if rank > hits.rank {
+                hits.rank = rank;
+                hits.paths.clear();
+            }
+            if rank == hits.rank {
+                hits.paths.push(path);
+            }
+        }
+        hits
+    }
+}
+
+/// A sessionCompleted notification can precede its last sessionUpdated.
+/// Wake the turn for verification, but keep accepting updates until stop.
 pub(super) struct Stream {
     id: String,
     roots: Vec<PathBuf>,
     query: String,
-    hits: Vec<PathBuf>,
-    done: Option<tokio::sync::oneshot::Sender<Vec<PathBuf>>>,
+    pub best: Hits,
+    wake: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
 impl Stream {
@@ -200,49 +250,48 @@ impl Stream {
         id: &str,
         roots: Vec<PathBuf>,
         name: &str,
-    ) -> (Self, tokio::sync::oneshot::Receiver<Vec<PathBuf>>) {
-        let (done, rx) = tokio::sync::oneshot::channel();
+    ) -> (Self, tokio::sync::oneshot::Receiver<()>) {
+        let (wake, rx) = tokio::sync::oneshot::channel();
         (
             Self {
                 id: id.into(),
                 roots,
                 query: name.into(),
-                hits: Vec::new(),
-                done: Some(done),
+                best: Hits::default(),
+                wake: Some(wake),
             },
             rx,
         )
     }
 
+    pub fn observe(&mut self, result: &Value) -> Option<()> {
+        let paths = matches(result, &self.roots, &self.query)?;
+        let hits = Hits::ranked(paths, &self.query);
+        // Replace equally good snapshots instead of accumulating unbounded paths.
+        if hits.rank >= self.best.rank {
+            self.best = hits;
+        }
+        Some(())
+    }
+
     pub fn receive(&mut self, params: &Value, completed: bool) {
-        if self.done.is_none() || params["sessionId"] != self.id {
+        if params["sessionId"] != self.id {
             return;
         }
         if !completed {
             if params["query"] != self.query {
                 return;
             }
-            let Some(paths) = matches(params, &self.roots, &self.query) else {
-                self.done.take();
-                return;
-            };
-            let query = self.query.to_lowercase();
-            let exact = |p: &PathBuf| {
-                [p.file_name(), p.file_stem()]
-                    .into_iter()
-                    .flatten()
-                    .any(|leaf| leaf.to_string_lossy().to_lowercase() == query)
-            };
-            self.hits = paths;
-            if !self.hits.iter().any(exact) {
+            if self.observe(params).is_none() {
+                self.wake.take();
                 return;
             }
-            // The native ranking also scores parent directories. A shorter
-            // path containing the query must not outrank exact leaf names.
-            self.hits.retain(exact);
+            if !self.best.exact() {
+                return;
+            }
         }
-        if let Some(tx) = self.done.take() {
-            let _ = tx.send(std::mem::take(&mut self.hits));
+        if let Some(wake) = self.wake.take() {
+            let _ = wake.send(());
         }
     }
 }
@@ -306,18 +355,39 @@ mod tests {
             .unwrap()
             .push(json!({"root":root,"path":"src/RÉSUMÉ.rs"}));
         stream.receive(&ranked, false);
+        assert!(rx.try_recv().is_err(), "a stem cannot terminate a scan");
+        stream.receive(&update("now", "résumé", "docs/Résumé"), false);
         stream.receive(&json!({"sessionId":"now"}), true);
-        assert_eq!(rx.try_recv().unwrap(), vec![root.join("src/RÉSUMÉ.rs")]);
+        rx.try_recv().unwrap();
+        assert_eq!(stream.best.paths, vec![root.join("docs/Résumé")]);
     }
 
     #[test]
-    fn cancellation_drops_results_and_a_fresh_empty_search_completes() {
+    fn cancellation_drops_results_and_completion_requests_verification() {
         let (prior, old_rx) = Stream::new("previous", vec![], "a");
         drop(prior);
         assert!(old_rx.blocking_recv().is_err());
         let (mut current, rx) = Stream::new("current", vec![], "a");
         current.receive(&json!({"sessionId":"current"}), true);
-        assert!(rx.blocking_recv().unwrap().is_empty());
+        rx.blocking_recv().unwrap();
+        assert!(!current.best.exact());
+    }
+
+    #[test]
+    fn a_late_exact_snapshot_beats_the_archive_in_either_event_order() {
+        let root = PathBuf::from("root");
+        for completed_first in [false, true] {
+            let (mut scan, mut signal) = Stream::new("s", vec![root.clone()], "Engine");
+            let update = |path: &str| json!({"sessionId":"s", "query":"Engine","files":[{"root":root,"path":path}]});
+            scan.receive(&update("Engine.zip"), false);
+            assert!(signal.try_recv().is_err());
+            if completed_first { scan.receive(&json!({"sessionId":"s"}), true); }
+            scan.receive(&update("src/Engine"), false);
+            if !completed_first { scan.receive(&json!({"sessionId":"s"}), true); }
+            scan.observe(&update("Engine.old")).unwrap();
+            signal.try_recv().unwrap();
+            assert_eq!(scan.best.paths, vec![root.join("src/Engine")]);
+        }
     }
 
     #[test]

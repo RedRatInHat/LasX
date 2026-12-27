@@ -726,71 +726,79 @@ async fn drive_turn(
     let _ = tx.send(TurnMsg::Done(outcome));
 }
 
+/// Search RPCs share one budget and the foreground turn's cancellation.
+async fn search_rpc(
+    shared: &Shared, tx: &mpsc::UnboundedSender<TurnMsg>, deadline: tokio::time::Instant,
+    method: &str, params: Value,
+) -> Option<Value> {
+    if tx.is_closed() || shared.closed.load(Ordering::SeqCst) || tokio::time::Instant::now() >= deadline {
+        return None;
+    }
+    let (id, response) = shared.register();
+    let line = serde_json::json!({"id":id, "method":method, "params":params});
+    let result = if shared.send_line(line.to_string()) {
+        tokio::select! {
+            biased;
+            _ = tx.closed() => None,
+            reply = tokio::time::timeout_at(deadline, response) => reply.ok().and_then(Result::ok).and_then(Result::ok),
+        }
+    } else { None };
+    shared.pending.lock().unwrap().remove(&id);
+    result
+}
+
 /// A turn owns the session's event receiver exclusively. The stdout reader
-/// resolves the RPCs and filters search snapshots while the turn waits.
+/// resolves RPCs and retains the strongest matching snapshot while we wait.
 async fn find_paths(
     shared: &Shared, tx: &mpsc::UnboundedSender<TurnMsg>, scope: &file_search::Scope,
     name: &str, timeout: Duration,
 ) -> Option<Vec<std::path::PathBuf>> {
-    // A missing name on a large volume must not consume the whole turn
-    // or starve a second spelling. An incomplete scan is never a proven miss.
     const LOOKUP_LIMIT: Duration = Duration::from_secs(18);
     let end = tokio::time::Instant::now() + timeout.min(LOOKUP_LIMIT);
     let mut complete = true;
+    let mut best = file_search::Hits::default();
     let active = || !tx.is_closed() && !shared.closed.load(Ordering::SeqCst);
     for query in scope.queries(name) {
         let now = tokio::time::Instant::now();
-        if !active() || now >= end { return None; }
+        if !active() { return None; }
+        if now >= end { complete = false; break; }
         let deadline = now + query.budget(end - now);
         let (roots, name) = (query.roots, query.name);
         let key = uuid::Uuid::new_v4().to_string();
         let start = serde_json::json!({"sessionId":key,"roots":roots});
         let update = serde_json::json!({"sessionId":key,"query":name});
-        let (stream, result) = file_search::Stream::new(&key, roots, &name);
+        let verify = serde_json::json!({"roots":roots,"query":name,"cancellationToken":key});
+        let (stream, wake) = file_search::Stream::new(&key, roots, &name);
         *shared.search.lock().unwrap() = Some(stream);
         let lookup = async {
-            for (method, params) in [
-                ("fuzzyFileSearch/sessionStart", start), ("fuzzyFileSearch/sessionUpdate", update)
-            ] {
-                if !active() { return None; }
-                let (id, response) = shared.register();
-                let line = serde_json::json!({"id":id, "method":method, "params":params});
-                let ok = if shared.send_line(line.to_string()) {
-                    tokio::select! {
-                        biased;
-                        _ = tx.closed() => false,
-                        ack = tokio::time::timeout_at(deadline, response) => matches!(ack, Ok(Ok(Ok(_)))),
-                    }
-                } else { false };
-                shared.pending.lock().unwrap().remove(&id);
-                if !ok { return None; }
-            }
+            search_rpc(shared, tx, deadline, "fuzzyFileSearch/sessionStart", start).await?;
+            search_rpc(shared, tx, deadline, "fuzzyFileSearch/sessionUpdate", update).await?;
             tokio::select! {
                 biased;
-                _ = tx.closed() => None,
-                paths = tokio::time::timeout_at(deadline, result) => paths.ok()?.ok(),
+                _ = tx.closed() => return None,
+                signal = tokio::time::timeout_at(deadline, wake) => signal.ok()?.ok()?,
             }
+            if shared.search.lock().unwrap().as_ref()?.best.exact() {
+                return Some(());
+            }
+            // Completion alone is not a final snapshot. Request the finite
+            // result only for ambiguous completions, never for early exact hits.
+            let reply = search_rpc(shared, tx, deadline, "fuzzyFileSearch", verify).await?;
+            shared.search.lock().unwrap().as_mut()?.observe(&reply)
         }.await;
-        // Always release the scan, including on cancellation, timeout and
-        // failed update. Late snapshots carry the old key and are ignored.
-        shared.search.lock().unwrap().take();
+        // Always release the scan, including on cancellation and failed RPCs.
+        let stream = shared.search.lock().unwrap().take();
         let id = shared.next_id.fetch_add(1, Ordering::SeqCst);
         shared.send_line(serde_json::json!({
             "id":id,"method":"fuzzyFileSearch/sessionStop","params":{"sessionId":key}
         }).to_string());
         if !active() { return None; }
-        #[cfg(test)]
-        println!("local lookup: elapsed_ms={} hits={:?} timed_out={}",
-            now.elapsed().as_millis(), lookup.as_ref().map(Vec::len),
-            lookup.is_none() && tokio::time::Instant::now() >= deadline);
-        match lookup {
-            Some(paths) if !paths.is_empty() => return Some(paths),
-            Some(_) => {}
-            None if tokio::time::Instant::now() >= deadline => complete = false,
-            None => return None,
-        }
+        best.prefer(stream?.best);
+        if best.exact() { return Some(best.paths); }
+        complete &= lookup.is_some();
     }
-    complete.then(Vec::new)
+    // A bounded scan can prove a positive result, never a negative one.
+    (complete || !best.paths.is_empty()).then_some(best.paths)
 }
 
 async fn run_turn(
@@ -1246,9 +1254,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn search_stop_releases_every_rpc_and_snapshot_on_cancel_or_timeout() {
         let scope = file_search::Scope::resolve(Some(&std::env::current_dir().unwrap())).unwrap();
-        // Cancel before either acknowledgement, after both, then let the
-        // same three points time out. No scheduling sleeps or live CLI.
-        for (acks, cancel) in (0..=2).flat_map(|n| [(n, true), (n, false)]) {
+        // Cancel during start, update, streaming and final verification.
+        for (acks, cancel) in (0..=3).flat_map(|n| [(n, true), (n, false)]) {
             let (stdin, lines) = std_mpsc::channel();
             let shared = Shared { stdin_tx: Mutex::new(Some(stdin)), ..Default::default() };
             let (tx, rx) = mpsc::unbounded_channel();
@@ -1258,7 +1265,7 @@ mod tests {
             let mut sent = next();
             assert_eq!(sent["method"], "fuzzyFileSearch/sessionStart");
             let key = sent["params"]["sessionId"].clone();
-            for index in 0..acks {
+            for index in 0..acks.min(2) {
                 let id = sent["id"].as_u64().unwrap();
                 let ack = shared.pending.lock().unwrap().remove(&id).unwrap();
                 ack.send(Ok(serde_json::json!({}))).unwrap();
@@ -1269,12 +1276,69 @@ mod tests {
                     assert_eq!(sent["params"]["sessionId"], key);
                 }
             }
+            if acks == 3 {
+                shared.search.lock().unwrap().as_mut().unwrap()
+                    .receive(&serde_json::json!({"sessionId":key}), true);
+                assert!(futures::poll!(&mut search).is_pending());
+                assert_eq!(next()["method"], "fuzzyFileSearch");
+            }
             if cancel { drop(rx); }
             assert!(search.await.is_none());
             let stop = next();
             assert_eq!(stop["method"], "fuzzyFileSearch/sessionStop");
             assert_eq!(stop["params"]["sessionId"], key);
             assert!(lines.try_recv().is_err());
+            assert!(shared.pending.lock().unwrap().is_empty());
+            assert!(shared.search.lock().unwrap().is_none());
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_partial_literal_does_not_mask_an_exact_transliteration_or_late_snapshot() {
+        use serde_json::json;
+        let root = std::env::current_dir().unwrap();
+        let scope = file_search::Scope::resolve(Some(&root)).unwrap();
+        for late in [false, true] {
+            let (stdin, lines) = std_mpsc::channel();
+            let shared = Shared { stdin_tx: Mutex::new(Some(stdin)), ..Default::default() };
+            let (tx, _rx) = mpsc::unbounded_channel();
+            let mut lookup = Box::pin(find_paths(&shared, &tx, &scope, "Сигнал", Duration::from_secs(2)));
+            let next = || serde_json::from_str::<Value>(&lines.try_recv().unwrap()).unwrap();
+            let ack = |rpc: &Value, result| {
+                let id = rpc["id"].as_u64().unwrap();
+                shared.pending.lock().unwrap().remove(&id).unwrap().send(Ok(result)).unwrap();
+            };
+            for name in ["Сигнал", "Signal"] {
+                assert!(futures::poll!(&mut lookup).is_pending());
+                let start = next();
+                let key = &start["params"]["sessionId"];
+                ack(&start, json!({}));
+                assert!(futures::poll!(&mut lookup).is_pending());
+                let update = next();
+                assert_eq!(update["params"]["query"], name);
+                ack(&update, json!({}));
+                let reply = |path: &str| json!({"sessionId":key,"query":name,"files":[{"root":root,"path":path}]});
+                let snapshot = |p: Value, done| shared.search.lock().unwrap().as_mut().unwrap().receive(&p, done);
+                snapshot(reply(if name == "Signal" { "Signal.zip" } else { "Сигнал-архив" }), false);
+                snapshot(json!({"sessionId":key}), true);
+                assert!(futures::poll!(&mut lookup).is_pending());
+                let verification = next();
+                assert_eq!(verification["method"], "fuzzyFileSearch");
+                assert_eq!(verification["params"]["roots"], json!([root]));
+                assert_eq!(verification["params"]["query"], name);
+                if name == "Сигнал" {
+                    ack(&verification, reply("Сигнал-архив"));
+                    assert!(futures::poll!(&mut lookup).is_pending());
+                    assert_eq!(next()["method"], "fuzzyFileSearch/sessionStop");
+                } else if late {
+                    snapshot(reply("projects/Signal"), false);
+                    ack(&verification, json!({"files":[]}));
+                } else {
+                    ack(&verification, reply("projects/Signal"));
+                }
+            }
+            assert_eq!(lookup.await, Some(vec![root.join("projects/Signal")]));
+            assert_eq!(next()["method"], "fuzzyFileSearch/sessionStop");
             assert!(shared.pending.lock().unwrap().is_empty());
             assert!(shared.search.lock().unwrap().is_none());
         }
