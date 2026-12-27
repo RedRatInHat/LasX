@@ -2,8 +2,7 @@
   "blur": {
     "label": "Hintergrundunschärfe",
     "off": "Aus",
-    "glass": "Glas",
-    "acrylic": "Acryl",
+    "legacy": "Dieses System unterstützt nur feste Unschärfestufen.",
     "help": "Um Text hinter dem Fenster zu lesen, schalte die Unschärfe aus und setze die Deckkraft auf 0 %.",
     "failed": "Die Hintergrundunschärfe konnte nicht geändert werden."
   },

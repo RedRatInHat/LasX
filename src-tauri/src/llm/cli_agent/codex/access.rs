@@ -434,6 +434,20 @@ mod tests {
             prompt_templates::SHORTEN_PROMPT, None, None);
         let mut plain = launch(root.clone(), model.clone()).await.unwrap();
         plain.system_prompt = routing::live_system_prompt("", "", "", "");
+        let pictured: live_dialogue::LiveDialogue = serde_json::from_value(json!({
+            "meetingId": "m", "imageProvider": "codex_cli",
+            "turns": [{ "answer": first.text, "hadImages": true }]
+        })).unwrap();
+        let prior = pictured.render("WhatToSay", Some("m"), Some(CliAgentKind::Codex)).unwrap();
+        let task = session_task("WhatToSay", None, &interview_config(), None);
+        let say_prompt = routing::compose_delta(&transcript, &[(live_dialogue::HEADER, &prior)], &task, None, None);
+        let say = CodexSession::spawn(plain.clone()).await.unwrap();
+        let spoken = SessionHandle::ask_with_images(
+            &say, &say_prompt, std::slice::from_ref(&image), Box::new(|_| {}), Arc::new(CancelToken::new()),
+        ).await.unwrap();
+        say.close().await;
+        assert!(spoken.text.contains(&marker), "the spoken reply missed the image marker");
+        println!("NexQ-E2E WhatToSay kept the earlier image's code");
         let next = CodexSession::spawn(plain).await.unwrap();
         let short = next.ask(&prompt, Box::new(|_| {}), Arc::new(CancelToken::new())).await.unwrap();
         next.close().await;

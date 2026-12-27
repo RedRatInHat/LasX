@@ -162,15 +162,17 @@ export function rgbToHslVar([r, g, b]: Rgb): string {
 /** What the eye button cycles through, most solid first. */
 export const OPACITY_LEVELS = [1, 0.85, 0.65, 0.45, 0.3, 0] as const;
 
-export const BLUR_LEVELS = ["off", "glass", "acrylic"] as const;
-export type OverlayBlur = typeof BLUR_LEVELS[number];
+/** Normalized intensity. Migrate the three original Windows materials. */
+export type OverlayBlur = number;
 
 export function readOverlayBlur(value: unknown): OverlayBlur {
-  return BLUR_LEVELS.find((item) => item === value) ?? "off";
+  if (value === "glass") return 0.5;
+  if (value === "acrylic") return 1;
+  return typeof value === "number" && value >= 0 && value <= 1 ? value : 0;
 }
 
-export function nextBlurLevel(value: OverlayBlur): OverlayBlur {
-  return BLUR_LEVELS[(BLUR_LEVELS.indexOf(value) + 1) % BLUR_LEVELS.length];
+export function blurPercent(value: OverlayBlur): string {
+  return Math.round(value * 1000) / 10 + "%";
 }
 
 /** Panels sit at about 82 to 85% by default. */

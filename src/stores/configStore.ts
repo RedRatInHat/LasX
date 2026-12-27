@@ -899,7 +899,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   aiResponseHPad: 0,
   aiResponseAlign: "left" as const,
   overlayOpacity: DEFAULT_OVERLAY_OPACITY,
-  overlayBlur: "off",
+  overlayBlur: 0,
   overlayDock: null,
   overlayDockTransient: [],
   launcherPlacement: null,
@@ -1444,8 +1444,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     persistValue("aiResponseAlign", align);
   },
   setOverlayBlur: (level) => {
-    set({ overlayBlur: level });
-    persistValue("overlayBlur", level);
+    const overlayBlur = readOverlayBlur(level);
+    set({ overlayBlur });
+    persistValue("overlayBlur", overlayBlur);
   },
   setOverlayOpacity: (opacity) => {
     set({ overlayOpacity: opacity });

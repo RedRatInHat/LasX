@@ -3,7 +3,8 @@ import { OVERLAY_MOTION_CSS } from "./overlayMotion";
 import { useIsLight } from "../lib/themeText";
 import { invoke } from "../lib/invoke";
 import { hostOs } from "../lib/hostPlatform";
-import { nextBlurLevel, nextOpacityLevel, overlayAlphas, readThemeColours, transparencyFor, transparencyVars } from "./backing";
+import { BlurSlider } from "./BlurSlider";
+import { blurPercent, nextOpacityLevel, overlayAlphas, readThemeColours, transparencyFor, transparencyVars } from "./backing";
 import { OpacityLevelIndicator } from "./OpacityLevelIndicator";
 import { useMeetingStore } from "../stores/meetingStore";
 import { scenarioTemplateById, useScenarioStore } from "../stores/scenarioStore";
@@ -45,7 +46,8 @@ import {
 import { focusTooltip, focusMode, isShowing, nextFocus, toggleAction } from "./dockControl";
 import { hideTransient, readDock } from "./dockPersistence";
 import { TranscriptTabMeters } from "./TranscriptPanel";
-import { SHORT_ASSISTANT_PX, SHORT_TRANSCRIPT_PX, useElementSize } from "./useElementSize";
+import { TextSettingsMenu } from "./TextSettingsMenu";
+import { SHORT_TRANSCRIPT_PX, useElementSize } from "./useElementSize";
 import { NotesPanel } from "./panels/NotesPanel";
 import { BriefPanel } from "./panels/BriefPanel";
 import { PointsPanel } from "./panels/PointsPanel";
@@ -74,7 +76,7 @@ import {
   Pin,
   PinOff,
 } from "lucide-react";
-import { Kbd, Menu, Tooltip, type MenuItemSpec } from "../ui";
+import { Kbd, Menu, Popover, Tooltip, type MenuItemSpec } from "../ui";
 import { toggleStealthMode } from "../hooks/useGlobalShortcut";
 import { useKeepOnTop } from "../hooks/useKeepOnTop";
 import { formatShortcut, isMacPlatform } from "../lib/shortcutLabel";
@@ -120,17 +122,29 @@ export function OverlayView() {
   const isLight = useIsLight();
   const overlayOpacity = useConfigStore((s) => s.overlayOpacity);
   const overlayBlur = useConfigStore((s) => s.overlayBlur);
-  const setOverlayBlur = useConfigStore((s) => s.setOverlayBlur);
   const nativeBlur = hostOs() === "windows";
-  const blurLabel = (level: typeof overlayBlur) => t("settings:blur.label") + " · " + t(`settings:blur.${level}`);
-  const cycleBlur = () => {
-    const next = nextBlurLevel(overlayBlur);
-    setOverlayBlur(next);
-    showToast(blurLabel(next), "info");
-  };
+  const blurLabel = t("settings:blur.label") + " · " + blurPercent(overlayBlur);
+  const [blurOpen, setBlurOpen] = useState(false);
+  const blurAnchor = useRef<HTMLButtonElement>(null);
+  const moreAnchor = useRef<HTMLSpanElement>(null);
+  const notified = useRef(false);
   useEffect(() => {
     if (!nativeBlur) return;
-    invoke("set_overlay_blur", { level: overlayBlur }).catch(() => showToast(t("settings:blur.failed"), "error"));
+    let current = true;
+    const frame = requestAnimationFrame(() => {
+      invoke<boolean>("set_overlay_blur", { level: overlayBlur }).then((continuous) => {
+        if (current && continuous === false && !notified.current) {
+          notified.current = true;
+          showToast(t("settings:blur.legacy"), "info");
+        }
+      }).catch(() => {
+        if (current) showToast(t("settings:blur.failed"), "error");
+      });
+    });
+    return () => {
+      current = false;
+      cancelAnimationFrame(frame);
+    };
   }, [nativeBlur, overlayBlur, t]);
   // Every level is really see-through (window and panels both take their alpha from it); text and icons
   // stay readable through a halo of the window colour behind them (see backing.ts). Where the theme's
@@ -384,7 +398,7 @@ export function OverlayView() {
     { id: "calllog", label: t("header.menu.callLog"), checked: logOpen, onSelect: () => togglePanel("calllog") },
     { id: "devlog", label: t("header.menu.devLog"), hint: devLogKey ? <Kbd>{devLogKey}</Kbd> : undefined, checked: devLogOpen, onSelect: () => togglePanel("devlog") },
     { id: "opacity", label: t("header.menu.transparency", { percent: opacityPercent }), separatorBefore: true, onSelect: cycleOpacity },
-    ...(nativeBlur ? [{ id: "blur", label: blurLabel(overlayBlur), onSelect: cycleBlur }] : []),
+    ...(nativeBlur ? [{ id: "blur", label: blurLabel, onSelect: () => setBlurOpen(true) }] : []),
   ];
 
   // The header's names (they are also the buttons' accessible names) and their help.
@@ -419,9 +433,7 @@ export function OverlayView() {
   // them remounts when the layout changes.
   // A short area keeps the lines and drops the toolbars around them.
   const [transcriptRef, transcriptSize] = useElementSize<HTMLDivElement>();
-  const [assistantRef, assistantSize] = useElementSize<HTMLDivElement>();
   const shortTranscript = transcriptSize.h > 0 && transcriptSize.h < SHORT_TRANSCRIPT_PX;
-  const shortAssistant = assistantSize.h > 0 && assistantSize.h < SHORT_ASSISTANT_PX;
   const panels = {
     transcript: {
       title: t("panels.transcript"),
@@ -439,13 +451,13 @@ export function OverlayView() {
       reading: true,
       minH: 124,
       node: (
-        <div ref={assistantRef} className="flex min-h-0 flex-1 flex-col gap-2 p-2.5">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 p-2.5">
           <QuestionPanel />
           <div className="flex shrink-0 items-center gap-1 border-b border-border/20 pb-1.5">
             <ModeButtons />
           </div>
           <div className="flex min-h-0 flex-1 flex-col">
-            <AIResponsePanel short={shortAssistant} />
+            <AIResponsePanel />
           </div>
         </div>
       ),
@@ -483,7 +495,7 @@ export function OverlayView() {
       className="overlay-bg flex h-full flex-col rounded-xl border border-border/20 shadow-xl"
       style={{
         background: `hsl(var(--background) / ${windowAlpha.toFixed(3)})`,
-        backdropFilter: !nativeBlur || overlayBlur === "off" ? "none" : overlayBlur === "glass" ? "blur(6px)" : "blur(12px)",
+        backdropFilter: "none",
         ...transparencyStyle,
       }}
     >
@@ -564,6 +576,7 @@ export function OverlayView() {
           <LayoutMenuButton state={dock} dispatch={dockDispatch} panels={menuPanels} />
           <div className="w-px h-3.5 bg-border/20 mx-0.5" />
           {compactHeader ? (
+            <span ref={moreAnchor} className="inline-flex">
             <Menu
               label={t("header.more")}
               align="end"
@@ -581,6 +594,7 @@ export function OverlayView() {
                 </Tooltip>
               )}
             />
+            </span>
           ) : (<>
           <HeaderBtn icon={<BarChart3 className="h-3.5 w-3.5" />} active={statsOpen} onClick={() => togglePanel("stats")} label={statsLabel} tip={<ActionTip name={t("header.stats")} shortcut={statsKey} help={t("header.help.stats")} />} />
           <HeaderBtn icon={<Bookmark className="h-3.5 w-3.5" />} active={bookmarksOpen} onClick={() => togglePanel("bookmarks")} label={bookmarksLabel} tip={<ActionTip name={t("header.bookmarks")} shortcut={bookmarksKey} help={t("header.help.bookmarks")} />} />
@@ -604,9 +618,11 @@ export function OverlayView() {
           {!compactHeader && nativeBlur && (
             <HeaderBtn
               icon={<Blend className="h-3.5 w-3.5" />}
-              onClick={cycleBlur}
-              label={blurLabel(overlayBlur)}
-              tip={<ActionTip name={blurLabel(overlayBlur)} help={t("settings:blur.help")} />}
+              buttonRef={blurAnchor}
+              active={blurOpen}
+              onClick={() => setBlurOpen(!blurOpen)}
+              label={blurLabel}
+              tip={<ActionTip name={blurLabel} help={t("settings:blur.help")} />}
             />
           )}
           {!compactHeader && <HeaderBtn icon={<Eye className="h-3.5 w-3.5" />} onClick={cycleOpacity} label={t("header.transparency.aria", { percent: opacityPercent })} tip={<ActionTip name={t("header.transparency.name", { percent: opacityPercent })} help={t("header.help.transparency")} />} />}
@@ -692,11 +708,23 @@ export function OverlayView() {
             state={dock}
             dispatch={dockDispatch}
             windowOpacity={overlayOpacity}
-            renderTabExtra={(p) => (p === "transcript" && shortTranscript ? <TranscriptTabMeters /> : null)}
+            renderTabExtra={(p) => p === "transcript" || p === "assistant" ? (
+              <>
+                {p === "transcript" && shortTranscript && <TranscriptTabMeters />}
+                <TextSettingsMenu panel={p} key={p} />
+              </>
+            ) : null}
           />
         </div>
       </div>
 
+      {nativeBlur && (
+        <Popover label={t("settings:blur.label")} anchorRef={compactHeader ? moreAnchor : blurAnchor}
+          open={blurOpen} onClose={() => setBlurOpen(false)} align="end" className="w-64 space-y-2 p-3">
+          <div className="text-xs font-medium">{t("settings:blur.label")}</div>
+          <BlurSlider focus />
+        </Popover>
+      )}
       <OpacityLevelIndicator level={overlayOpacity} shownAt={levelShownAt} />
 
       {/* Bookmark toast (manages its own visibility) */}
@@ -725,10 +753,11 @@ function ElapsedClock() {
 
 // ── Header Button ──
 // `label` is the accessible name; `tip` is the hover help (name, key, what it does).
-function HeaderBtn({ icon, active, onClick, label, tip, id }: { icon: React.ReactNode; active?: boolean; onClick: () => void; label: string; tip: React.ReactNode; id?: string }) {
+function HeaderBtn({ icon, active, onClick, label, tip, id, buttonRef }: { buttonRef?: React.RefObject<HTMLButtonElement>; icon: React.ReactNode; active?: boolean; onClick: () => void; label: string; tip: React.ReactNode; id?: string }) {
   return (
     <Tooltip content={tip}>
       <button
+        ref={buttonRef}
         onClick={onClick}
         className={`rounded-lg p-2 transition-all duration-150 cursor-pointer ui-focus ${
           active ? "bg-primary/10 text-primary" : "text-muted-foreground/60 hover:bg-accent/60 hover:text-foreground"

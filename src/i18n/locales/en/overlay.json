@@ -1,4 +1,5 @@
 {
+  "textSettings": "Text settings · {{panel}}",
   "agent": {
     "read": "Allow reading files on this computer for this request?",
     "confirm": "Allow this agent action?",
@@ -58,10 +59,7 @@
       "marginMore": "Increase margin",
       "alignLeft": "Align left",
       "alignCenter": "Align center",
-      "alignRight": "Align right",
-      "alignLeftShort": "L",
-      "alignCenterShort": "C",
-      "alignRightShort": "R"
+      "alignRight": "Align right"
     },
     "firstWords": "first words {{time}}",
     "showLines": "Show these lines in the transcript",

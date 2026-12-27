@@ -250,6 +250,10 @@ function AgentDetails({
   const t = useT("settings-cli");
   const kind = agent.id;
   const { status, checking, state, issue } = useAgentConnection(kind, active);
+  const profile = status?.profile;
+  const config = useConfigStore((s) => s.cliAgentConfigs[kind]);
+  const setConfig = useConfigStore((s) => s.setCliAgentConfig);
+  const pendingProfile = !!profile && profile.isolated !== (config.isolated_profile === true);
   const [awaitingLogin, setAwaitingLogin] = useState(false);
   const [activating, setActivating] = useState(false);
   const refreshStatus = useAgentStore((s) => s.refreshStatus);
@@ -347,6 +351,19 @@ function AgentDetails({
         </div>
       )}
 
+      {profile && (
+        <div className="space-y-1">
+          <SettingRow label={t("profile.label")} description={t("profile.help")} help={{ body: t("profile.help"), defaultValue: t("common:off") }}>
+            <Switch
+              aria-label={t("profile.label")}
+              checked={config.isolated_profile === true}
+              onChange={(on) => setConfig(kind, { ...config, isolated_profile: on })}
+            />
+          </SettingRow>
+          <p className="break-all font-mono text-xs text-muted-foreground">{profile.directory}</p>
+          {pendingProfile && <p role="status" className="text-xs text-amber-500">{t("profile.restart")}</p>}
+        </div>
+      )}
       {/* Connection */}
       <div>
         <div className="flex items-center justify-between gap-3">
@@ -444,7 +461,7 @@ function AgentDetails({
             )}
             <div className="mt-2.5 flex items-center gap-3">
               <Hint content={t("login.help", { name: agent.name })}>
-                <Button onClick={handleOpenLogin}>
+                <Button onClick={handleOpenLogin} disabled={pendingProfile}>
                   <Terminal className="h-3.5 w-3.5" />
                   {t("login.open")}
                 </Button>

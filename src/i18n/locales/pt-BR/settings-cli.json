@@ -1,4 +1,9 @@
 {
+  "profile": {
+    "label": "Perfil separado da CLI",
+    "help": "Pasta separada para configurações, instruções e login. As instruções do projeto continuam valendo.",
+    "restart": "Reinicie o NexQ para mudar de perfil. O perfil atual continua ativo até lá."
+  },
   "title": "Assinatura (CLI local)",
   "beta": {
     "label": "Beta",

@@ -20,6 +20,7 @@ pub mod mcp_handshake;
 pub mod models;
 pub mod process_tree;
 pub mod protocol;
+pub mod profile;
 pub mod provider;
 pub mod routing;
 pub mod session;

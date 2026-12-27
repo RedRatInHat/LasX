@@ -1,4 +1,5 @@
 {
+  "textSettings": "Настройки текста · {{panel}}",
   "agent": {
     "read": "Разрешить чтение файлов на ПК для этого запроса?",
     "confirm": "Разрешить действие агента?",
@@ -60,10 +61,7 @@
       "marginMore": "Увеличить отступ",
       "alignLeft": "По левому краю",
       "alignCenter": "По центру",
-      "alignRight": "По правому краю",
-      "alignLeftShort": "Л",
-      "alignCenterShort": "Ц",
-      "alignRightShort": "П"
+      "alignRight": "По правому краю"
     },
     "firstWords": "первые слова через {{time}}",
     "showLines": "Показать эти строки в расшифровке",

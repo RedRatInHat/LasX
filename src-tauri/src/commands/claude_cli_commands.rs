@@ -82,6 +82,7 @@ mod tests {
     #[test]
     fn claude_cli_status_serializes_snake_case() {
         let status = ClaudeCliStatus {
+            profile: None,
             kind: CliAgentKind::Claude,
             installed: true,
             binary_path: Some("c".into()),

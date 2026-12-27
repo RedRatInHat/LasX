@@ -1,4 +1,9 @@
 {
+  "profile": {
+    "label": "Perfil de CLI independiente",
+    "help": "Carpeta propia para ajustes, instrucciones e inicio de sesión. Se mantienen las instrucciones del proyecto.",
+    "restart": "Reinicia NexQ para cambiar de perfil. Hasta entonces sigue activo el perfil actual."
+  },
   "title": "Suscripción (CLI local)",
   "beta": {
     "label": "Beta",

@@ -31,9 +31,10 @@ export function isRefused(err: unknown): boolean {
   return isBackendCode(err, "ai.generationRunning");
 }
 
-/** The same words, whatever the punctuation or case ("…first" and "…first?"). */
+/** Ignore prose punctuation and casing. Preserve identifiers and operators:
+ * the final transcript may correct a language name or comparison symbol. */
 export function questionRevision(text: string): string {
-  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{S}\p{Pc}#]+/gu, " ").trim();
 }
 
 export function sameQuestion(a: string | null | undefined, b: string | null | undefined): boolean {

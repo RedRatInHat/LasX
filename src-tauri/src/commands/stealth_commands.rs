@@ -463,47 +463,34 @@ mod macos_spaces {
     }
 }
 
-/// Independent of the webview tint. Windows offers accent materials, not a
-/// configurable blur radius. A missing preference leaves the desktop sharp.
-#[derive(Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum OverlayBlur {
-    #[default]
-    Off,
-    Glass,
-    Acrylic,
-}
+#[cfg(target_os = "windows")]
+mod blur;
 
+/// A normalized intensity, independent of the webview tint. Returns false on
+/// systems where only the previous Windows accent materials are available.
 #[command]
-pub fn set_overlay_blur(window: Window, level: OverlayBlur) -> Result<(), String> {
-    if window.label() != "overlay" {
-        return Err("Only the overlay can set its background".into());
+pub async fn set_overlay_blur(window: Window, level: f32) -> Result<bool, String> {
+    if window.label() != "overlay" || !(0.0..=1.0).contains(&level) {
+        return Err("Invalid overlay blur request".into());
     }
     #[cfg(target_os = "windows")]
-    blur_behind_while_visible(&window, level)?;
+    {
+        let hwnd = window.hwnd().map_err(|err| err.to_string())?.0 as isize;
+        let target = window.clone();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        window.run_on_main_thread(move || {
+            let result = visibility_hook::install(hwnd).map(|()| {
+                visibility_hook::blur_while_visible(hwnd, target.is_visible().unwrap_or(false), level)
+            });
+            let _ = tx.send(result);
+        }).map_err(|err| err.to_string())?;
+        rx.await.map_err(|e| e.to_string())?
+    }
     #[cfg(not(target_os = "windows"))]
-    let _ = level;
-    Ok(())
+    Ok(false)
 }
 
-/// Live blur of the desktop behind `window` (the overlay's glass), only while
-/// it is on screen. Windows keeps drawing an accent blur for a hidden window
-/// whenever it recomposites it, which showed as a pinned blurred box where the
-/// overlay sits between meetings.
-#[cfg(target_os = "windows")]
-fn blur_behind_while_visible<R: Runtime>(window: &Window<R>, level: OverlayBlur) -> Result<(), String> {
-    let hwnd = window.hwnd().map_err(|err| err.to_string())?.0 as isize;
-    let target = window.clone();
-    window.run_on_main_thread(move || {
-        if let Err(e) = visibility_hook::install(hwnd) {
-            log::warn!("Can't follow visibility of '{}': {e}", target.label());
-            return;
-        }
-        visibility_hook::blur_while_visible(hwnd, target.is_visible().unwrap_or(false), level);
-    }).map_err(|err| err.to_string())
-}
-
-/// Follow window visibility on the native window thread. Just before
+/// The window subclass follows visibility. When
 /// the window is shown it gets the stealth setting, and its blur-behind turns
 /// on and off with it. A window being hidden keeps its affinity (see
 /// `apply_setting`).
@@ -533,8 +520,7 @@ mod visibility_hook {
     /// Windows excluded from capture (see [`set_excluded`]).
     static EXCLUDED: Mutex<Vec<isize>> = Mutex::new(Vec::new());
     /// Windows whose desktop blur follows their visibility.
-    use super::OverlayBlur;
-    static BLURRED: Mutex<Vec<(isize, OverlayBlur)>> = Mutex::new(Vec::new());
+    static BLURRED: Mutex<Vec<(isize, f32)>> = Mutex::new(Vec::new());
     /// Windows whose resize edges show the arrow while stealth is on.
     static ARROW_EDGES: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 
@@ -621,27 +607,46 @@ mod visibility_hook {
     }
 
     /// Turn blur-behind on for `hwnd` while it's visible (main thread only).
-    pub fn blur_while_visible(hwnd: isize, visible_now: bool, level: OverlayBlur) {
+    pub fn blur_while_visible(hwnd: isize, visible_now: bool, level: f32) -> bool {
         let mut blurred = BLURRED.lock().unwrap_or_else(|e| e.into_inner());
         blurred.retain(|&(id, _)| id != hwnd);
-        if level != OverlayBlur::Off {
+        if level != 0.0 {
             blurred.push((hwnd, level));
         }
         drop(blurred);
-        set_blur(HWND(hwnd as *mut _), if visible_now { level } else { OverlayBlur::Off });
+        set_blur(HWND(hwnd as *mut _), if visible_now { level } else { 0.0 })
     }
 
-    fn blur_level(hwnd: HWND) -> OverlayBlur {
+    fn blur_level(hwnd: HWND) -> f32 {
         BLURRED.lock().unwrap_or_else(|e| e.into_inner()).iter()
             .find(|(id, _)| *id == hwnd.0 as isize)
             .map(|(_, level)| *level).unwrap_or_default()
     }
 
-    /// Live blur of what's behind the window, via the undocumented
+    thread_local! {
+        static LEGACY: std::cell::Cell<Option<HWND>> = const { std::cell::Cell::new(None) };
+    }
+
+    fn set_blur(hwnd: HWND, level: f32) -> bool {
+        if LEGACY.with(|fallback| fallback.get() != Some(hwnd)) {
+            match super::blur::set(hwnd, level) {
+                Ok(()) => return true,
+                Err(err) => {
+                    log::warn!("Continuous backdrop unavailable: {err}");
+                    super::blur::release(hwnd);
+                    LEGACY.with(|fallback| fallback.set(Some(hwnd)));
+                }
+            }
+        }
+        legacy_blur(hwnd, level);
+        false
+    }
+
+    /// Compatibility for older Windows versions.
     /// `SetWindowCompositionAttribute` (user32): `DwmEnableBlurBehindWindow`
     /// is a no-op on Windows 10/11, and this one composites the live desktop.
     /// Keep accent alpha minimal. Tint remains controlled by the opacity slider.
-    fn set_blur(hwnd: HWND, level: OverlayBlur) {
+    fn legacy_blur(hwnd: HWND, level: f32) {
         use std::ffi::c_void;
         use windows::core::PCSTR;
         use windows::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
@@ -681,13 +686,11 @@ mod visibility_hook {
             let set_window_composition_attribute: SetWindowCompositionAttributeFn =
                 std::mem::transmute(proc);
             let mut policy = AccentPolicy {
-                accent_state: match level {
-                    OverlayBlur::Off => ACCENT_DISABLED,
-                    OverlayBlur::Glass => ACCENT_ENABLE_BLURBEHIND,
-                    OverlayBlur::Acrylic => ACCENT_ENABLE_ACRYLICBLURBEHIND,
-                },
+                accent_state: if level == 0.0 { ACCENT_DISABLED }
+                    else if level <= 0.5 { ACCENT_ENABLE_BLURBEHIND }
+                    else { ACCENT_ENABLE_ACRYLICBLURBEHIND },
                 accent_flags: 0,
-                gradient_color: if level == OverlayBlur::Off { 0 } else { 0x0100_0000 },
+                gradient_color: if level == 0.0 { 0 } else { 0x0100_0000 },
                 animation_id: 0,
             };
             let mut data = WindowCompositionAttribData {
@@ -776,8 +779,8 @@ mod visibility_hook {
                     }
                 }
                 // About to be hidden: drop the blur first, or it stays on screen.
-                if pos.flags.contains(SWP_HIDEWINDOW) && blur_level(hwnd) != OverlayBlur::Off {
-                    set_blur(hwnd, OverlayBlur::Off);
+                if pos.flags.contains(SWP_HIDEWINDOW) && blur_level(hwnd) != 0.0 {
+                    set_blur(hwnd, 0.0);
                 }
             }
             WM_WINDOWPOSCHANGED => {
@@ -785,7 +788,7 @@ mod visibility_hook {
                 // Shown: the accent only takes on a visible window.
                 if pos.flags.contains(SWP_SHOWWINDOW) {
                     let level = blur_level(hwnd);
-                    if level != OverlayBlur::Off {
+                    if level != 0.0 {
                         set_blur(hwnd, level);
                     }
                 }
@@ -830,6 +833,10 @@ mod visibility_hook {
                 let mut hooked = HOOKED.lock().unwrap_or_else(|e| e.into_inner());
                 hooked.retain(|&h| h != hwnd.0 as isize);
                 drop(hooked);
+                super::blur::release(hwnd);
+                LEGACY.with(|fallback| {
+                    if fallback.get() == Some(hwnd) { fallback.set(None); }
+                });
                 BLURRED.lock().unwrap_or_else(|e| e.into_inner()).retain(|&(id, _)| id != hwnd.0 as isize);
                 EXCLUDED.lock().unwrap_or_else(|e| e.into_inner()).retain(|&h| h != hwnd.0 as isize);
                 ARROW_EDGES.lock().unwrap_or_else(|e| e.into_inner()).retain(|&h| h != hwnd.0 as isize);

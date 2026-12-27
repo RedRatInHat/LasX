@@ -3391,6 +3391,8 @@ dependencies = [
  "wasapi",
  "whisper-rs",
  "windows 0.101.0",
+ "windows-collections 0.101.0",
+ "windows-core 0.101.0",
  "x11rb",
  "zip",
 ]

@@ -1,4 +1,5 @@
 {
+  "textSettings": "Texteinstellungen · {{panel}}",
   "agent": {
     "read": "Für diese Anfrage Lesezugriff auf Dateien dieses Computers erlauben?",
     "confirm": "Diese Aktion zulassen?",
@@ -58,10 +59,7 @@
       "marginMore": "Rand erhöhen",
       "alignLeft": "Linksbündig",
       "alignCenter": "Zentriert",
-      "alignRight": "Rechtsbündig",
-      "alignLeftShort": "L",
-      "alignCenterShort": "Z",
-      "alignRightShort": "R"
+      "alignRight": "Rechtsbündig"
     },
     "firstWords": "erste Wörter {{time}}",
     "showLines": "Diese Zeilen im Transkript anzeigen",

@@ -56,6 +56,15 @@ describe("decideTurnStep", () => {
     expect(decideTurnStep("end", "line", "What would you do?", ref())).toEqual({ kind: "confirm" });
   });
 
+  it.each([
+    ["Как это устроено в C++?", "Как это устроено в C#?"],
+    ["What does x < y mean?", "What does x > y mean?"],
+    ["Explain a_b", "Explain a b"],
+  ])("keeps meaningful symbols in a revised technical question: %s", (first, corrected) => {
+    expect(decideTurnStep("end", "line", corrected, ref({ question: first })))
+      .toEqual({ kind: "answer", question: corrected, early: false, replaces: true });
+  });
+
   it("treats the same words with other punctuation or case as the same question", () => {
     expect(decideTurnStep("end", "line", "What would you do?", ref({ question: "what would you do" })))
       .toEqual({ kind: "confirm" });

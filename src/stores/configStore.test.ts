@@ -32,16 +32,18 @@ it("restores glass and tint independently on reload and normalizes unknown nativ
   saved.clear();
   const first = await freshStore();
   await first.getState().loadConfig();
-  expect(first.getState().overlayBlur).toBe("off");
-  first.getState().setOverlayBlur("acrylic");
+  expect(first.getState().overlayBlur).toBe(0);
+  first.getState().setOverlayBlur(0.437);
   first.getState().setOverlayOpacity(0);
-  await vi.waitFor(() => expect(saved.get("overlayBlur")).toBe("acrylic"));
+  await vi.waitFor(() => expect(saved.get("overlayBlur")).toBe(0.437));
   const next = await freshStore();
   await next.getState().loadConfig();
-  expect(next.getState()).toMatchObject({ overlayBlur: "acrylic", overlayOpacity: 0 });
-  saved.set("overlayBlur", "unknown");
-  await next.getState().loadConfig();
-  expect(next.getState().overlayBlur).toBe("off");
+  expect(next.getState()).toMatchObject({ overlayBlur: 0.437, overlayOpacity: 0 });
+  for (const [stored, expected] of [["off", 0], ["glass", 0.5], ["acrylic", 1], ["unknown", 0], [5, 0], [-1, 0]]) {
+    saved.set("overlayBlur", stored);
+    await next.getState().loadConfig();
+    expect(next.getState().overlayBlur).toBe(expected);
+  }
   saved.clear();
 });
 

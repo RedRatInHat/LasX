@@ -208,6 +208,8 @@ pub async fn open_cli_login_terminal(kind: CliAgentKind) -> Result<(), UserError
     let (dir, command_line) = login_launch(kind, bin.as_deref());
     let comspec = std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".to_string());
     let mut cmd = std::process::Command::new(comspec);
+    crate::llm::cli_agent::profile::apply(kind, &mut cmd)
+        .map_err(|e| UserError::because("cliAgent.terminalFailed", e))?;
     if let Some(dir) = dir {
         cmd.current_dir(dir);
     }

@@ -526,6 +526,8 @@ export interface ClaudeCliStatus {
  * installation and login look like. `ClaudeCliStatus` is its Claude shape.
  */
 export interface CliAgentStatus extends ClaudeCliStatus {
+  /** Present only for adapters that can launch with a private home. */
+  profile?: { directory: string; isolated: boolean };
   kind: CliAgentKind;
 }
 
@@ -537,6 +539,8 @@ export interface CliAgentStatus extends ClaudeCliStatus {
  * first one the CLI lists".
  */
 export interface ClaudeCliConfig {
+  /** Applied on restart so existing sessions cannot switch identity mid-turn. */
+  isolated_profile?: boolean;
   fast_model: string;
   /** "low" | "medium" | "high" | "xhigh" | "max" ("ultra" too for Codex) */
   fast_effort: string;

@@ -1,6 +1,7 @@
 //! Codex's model list and sign-in state, read without a model call.
 
 use super::launch::{run_probe, DISABLED_FEATURES};
+use super::super::{profile, CliAgentKind};
 use super::protocol::{self, Account};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -104,7 +105,7 @@ pub async fn probe_models(program: &Path, prefix_args: &[String]) -> Result<Vec<
         Ok(_) => log::warn!("codex: model/list returned no models; trying `codex debug models`"),
         Err(e) => log::warn!("codex: model/list failed ({e}); trying `codex debug models`"),
     }
-    let (ok, stdout, stderr) = run_probe(program, prefix_args, &["debug", "models"])
+    let (ok, stdout, stderr) = run_probe(CliAgentKind::Codex, program, prefix_args, &["debug", "models"])
         .await
         .ok_or_else(|| "Codex did not answer `debug models`".to_string())?;
     if !ok {
@@ -117,6 +118,7 @@ pub async fn probe_models(program: &Path, prefix_args: &[String]) -> Result<Vec<
 /// No thread is started, so none of the user's MCP servers run.
 async fn app_server_model_list(program: &Path, prefix_args: &[String]) -> Result<Vec<CodexModel>, String> {
     let mut cmd = tokio::process::Command::new(program);
+    profile::apply(CliAgentKind::Codex, cmd.as_std_mut()).map_err(|e| e.to_string())?;
     cmd.args(prefix_args).arg("app-server");
     for feature in DISABLED_FEATURES {
         cmd.args(["--disable", feature]);
@@ -229,7 +231,7 @@ pub fn parse_login_status(success: bool, output: &str) -> CodexLogin {
 /// `codex login status`, plus the account's email and plan for a ChatGPT login
 /// (read from the `id_token` claims in `auth.json`, nothing else of that file).
 pub async fn login_status(program: &Path, prefix_args: &[String]) -> CodexLogin {
-    let Some((ok, stdout, stderr)) = run_probe(program, prefix_args, &["login", "status"]).await else {
+    let Some((ok, stdout, stderr)) = run_probe(CliAgentKind::Codex, program, prefix_args, &["login", "status"]).await else {
         return CodexLogin::Unavailable("Codex did not answer `login status`".into());
     };
     match parse_login_status(ok, &format!("{stdout}\n{stderr}")) {
@@ -245,6 +247,9 @@ pub async fn login_status(program: &Path, prefix_args: &[String]) -> CodexLogin 
 
 /// `CODEX_HOME`, else `~/.codex`.
 pub fn codex_home() -> PathBuf {
+    if let Some(home) = profile::directory(CliAgentKind::Codex) {
+        return home;
+    }
     if let Some(dir) = std::env::var_os("CODEX_HOME").filter(|d| !d.is_empty()) {
         return PathBuf::from(dir);
     }

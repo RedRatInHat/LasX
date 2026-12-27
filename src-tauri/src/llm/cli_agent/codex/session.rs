@@ -901,7 +901,7 @@ type Started = (Arc<Shared>, mpsc::UnboundedReceiver<Notification>);
 fn start_process(launch: &CodexLaunch, args: &[String], approvals: Arc<Approvals>) -> Result<Started, AgentError> {
     let mut cmd = Command::new(&launch.program);
     cmd.args(args);
-    configure_command(&mut cmd, launch);
+    configure_command(&mut cmd, launch).map_err(|e| AgentError::Spawn(e.to_string()))?;
     crate::net::apply_child_proxy_env(&mut cmd);
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| {

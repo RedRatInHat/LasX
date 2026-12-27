@@ -313,7 +313,12 @@ pub fn run() {
             // The saved UI language, so the tray and Rust-made window titles and dialogs start in it.
             {
                 use tauri_plugin_store::StoreExt;
-                let saved = app.handle().store("config.json").ok().and_then(|store| store.get("uiLanguage"));
+                let config = app.handle().store("config.json")?;
+                llm::cli_agent::profile::init(
+                    &app_paths::data_dir(),
+                    &config.get("cliAgentConfigs").unwrap_or_default(),
+                );
+                let saved = config.get("uiLanguage");
                 tray::catalog::seed_language(saved.as_ref());
             }
             // Private mcp-config files a crashed run left behind hold secrets.

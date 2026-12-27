@@ -1,5 +1,5 @@
 import { hostOs } from "../lib/hostPlatform";
-import { BLUR_LEVELS } from "../overlay/backing";
+import { BlurSlider } from "../overlay/BlurSlider";
 import { useCallback, useEffect } from "react";
 import { useConfigStore } from "../stores/configStore";
 import { FolderOpen, Sun, Moon, Monitor } from "lucide-react";
@@ -42,9 +42,9 @@ const EXPORT_FORMATS: AutoExportFormat[] = ["markdown", "srt", "vtt", "json"];
 
 export function GeneralSettings() {
   const t = useT("settings");
-  const overlayBlur = useConfigStore((s) => s.overlayBlur);
-  const setOverlayBlur = useConfigStore((s) => s.setOverlayBlur);
-  const blurValue = t(`blur.${overlayBlur}`);
+
+
+
   const theme = useConfigStore((s) => s.theme);
   const setTheme = useConfigStore((s) => s.setTheme);
   const autoSummary = useConfigStore((s) => s.autoSummary);
@@ -243,22 +243,7 @@ export function GeneralSettings() {
             help={{ body: t("blur.help"), defaultValue: t("blur.off") }}
             layout="stacked"
           >
-            {({ controlId }) => (
-              <div className="flex items-center gap-3">
-                <input
-                  id={controlId}
-                  type="range"
-                  min={0}
-                  max={BLUR_LEVELS.length - 1}
-                  step={1}
-                  value={BLUR_LEVELS.indexOf(overlayBlur)}
-                  aria-valuetext={blurValue}
-                  onChange={(event) => setOverlayBlur(BLUR_LEVELS[event.currentTarget.valueAsNumber])}
-                  className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-secondary accent-primary"
-                />
-                <span className="shrink-0 text-xs text-muted-foreground">{blurValue}</span>
-              </div>
-            )}
+            {({ controlId }) => <BlurSlider id={controlId} />}
           </SettingRow>
         )}
 

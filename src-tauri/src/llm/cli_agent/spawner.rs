@@ -251,7 +251,7 @@ pub(super) async fn start_opencode(cfg: SessionConfig) -> Result<AcpSession, Age
         .flatten()
         .ok_or_else(|| AgentError::Spawn("OpenCode CLI not installed: opencode not found".into()))?;
     // NexQ's lock-down is written for one release line: refuse another with a clear message.
-    let version = super::status::version_of(&program, &[]).await;
+    let version = super::status::version_of(CliAgentKind::OpenCode, &program, &[]).await;
     super::acp::opencode::check_tested_version(version.as_deref())
         .map_err(|message| AgentError::Cli(super::protocol::AgentErrorKind::Outdated, message))?;
     let launch = opencode_launch(program, &cfg);

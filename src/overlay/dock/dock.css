@@ -161,9 +161,10 @@
   opacity: 1;
 }
 .nq-dock-extra {
-  /* the tabs keep their room: the extras (meters) shrink first, down to nothing */
-  flex: 0 100 8.5rem;
-  min-width: 0;
+  /* Reserve a reachable menu even when the meters no longer fit. */
+  flex: 0 0 2.25rem;
+  min-width: 2.25rem;
+  justify-content: flex-end;
   overflow: hidden;
   container-type: inline-size;
   display: inline-flex;
@@ -344,9 +345,12 @@
 }
 
 /* ...and an extra that no longer fits whole is hidden, never shown clipped */
-@container (max-width: 8.4rem) {
-  .nq-dock-extra > * {
-    visibility: hidden;
+.nq-dock-extra:has([role="group"]) {
+  flex: 0 100 10.75rem;
+}
+@container (max-width: 10.25rem) {
+  .nq-dock-extra > [role="group"] {
+    display: none;
   }
 }
 

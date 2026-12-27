@@ -3,7 +3,7 @@
 //!
 //! The user's `~/.codex/config.toml` must not leak into a meeting. Findings
 //! with Codex CLI 0.171.0 (the app-server has no `--ignore-user-config`, and
-//! `CODEX_HOME` cannot move because auth lives there):
+//! the optional NexQ profile has its own sign-in and configuration):
 //!
 //! - `-c mcp_servers={}` does nothing: config tables merge, they do not
 //!   replace. Each of the user's servers is switched off by name with
@@ -33,6 +33,7 @@
 
 use super::super::detect::{find_on_path, is_executable_file};
 use super::policy::CodexPolicy;
+use super::super::{profile, CliAgentKind};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -301,7 +302,7 @@ pub(super) fn server_args(launch: &CodexLaunch, user_servers: &[String], agent: 
 }
 
 /// Apply cwd (created if missing), the stripped environment and CREATE_NO_WINDOW.
-pub fn configure_command(cmd: &mut std::process::Command, launch: &CodexLaunch) {
+pub fn configure_command(cmd: &mut std::process::Command, launch: &CodexLaunch) -> std::io::Result<()> {
     if launch.access.is_none() {
         if let Err(e) = std::fs::create_dir_all(&launch.cwd) {
             log::warn!("codex: cannot create working dir {}: {e}", launch.cwd.display());
@@ -321,11 +322,12 @@ pub fn configure_command(cmd: &mut std::process::Command, launch: &CodexLaunch) 
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
+    profile::apply(CliAgentKind::Codex, cmd)
 }
 
 /// Same as [`configure_command`] for the short one-shot probes (`mcp list`,
 /// `login status`, `debug models`) that have no launch.
-pub fn configure_probe_command(cmd: &mut std::process::Command) {
+pub fn configure_probe_command(cmd: &mut std::process::Command) -> std::io::Result<()> {
     for key in STRIPPED_ENV {
         cmd.env_remove(key);
     }
@@ -335,6 +337,7 @@ pub fn configure_probe_command(cmd: &mut std::process::Command) {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
+    profile::apply(CliAgentKind::Codex, cmd)
 }
 
 /// How long a one-shot probe may take.
@@ -344,14 +347,16 @@ pub const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 /// stripped env) and return `(success, stdout, stderr)`. `None` when it cannot
 /// start or runs past [`PROBE_TIMEOUT`].
 pub async fn run_probe(
+    kind: CliAgentKind,
     program: &Path,
     prefix_args: &[String],
     args: &[&str],
 ) -> Option<(bool, String, String)> {
-    run_probe_in(program, prefix_args, args, None).await
+    run_probe_in(kind, program, prefix_args, args, None).await
 }
 
 async fn run_probe_in(
+    kind: CliAgentKind,
     program: &Path, prefix_args: &[String], args: &[&str], cwd: Option<&Path>,
 ) -> Option<(bool, String, String)> {
     let mut cmd = tokio::process::Command::new(program);
@@ -363,6 +368,7 @@ async fn run_probe_in(
     }
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000);
+    profile::apply(kind, cmd.as_std_mut()).ok()?;
     let out = tokio::time::timeout(PROBE_TIMEOUT, cmd.output()).await.ok()?.ok()?;
     Some((
         out.status.success(),
@@ -382,6 +388,7 @@ pub async fn discover_user_mcp_servers(program: &Path, prefix_args: &[String]) -
 /// Include any project-specific MCP configuration when disabling unrelated tools.
 pub(super) async fn discover_servers_in(program: &Path, prefix_args: &[String], cwd: Option<&Path>) -> Option<Vec<String>> {
     let (ok, stdout, _) = run_probe_in(
+        CliAgentKind::Codex,
         program,
         prefix_args,
         &["--disable", "plugins", "--disable", "apps", "mcp", "list", "--json"],
@@ -676,7 +683,7 @@ mod tests {
         l.env_remove.push("MY_EXTRA".into());
         let mut cmd = std::process::Command::new("codex.exe");
         cmd.env("OPENAI_API_KEY", "sk-test").env("CODEX_API_KEY", "x").env("MY_EXTRA", "1");
-        configure_command(&mut cmd, &l);
+        configure_command(&mut cmd, &l).unwrap();
         let envs: Vec<_> = cmd.get_envs().collect();
         for key in ["OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "MY_EXTRA"] {
             let entry = envs.iter().find(|(k, _)| *k == key).unwrap_or_else(|| panic!("{key}"));

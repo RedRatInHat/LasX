@@ -39,6 +39,8 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CliAgentStatus {
     pub kind: CliAgentKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<super::profile::Profile>,
     pub installed: bool,
     pub binary_path: Option<String>,
     /// `None` when not installed or the `--version` probe failed.
@@ -66,6 +68,7 @@ impl CliAgentStatus {
     fn not_installed(kind: CliAgentKind, npm_only: bool) -> Self {
         Self {
             kind,
+            profile: super::profile::current(kind),
             installed: false,
             binary_path: None,
             version: None,
@@ -241,7 +244,7 @@ pub(super) async fn opencode_probe_for(program: PathBuf, version: Option<&str>) 
 /// [`opencode_probe_for`], reading `--version` itself (the live tests).
 #[cfg(test)]
 pub(super) async fn opencode_probe(program: PathBuf) -> Result<Vec<(String, String)>, AgentError> {
-    let version = version_of(&program, &[]).await;
+    let version = version_of(CliAgentKind::OpenCode, &program, &[]).await;
     opencode_probe_for(program, version.as_deref()).await
 }
 
@@ -271,8 +274,8 @@ pub(super) async fn opencode_image_support(program: &std::path::Path) -> std::co
 }
 
 /// `--version` of a binary.
-pub(super) async fn version_of(program: &std::path::Path, prefix_args: &[String]) -> Option<String> {
-    let (ok, stdout, _) = run_probe(program, prefix_args, &["--version"]).await?;
+pub(super) async fn version_of(kind: CliAgentKind, program: &std::path::Path, prefix_args: &[String]) -> Option<String> {
+    let (ok, stdout, _) = run_probe(kind, program, prefix_args, &["--version"]).await?;
     ok.then(|| parse_version(&stdout)).flatten()
 }
 
@@ -371,7 +374,7 @@ pub async fn cli_agent_status(kind: CliAgentKind) -> (CliAgentStatus, Option<Vec
             )
         }
         CliAgentKind::Codex => {
-            let (version, login) = tokio::join!(version_of(&program, &prefix_args), login_status(&program, &prefix_args));
+            let (version, login) = tokio::join!(version_of(kind, &program, &prefix_args), login_status(&program, &prefix_args));
             if let CodexLogin::Unavailable(why) = &login {
                 log::warn!("Codex login probe failed: {why}");
             }
@@ -379,7 +382,7 @@ pub async fn cli_agent_status(kind: CliAgentKind) -> (CliAgentStatus, Option<Vec
         }
         CliAgentKind::Antigravity => {
             let (version, probe) =
-                tokio::join!(version_of(&program, &prefix_args), acp_probe_models(program.clone(), antigravity_args()));
+                tokio::join!(version_of(kind, &program, &prefix_args), acp_probe_models(program.clone(), antigravity_args()));
             let auth = antigravity_auth(&probe);
             if auth.is_none() {
                 if let Err(e) = &probe {
@@ -391,7 +394,7 @@ pub async fn cli_agent_status(kind: CliAgentKind) -> (CliAgentStatus, Option<Vec
         CliAgentKind::OpenCode => {
             let signed_in = tokio::task::spawn_blocking(signed_in_providers).await.unwrap_or_default();
             // `--version` once: the release gate and the status read the same answer.
-            let version = version_of(&program, &prefix_args).await;
+            let version = version_of(kind, &program, &prefix_args).await;
             let probe = opencode_probe_for(program.clone(), version.as_deref()).await;
             let auth = opencode_auth(&probe, &signed_in);
             if auth.is_none() {
@@ -409,7 +412,7 @@ pub async fn cli_agent_status(kind: CliAgentKind) -> (CliAgentStatus, Option<Vec
     };
     let required_version = required_version_for(kind, version.as_deref());
     let tested_release = tested_release_for(kind);
-    (CliAgentStatus { kind, installed: true, binary_path, version, auth, npm_only: false, required_version, tested_release }, models)
+    (CliAgentStatus { kind, profile: super::profile::current(kind), installed: true, binary_path, version, auth, npm_only: false, required_version, tested_release }, models)
 }
 
 /// `agy`'s `(id, name)` models as catalog entries: one entry per model id, no

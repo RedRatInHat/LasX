@@ -1,4 +1,9 @@
 {
+  "profile": {
+    "label": "Eigenes CLI-Profil",
+    "help": "Separater Ordner für Einstellungen, Anweisungen und Anmeldung. Projektanweisungen gelten weiterhin.",
+    "restart": "Zum Profilwechsel NexQ neu starten. Bis dahin bleibt das aktuelle Profil aktiv."
+  },
   "title": "Abonnement (lokale CLI)",
   "beta": {
     "label": "Beta",

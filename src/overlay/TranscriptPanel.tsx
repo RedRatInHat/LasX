@@ -19,7 +19,6 @@ import {
   type PickKind,
 } from "../lib/transcriptSelection";
 import { Mic, MicOff, Volume2, VolumeX, Search, X, Radio } from "lucide-react";
-import { ColorPickerButton } from "../components/ColorPickerButton";
 import type { TranscriptSegment } from "../lib/types";
 import { useT } from "../i18n";
 import { Tooltip } from "../ui";
@@ -56,14 +55,6 @@ export function TranscriptPanel({ onOpenDevLog, short = false }: { onOpenDevLog?
   const mutedThem = useConfigStore((s) => s.mutedThem);
   const toggleMuteYou = useConfigStore((s) => s.toggleMuteYou);
   const toggleMuteThem = useConfigStore((s) => s.toggleMuteThem);
-  const transcriptFontSize = useConfigStore((s) => s.transcriptFontSize ?? 13);
-  const translationFontSize = useConfigStore((s) => s.translationFontSize ?? 12);
-  const setTranscriptFontSize = useConfigStore((s) => s.setTranscriptFontSize);
-  const setTranslationFontSize = useConfigStore((s) => s.setTranslationFontSize);
-  const transcriptTextColor = useConfigStore((s) => s.transcriptTextColor ?? "#e4e4e7");
-  const translationTextColor = useConfigStore((s) => s.translationTextColor ?? "#fbbf24");
-  const setTranscriptTextColor = useConfigStore((s) => s.setTranscriptTextColor);
-  const setTranslationTextColor = useConfigStore((s) => s.setTranslationTextColor);
   const isInPerson = audioMode === "in_person";
   // In in-person mode, room audio comes via the "them" config (system audio / AudienceMix),
   // so use systemLevel for the Room bar. micLevel is for the user's mic (online mode).
@@ -337,25 +328,6 @@ export function TranscriptPanel({ onOpenDevLog, short = false }: { onOpenDevLog?
         <div ref={bottomRef} />
       </div>
       {selectedIds.length > 0 && <SelectionBar count={selectedCount} />}
-      </div>
-
-      {/* Typeset controls */}
-      <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 mx-1 mb-1 px-2.5 py-1 border-t border-border/10 ${short ? "hidden" : ""}`}>
-        <span className="text-[0.6rem] uppercase tracking-widest text-muted-foreground/40 font-medium">{t("transcriptPanel.text")}</span>
-        <div className="flex items-center gap-0.5">
-          <Tooltip content={t("transcriptPanel.smallerText")}><button aria-label={t("transcriptPanel.smallerText")} onClick={() => setTranscriptFontSize(Math.max(10, transcriptFontSize - 1))} className="h-5 w-5 flex items-center justify-center rounded text-[0.6rem] text-muted-foreground/50 hover:bg-accent/40 transition-colors">A</button></Tooltip>
-          <span className="text-[0.6rem] tabular-nums text-muted-foreground/50 w-5 text-center">{transcriptFontSize}</span>
-          <Tooltip content={t("transcriptPanel.largerText")}><button aria-label={t("transcriptPanel.largerText")} onClick={() => setTranscriptFontSize(Math.min(20, transcriptFontSize + 1))} className="h-5 w-5 flex items-center justify-center rounded text-[0.75rem] font-medium text-muted-foreground/50 hover:bg-accent/40 transition-colors">A</button></Tooltip>
-        </div>
-        <ColorPickerButton value={transcriptTextColor} onChange={setTranscriptTextColor} label={t("transcriptPanel.textColor")} />
-        <div className="h-3 w-px bg-border/10" />
-        <span className="text-[0.6rem] uppercase tracking-widest text-muted-foreground/40 font-medium">{t("transcriptPanel.translation")}</span>
-        <div className="flex items-center gap-0.5">
-          <Tooltip content={t("transcriptPanel.smallerTranslation")}><button aria-label={t("transcriptPanel.smallerTranslation")} onClick={() => setTranslationFontSize(Math.max(9, translationFontSize - 1))} className="h-5 w-5 flex items-center justify-center rounded text-[0.6rem] text-muted-foreground/50 hover:bg-accent/40 transition-colors">A</button></Tooltip>
-          <span className="text-[0.6rem] tabular-nums text-muted-foreground/50 w-5 text-center">{translationFontSize}</span>
-          <Tooltip content={t("transcriptPanel.largerTranslation")}><button aria-label={t("transcriptPanel.largerTranslation")} onClick={() => setTranslationFontSize(Math.min(18, translationFontSize + 1))} className="h-5 w-5 flex items-center justify-center rounded text-[0.75rem] font-medium text-muted-foreground/50 hover:bg-accent/40 transition-colors">A</button></Tooltip>
-        </div>
-        <ColorPickerButton value={translationTextColor} onChange={setTranslationTextColor} label={t("transcriptPanel.translationColor")} />
       </div>
 
       {/* Live audio activity indicators — mode-aware */}

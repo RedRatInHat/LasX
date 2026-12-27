@@ -246,22 +246,49 @@ describe("the meeting window's dock", () => {
     expect(document.querySelectorAll('[data-dock-surface][data-reading="true"]').length).toBe(2);
   });
 
-  it("changes native blur independently from a fully clear desktop", () => {
+  it("keeps both reading panels clean until their own text menu is opened", () => {
+    useConfigStore.setState({ transcriptFontSize: 13, aiResponseFontSize: 14 });
+    renderOverlay();
+    expect(screen.queryByLabelText("Larger transcript text")).toBeNull();
+    expect(screen.queryByLabelText("Larger AI text")).toBeNull();
+    const [transcript, assistant] = screen.getAllByRole("button", { name: /^Text settings ·/ });
+    fireEvent.click(transcript);
+    fireEvent.click(screen.getByLabelText("Larger transcript text"));
+    expect(useConfigStore.getState().transcriptFontSize).toBe(14);
+    fireEvent.click(screen.getByLabelText("Text color"));
+    const color = screen.getByLabelText("Amber");
+    fireEvent.pointerDown(color);
+    fireEvent.click(color);
+    expect(useConfigStore.getState().transcriptTextColor).toBe("#fbbf24");
+    expect(screen.getByLabelText("Larger translation text")).toBeTruthy();
+    key("Escape");
+    expect(screen.queryByLabelText("Text color")).toBeNull();
+    expect(document.activeElement).toBe(transcript);
+    fireEvent.click(assistant);
+    fireEvent.click(screen.getByLabelText("Smaller AI text"));
+    expect(useConfigStore.getState().aiResponseFontSize).toBe(13);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByLabelText("Smaller AI text")).toBeNull();
+  });
+
+  it("changes native blur independently from a fully clear desktop", async () => {
     const applied: unknown[] = [];
     mockIPC((cmd, args) => {
       if (cmd === "set_overlay_blur") applied.push(args);
       return [];
     });
     try {
-      useConfigStore.setState({ overlayOpacity: 0, overlayBlur: "off" });
+      useConfigStore.setState({ overlayOpacity: 0, overlayBlur: 0 });
       renderOverlay();
       const bg = document.querySelector<HTMLElement>(".overlay-bg")!;
       expect(bg.style.background).toContain("0.000");
       expect(bg.style.backdropFilter).toBe("none");
-      for (const label of ["Off", "Glass", "Acrylic"]) {
-        fireEvent.click(screen.getByRole("button", { name: "Background blur · " + label }));
+      fireEvent.click(screen.getByRole("button", { name: "Background blur · 0%" }));
+      const slider = screen.getByRole("slider", { name: "Background blur" });
+      for (const percent of [12.3, 64.7, 100, 0]) {
+        fireEvent.change(slider, { target: { value: String(percent) } });
+        await vi.waitFor(() => expect(applied[applied.length - 1]).toEqual({ level: Math.round(percent * 10) / 1000 }));
       }
-      expect(applied).toEqual([{ level: "off" }, { level: "glass" }, { level: "acrylic" }, { level: "off" }]);
       expect(bg.style.backdropFilter).toBe("none");
       expect(useConfigStore.getState().overlayOpacity).toBe(0);
     } finally {

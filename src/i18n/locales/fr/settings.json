@@ -2,8 +2,7 @@
   "blur": {
     "label": "Flou d’arrière-plan",
     "off": "Désactivé",
-    "glass": "Verre",
-    "acrylic": "Acrylique",
+    "legacy": "Ce système prend uniquement en charge des niveaux de flou prédéfinis.",
     "help": "Pour lire le texte derrière la fenêtre, désactivez le flou et réduisez l’opacité à 0 %.",
     "failed": "Impossible de modifier le flou."
   },

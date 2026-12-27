@@ -192,6 +192,18 @@ describe("CliAgentSettings", () => {
     );
   });
 
+  it("offers a separate profile only when the CLI reports support and marks pending changes", async () => {
+    statusOf.codex_cli = Object.assign({}, LOGGED_IN, { profile: { directory: "codex-nexq", isolated: false } });
+    renderSettings({ selectedProvider: "codex_cli", activeProvider: "codex_cli" });
+    const toggle = await screen.findByRole("switch", { name: "Separate CLI profile" });
+    fireEvent.click(toggle);
+    expect(useConfigStore.getState().cliAgentConfigs.codex_cli.isolated_profile).toBe(true);
+    expect(screen.getByText(/Restart NexQ to switch profiles/)).toBeInTheDocument();
+    expect(useConfigStore.getState().cliAgentConfigs.claude_cli.isolated_profile).toBeUndefined();
+    fireEvent.click(toggle);
+    expect(screen.queryByText(/Restart NexQ to switch profiles/)).toBeNull();
+  });
+
   it("says plainly that Claude Code is too old, never connected, with the update command", async () => {
     claudeStatus(OUTDATED);
     renderSettings({ activeProvider: "claude_cli" });

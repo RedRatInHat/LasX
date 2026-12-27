@@ -1,4 +1,9 @@
 {
+  "profile": {
+    "label": "Separate CLI profile",
+    "help": "Use a separate folder for settings, instructions and sign-in. Project instructions still apply.",
+    "restart": "Restart NexQ to switch profiles. The current profile stays active until then."
+  },
   "title": "Subscription (local CLI)",
   "beta": {
     "label": "Beta",

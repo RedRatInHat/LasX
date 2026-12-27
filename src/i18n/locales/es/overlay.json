@@ -1,4 +1,5 @@
 {
+  "textSettings": "Ajustes de texto · {{panel}}",
   "agent": {
     "read": "¿Permitir leer archivos del equipo para esta solicitud?",
     "confirm": "¿Permitir esta acción del agente?",
@@ -59,10 +60,7 @@
       "marginMore": "Aumentar el margen",
       "alignLeft": "Alinear a la izquierda",
       "alignCenter": "Centrar",
-      "alignRight": "Alinear a la derecha",
-      "alignLeftShort": "I",
-      "alignCenterShort": "C",
-      "alignRightShort": "D"
+      "alignRight": "Alinear a la derecha"
     },
     "firstWords": "primeras palabras {{time}}",
     "showLines": "Mostrar estas líneas en la transcripción",

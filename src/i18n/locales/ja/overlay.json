@@ -1,4 +1,5 @@
 {
+  "textSettings": "文字設定 · {{panel}}",
   "agent": {
     "read": "今回のリクエストでこの PC のファイルを読み取ることを許可しますか？",
     "confirm": "この操作を許可しますか？",
@@ -57,10 +58,7 @@
       "marginMore": "余白を広くする",
       "alignLeft": "左揃え",
       "alignCenter": "中央揃え",
-      "alignRight": "右揃え",
-      "alignLeftShort": "左",
-      "alignCenterShort": "中",
-      "alignRightShort": "右"
+      "alignRight": "右揃え"
     },
     "firstWords": "最初の応答まで{{time}}",
     "showLines": "これらの行を文字起こしで表示",

@@ -2,8 +2,7 @@
   "blur": {
     "label": "Desfoque do fundo",
     "off": "Desativado",
-    "glass": "Vidro",
-    "acrylic": "Acrílico",
+    "legacy": "Este sistema só aceita níveis predefinidos de desfoque.",
     "help": "Para ler o texto atrás da janela, desative o desfoque e reduza a opacidade para 0%.",
     "failed": "Não foi possível alterar o desfoque."
   },

@@ -1,4 +1,9 @@
 {
+  "profile": {
+    "label": "Profil CLI distinct",
+    "help": "Dossier distinct pour les paramètres, les instructions et la connexion. Les instructions du projet restent actives.",
+    "restart": "Redémarrez NexQ pour changer de profil. Le profil actuel reste actif jusque-là."
+  },
   "title": "Abonnement (CLI local)",
   "beta": {
     "label": "Bêta",

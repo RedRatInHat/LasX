@@ -272,7 +272,11 @@ mod tests {
             });
             p
         };
-        let mut you = side(CudaModel::V4);
+        let mut you = side(if std::env::var_os("NEXQ_TEST_BOTH_MULTILINGUAL").is_some() {
+            CudaModel::MultilingualV2
+        } else {
+            CudaModel::V4
+        });
         let mut them = side(CudaModel::MultilingualV2);
         let (y, yr) = async_mpsc::channel(256);
         let (t, tr) = async_mpsc::channel(256);
@@ -301,7 +305,12 @@ mod tests {
                         }
                         AudioChunk {
                             pcm_data: data,
-                            timestamp_ms: ms + 10,
+                            // Model a long pause on the capture clock without sleeping 90 seconds.
+                            timestamp_ms: if tick >= repeat {
+                                244_000 + (tick - repeat) as u64 * 10 + 10
+                            } else {
+                                139_000 + ms + 10
+                            },
                             source: if i == 0 {
                                 crate::audio::AudioSource::Mic
                             } else {
@@ -320,23 +329,38 @@ mod tests {
                 assert_eq!(fallback.load(Ordering::SeqCst), 0);
                 let mut first = Vec::new();
                 for mut rx in [yr, tr] {
+                    let mut paragraphs = crate::stt::segment_accumulator::SegmentAccumulator::new(3_000);
+                    let mut rows = std::collections::BTreeMap::new();
                     let mut finals = 0;
                     let mut interim = 0;
                     while let Ok(result) = rx.try_recv() {
                         assert_eq!(result.segment_id, Some(format!("gigaam_{finals}")));
                         assert_eq!(result.language.as_deref(), Some("ru"));
+                        let expected = if finals == 0 { 154_000 } else { 244_000 };
+                        assert!(result.timestamp_ms.abs_diff(expected) < 2_000,
+                                "expected turn near {expected}, received {}", result.timestamp_ms);
+                        assert!(result.duration_ms.is_some_and(|d| d < 15_000));
                         assert!(!result.text.is_empty());
                         if result.is_final {
                             assert!(interim > 0);
                             if finals == 0 {
-                                first.push(result.text);
+                                first.push(result.text.clone());
                             }
                             finals += 1;
                             interim = 0;
                         } else {
                             interim += 1;
                         }
+                        for row in paragraphs.feed_result(result) {
+                            if row.is_final {
+                                rows.insert(row.id, row.timestamp_ms);
+                            }
+                        }
                     }
+                    let times = rows.into_values().collect::<Vec<_>>();
+                    assert_eq!(times.len(), 2);
+                    assert!(times[0].abs_diff(154_000) < 2_000 && times[1].abs_diff(244_000) < 2_000);
+                    println!("NexQ-E2E paragraphs (ms): {times:?}");
                     assert_eq!((finals, interim), (2, 0));
                 }
                 assert_ne!(first[0], first[1], "different speech on the two channels");

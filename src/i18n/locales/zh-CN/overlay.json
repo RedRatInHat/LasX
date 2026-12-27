@@ -1,4 +1,5 @@
 {
+  "textSettings": "文字设置 · {{panel}}",
   "agent": {
     "read": "允许本次请求读取此电脑上的文件吗？",
     "confirm": "允许执行此操作吗？",
@@ -57,10 +58,7 @@
       "marginMore": "增大边距",
       "alignLeft": "左对齐",
       "alignCenter": "居中对齐",
-      "alignRight": "右对齐",
-      "alignLeftShort": "左",
-      "alignCenterShort": "中",
-      "alignRightShort": "右"
+      "alignRight": "右对齐"
     },
     "firstWords": "首字 {{time}}",
     "showLines": "在转录文本中显示这些行",
