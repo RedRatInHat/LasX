@@ -9,6 +9,7 @@
 //! - [`models`]: the model list and sign-in state, read without a model call.
 
 pub(crate) mod access;
+mod file_search;
 pub mod launch;
 pub mod models;
 pub mod policy;

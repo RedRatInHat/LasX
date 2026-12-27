@@ -281,6 +281,11 @@ pub fn build_args(launch: &CodexLaunch, user_servers: &[String]) -> Vec<String> 
 /// Only agent launches and config-only probes can see the harness's shell setting.
 /// A probe never starts a thread or sends a prompt.
 pub(super) fn server_args(launch: &CodexLaunch, user_servers: &[String], agent: bool) -> Vec<String> {
+    let isolated = cfg!(windows) && profile::current(CliAgentKind::Codex).is_some_and(|p| p.isolated);
+    server_args_for_profile(launch, user_servers, agent, isolated)
+}
+
+fn server_args_for_profile(launch: &CodexLaunch, user_servers: &[String], agent: bool, isolated_windows: bool) -> Vec<String> {
     let mut args: Vec<String> = launch.prefix_args.clone();
     args.push("app-server".into());
     for feature in DISABLED_FEATURES {
@@ -289,6 +294,12 @@ pub(super) fn server_args(launch: &CodexLaunch, user_servers: &[String], agent: 
         args.push(feature.into());
     }
     let mut overrides: Vec<String> = FIXED_OVERRIDES.iter().map(|s| s.to_string()).collect();
+    // An isolated Windows agent must not source the user's PowerShell
+    // profile. It can change tool resolution or fail under constrained
+    // language mode before the requested command even starts.
+    if agent && isolated_windows {
+        overrides.push("allow_login_shell=false".into());
+    }
     let own = launch.server_keys();
     for name in user_servers.iter().filter(|n| !own.contains(n)) {
         overrides.push(format!("mcp_servers.{}.enabled=false", toml_key(name)));
@@ -540,6 +551,17 @@ mod tests {
 
     fn launch() -> CodexLaunch {
         CodexLaunch::new(PathBuf::from("codex.exe"), vec![], PathBuf::from("C:\\sandbox"), "gpt-6.2-sol".into())
+    }
+
+    #[test]
+    fn only_isolated_windows_agents_use_a_profile_free_shell() {
+        for agent in [false, true] {
+            for isolated in [false, true] {
+                let args = server_args_for_profile(&launch(), &[], agent, isolated);
+                assert_eq!(args.windows(2).any(|p| p == ["-c", "allow_login_shell=false"]), agent && isolated);
+                assert_eq!(features_disabled(&args).contains(&"shell_tool"), !agent);
+            }
+        }
     }
 
     #[test]

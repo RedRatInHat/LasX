@@ -52,6 +52,7 @@ hyper-util = { version = "0.1", default-features = false, features = ["client-pr
 tokio-socks = "0.5"
 base64 = "0.23"
 unicode-normalization = "0.1"
+deunicode = "1.6"
 quick-xml = "0.42"
 whisper-rs = "0.16"
 sha2 = "0.11"
@@ -115,6 +116,9 @@ windows = { version = "0.101", features = [
     "Win32_Media_Audio_Endpoints",
     # Process info for session monitor
     "Win32_System_Threading",
+    # PATH for the current Windows user, independent of the launching shell.
+    "Win32_System_Environment",
+    "Win32_System_WindowsProgramming",
     # Device property store (friendly names)
     "Win32_UI_Shell_PropertiesSystem",
     # Window subclassing (stealth mode follows window visibility)

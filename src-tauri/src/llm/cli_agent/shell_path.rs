@@ -6,7 +6,8 @@
 //! shell profile is then not found, and a `claude` that is a script (an npm
 //! shim needs `node`) would not start. So on macOS the login shell's `PATH` is
 //! read once and its folders are added after this process's own.
-//! Elsewhere the process `PATH` is used as it is.
+//! On Windows an isolated CLI profile also isolates the child tool search
+//! path. The installed CLI itself is still located by the normal launcher.
 
 // Only macOS reads the login shell; the helpers stay compiled (and tested) elsewhere.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -46,6 +47,54 @@ pub fn search_path() -> Option<OsString> {
     {
         own
     }
+}
+
+/// An IDE or a parent agent can prepend its private runtime to PATH. Its
+/// shell may not even support redirecting stdout in a read-only sandbox.
+/// Take the Windows logon PATH once for all children of isolated profiles.
+#[cfg(windows)]
+pub(super) fn isolated_path() -> Option<&'static OsStr> {
+    static PATH: std::sync::OnceLock<Option<OsString>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let path = windows_user_path();
+        if path.is_none() {
+            log::warn!("cli_agent: Windows user PATH unavailable, keeping the inherited tool search path");
+        }
+        path
+    }).as_deref()
+}
+
+#[cfg(windows)]
+fn windows_user_path() -> Option<OsString> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::{
+        core::{w, Owned},
+        Win32::{
+            Foundation::HANDLE,
+            Security::{TOKEN_DUPLICATE, TOKEN_IMPERSONATE, TOKEN_QUERY},
+            System::{
+                Environment::ExpandEnvironmentStringsForUserW,
+                Threading::{GetCurrentProcess, OpenProcessToken},
+            },
+        },
+    };
+
+    let mut token = HANDLE::default();
+    let mut buf = vec![0u16; 32_768];
+    // SAFETY: query only our own process. OpenProcessToken returns an owned
+    // handle on success. The binding passes the destination slice's size in
+    // UTF-16 units and the handle is closed on both success and error.
+    unsafe {
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE, &mut token).ok()?;
+        let token = Owned::new(token);
+        ExpandEnvironmentStringsForUserW(Some(*token), w!("%PATH%"), &mut buf).ok()?;
+    }
+    let end = buf.iter().position(|&ch| ch == 0)?;
+    let path = OsString::from_wide(&buf[..end]);
+    // Match CLI discovery: a relative or empty entry would search the
+    // current meeting's working directory for executables.
+    let path = std::env::join_paths(std::env::split_paths(&path).filter(|dir| dir.is_absolute())).ok()?;
+    (!path.is_empty()).then_some(path)
 }
 
 /// Reads the login shell's `PATH` in the background at start (macOS), so the

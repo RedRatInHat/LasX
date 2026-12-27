@@ -19,6 +19,7 @@
 use super::access::{self, Access, Profile};
 use crate::llm::cli_agent::live_agent::{Capabilities, Mode};
 use super::launch::{configure_command, discover_servers_in, server_args, CodexLaunch};
+use super::file_search;
 use super::policy::{self, decide, CodexPolicy};
 use super::protocol::{
     self, Account, Incoming, Item, Notification, RpcError, ServerRequest, ThreadStart, TurnStatus, Usage,
@@ -67,6 +68,7 @@ struct Approvals {
 }
 
 /// State shared with the pipe threads and turn drivers.
+#[cfg_attr(test, derive(Default))]
 struct Shared {
     child: Mutex<Option<Child>>,
     tree: Mutex<Option<ProcessTree>>,
@@ -79,6 +81,8 @@ struct Shared {
     exit_status: Mutex<Option<String>>,
     next_id: AtomicU64,
     pending: Mutex<HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>>,
+    /// Searched names and results stay inside this app-server and live turn.
+    search: Mutex<Option<file_search::Stream>>,
     /// Startup state of every MCP server Codex reported, in first-seen order.
     mcp: Mutex<Vec<McpServerState>>,
     /// The thread's cumulative token usage when the last turn ended.
@@ -89,7 +93,7 @@ struct Shared {
     policy: CodexPolicy,
     /// The keys of the MCP servers NexQ configured: any other that starts is a breach.
     expected_servers: Vec<String>,
-    mode: Option<Mode>,
+    agent: Option<(Mode, file_search::Scope)>,
 }
 
 impl Shared {
@@ -174,6 +178,7 @@ fn item_breach(item: &Item, policy: &CodexPolicy) -> Option<String> {
             (!policy::tool_allowed(&policy.allowed_tools, server, tool)).then(|| format!("the MCP tool {server}.{tool}"))
         }
         Item::CommandExecution { .. } => Some("a command".to_string()),
+        Item::FileSearch { .. } => Some("a local file search".to_string()),
         Item::FileChange { .. } => Some("a file change".to_string()),
         Item::Other { kind } if matches!(kind.as_str(), "userMessage" | "plan" | "contextCompaction") => None,
         Item::Other { kind } if kind.is_empty() => Some("an unknown tool".to_string()),
@@ -345,12 +350,19 @@ impl CodexSession {
     }
 
     async fn prime(&mut self, launch: &CodexLaunch, user_servers: &[String]) -> Result<(), AgentError> {
-        let developer = if launch.access.is_some() { access::INSTRUCTIONS.to_owned() } else { developer_instructions(launch.has_notes) };
+        // Live work already has its own task contract. Stacking it on the
+        // default coding preset biases discovery toward shell-wide scans.
+        let search = launch.access.as_ref().filter(|_| file_search::ENABLED).map(|a| &a.search);
+        let (base_instructions, developer_instructions) = match &launch.access {
+            Some(_) if search.is_some() => (access::INSTRUCTIONS.to_owned(), String::new()),
+            Some(_) => (launch.system_prompt.clone(), access::INSTRUCTIONS.to_owned()),
+            None => (launch.system_prompt.clone(), developer_instructions(launch.has_notes)),
+        };
         let start = ThreadStart {
             cwd: launch.cwd.to_string_lossy().into_owned(),
             model: launch.model.clone(),
-            base_instructions: launch.system_prompt.clone(),
-            developer_instructions: developer,
+            base_instructions,
+            developer_instructions,
             config: launch.thread_config(user_servers),
         };
         let result = if let Some(access) = &launch.access {
@@ -362,7 +374,7 @@ impl CodexSession {
             }
             let requested = profile.overrides(access.mode, access.permission)?;
             let (id, rx) = self.shared.register();
-            self.send_line(protocol::thread_with_policy(id, &start, &requested))?;
+            self.send_line(protocol::thread_with_policy(id, &start, &requested, search))?;
             let result = self.await_response(rx).await?;
             profile.verify(&result, access.mode, &requested)?;
             result
@@ -714,6 +726,73 @@ async fn drive_turn(
     let _ = tx.send(TurnMsg::Done(outcome));
 }
 
+/// A turn owns the session's event receiver exclusively. The stdout reader
+/// resolves the RPCs and filters search snapshots while the turn waits.
+async fn find_paths(
+    shared: &Shared, tx: &mpsc::UnboundedSender<TurnMsg>, scope: &file_search::Scope,
+    name: &str, timeout: Duration,
+) -> Option<Vec<std::path::PathBuf>> {
+    // A missing name on a large volume must not consume the whole turn
+    // or starve a second spelling. An incomplete scan is never a proven miss.
+    const LOOKUP_LIMIT: Duration = Duration::from_secs(18);
+    let end = tokio::time::Instant::now() + timeout.min(LOOKUP_LIMIT);
+    let mut complete = true;
+    let active = || !tx.is_closed() && !shared.closed.load(Ordering::SeqCst);
+    for query in scope.queries(name) {
+        let now = tokio::time::Instant::now();
+        if !active() || now >= end { return None; }
+        let deadline = now + query.budget(end - now);
+        let (roots, name) = (query.roots, query.name);
+        let key = uuid::Uuid::new_v4().to_string();
+        let start = serde_json::json!({"sessionId":key,"roots":roots});
+        let update = serde_json::json!({"sessionId":key,"query":name});
+        let (stream, result) = file_search::Stream::new(&key, roots, &name);
+        *shared.search.lock().unwrap() = Some(stream);
+        let lookup = async {
+            for (method, params) in [
+                ("fuzzyFileSearch/sessionStart", start), ("fuzzyFileSearch/sessionUpdate", update)
+            ] {
+                if !active() { return None; }
+                let (id, response) = shared.register();
+                let line = serde_json::json!({"id":id, "method":method, "params":params});
+                let ok = if shared.send_line(line.to_string()) {
+                    tokio::select! {
+                        biased;
+                        _ = tx.closed() => false,
+                        ack = tokio::time::timeout_at(deadline, response) => matches!(ack, Ok(Ok(Ok(_)))),
+                    }
+                } else { false };
+                shared.pending.lock().unwrap().remove(&id);
+                if !ok { return None; }
+            }
+            tokio::select! {
+                biased;
+                _ = tx.closed() => None,
+                paths = tokio::time::timeout_at(deadline, result) => paths.ok()?.ok(),
+            }
+        }.await;
+        // Always release the scan, including on cancellation, timeout and
+        // failed update. Late snapshots carry the old key and are ignored.
+        shared.search.lock().unwrap().take();
+        let id = shared.next_id.fetch_add(1, Ordering::SeqCst);
+        shared.send_line(serde_json::json!({
+            "id":id,"method":"fuzzyFileSearch/sessionStop","params":{"sessionId":key}
+        }).to_string());
+        if !active() { return None; }
+        #[cfg(test)]
+        println!("local lookup: elapsed_ms={} hits={:?} timed_out={}",
+            now.elapsed().as_millis(), lookup.as_ref().map(Vec::len),
+            lookup.is_none() && tokio::time::Instant::now() >= deadline);
+        match lookup {
+            Some(paths) if !paths.is_empty() => return Some(paths),
+            Some(_) => {}
+            None if tokio::time::Instant::now() >= deadline => complete = false,
+            None => return None,
+        }
+    }
+    complete.then(Vec::new)
+}
+
 async fn run_turn(
     events: &mut OwnedMutexGuard<mpsc::UnboundedReceiver<Notification>>,
     tx: &mpsc::UnboundedSender<TurnMsg>,
@@ -741,6 +820,7 @@ async fn run_turn(
     // not part of the answer.
     let mut commentary: HashSet<String> = HashSet::new();
     let mut open_tools: HashSet<String> = HashSet::new();
+    let mut searches = HashMap::new();
     let mut streamed = String::new();
     let mut final_text: Option<String> = None;
     let mut total_usage: Option<Usage> = None;
@@ -794,7 +874,7 @@ async fn run_turn(
                 // The host-tool exception exists only on an explicitly negotiated live thread.
                 if let Notification::ItemStarted { item, .. } | Notification::ItemCompleted { item, .. } = &event {
                     if let Some(what) = item_breach(item, &shared.policy)
-                        .filter(|_| !shared.mode.is_some_and(|mode| access::permits_item(mode, item))) {
+                        .filter(|_| !shared.agent.as_ref().is_some_and(|(mode, _)| access::permits_item(*mode, item))) {
                         interrupt(shared, &mut interrupted);
                         shared.terminate(&format!("{what} started"));
                         return Err(AgentError::Cli(
@@ -804,6 +884,28 @@ async fn run_turn(
                     }
                 }
                 match event {
+                    Notification::FileSearch { id, params } => {
+                        let mut reply = protocol::reply_for(&ServerRequest::DynamicToolCall, false);
+                        let authorized = shared.agent.as_ref().filter(|_| !interrupted && !tx.is_closed());
+                        if let Some(((_, scope), (call, name))) = authorized.zip(
+                            file_search::take(&mut searches, &params, thread_id, &turn_id)
+                        ) {
+                            let _ = tx.send(TurnMsg::Tool(ToolUse {
+                                id: call.into(), name: "LocalSearch".into(), input: Value::Null,
+                            }));
+                            let found = find_paths(shared, tx, scope, name, wait).await;
+                            let _ = tx.send(TurnMsg::ToolDone(ToolResult {
+                                tool_use_id: call.into(), is_error: found.is_none(),
+                            }));
+                            if let Some(paths) = found.filter(|_| !tx.is_closed() && !shared.closed.load(Ordering::SeqCst)) {
+                                reply = protocol::Reply::Result(serde_json::json!({
+                                    "success":true,
+                                    "contentItems":[{"type":"inputText","text":serde_json::json!(paths).to_string()}]
+                                }));
+                            }
+                        }
+                        shared.send_line(protocol::reply_line(&id, &reply));
+                    }
                     Notification::AgentMessageDelta { turn_id: t, item_id, delta } if t == turn_id => {
                         if !commentary.contains(&item_id) {
                             // Model text can't carry the activity marker.
@@ -827,7 +929,8 @@ async fn run_turn(
                             let _ = tx.send(TurnMsg::Thinking);
                         }
                         // Only expose typed lifecycle events, never the command line, cwd or output.
-                        Item::CommandExecution { id, .. } if shared.mode.is_some() => {
+                        Item::FileSearch { id } => { searches.entry(id).or_insert(true); }
+                        Item::CommandExecution { id, .. } if shared.agent.is_some() => {
                             open_tools.insert(id.clone());
                             let _ = tx.send(TurnMsg::Tool(ToolUse {
                                 id, name: "LocalCommand".into(), input: Value::Null,
@@ -849,6 +952,7 @@ async fn run_turn(
                                 final_text = Some(strip_marker(text));
                             }
                         }
+                        Item::FileSearch { id } => { searches.insert(id, false); }
                         Item::CommandExecution { id, status, .. } |
                         Item::McpToolCall { id, status, .. } if open_tools.remove(&id) =>
                         {
@@ -945,12 +1049,13 @@ fn start_process(launch: &CodexLaunch, args: &[String], approvals: Arc<Approvals
         exit_status: Mutex::new(None),
         next_id: AtomicU64::new(1),
         pending: Mutex::new(HashMap::new()),
+        search: Mutex::new(None),
         mcp: Mutex::new(Vec::new()),
         usage_baseline: Mutex::new(Usage::default()),
         plan_limit: Mutex::new(None),
         policy: approvals.policy.clone(),
         expected_servers: launch.server_keys(),
-        mode: launch.access.as_ref().map(|a| a.mode),
+        agent: launch.access.as_ref().map(|a| (a.mode, a.search.clone())),
     });
     let (event_tx, event_rx) = mpsc::unbounded_channel();
 
@@ -1007,6 +1112,11 @@ fn start_process(launch: &CodexLaunch, args: &[String], approvals: Arc<Approvals
         Box::new(move || {
             let mut changes: HashMap<String, Vec<String>> = HashMap::new();
             let read = for_each_line(stdout, |line| match protocol::parse_line(line) {
+                Some(Incoming::FileSearchSnapshot { params, completed }) => {
+                    if let Some(search) = out_shared.search.lock().unwrap().as_mut() {
+                        search.receive(&params, completed);
+                    }
+                }
                 Some(Incoming::Response { id, result }) => {
                     if let Some(waiter) = out_shared.pending.lock().unwrap().remove(&id) {
                         let _ = waiter.send(result);
@@ -1031,6 +1141,10 @@ fn start_process(launch: &CodexLaunch, args: &[String], approvals: Arc<Approvals
                     if let Some(access) = &approvals.access {
                         let raw = serde_json::from_str::<Value>(line).unwrap_or_default();
                         let params = &raw["params"];
+                        if file_search::ENABLED && matches!(request, ServerRequest::DynamicToolCall) && file_search::is_tool(params) {
+                            let _ = event_tx.send(Notification::FileSearch { id, params: params.clone() });
+                            return;
+                        }
                         let paths = params["itemId"].as_str().and_then(|id| changes.get(id));
                         if let Some(text) = access::approval_text(access.mode, &request, params, paths.map(Vec::as_slice).unwrap_or_default()) {
                             let weak = Arc::downgrade(&out_shared);
@@ -1061,6 +1175,7 @@ fn start_process(launch: &CodexLaunch, args: &[String], approvals: Arc<Approvals
             record_exit(&out_shared);
             // Requests still waiting see their channel close.
             out_shared.pending.lock().unwrap().clear();
+            out_shared.search.lock().unwrap().take();
             // `event_tx` drops here: pending turns see the channel close.
         }),
     )?;
@@ -1127,6 +1242,43 @@ fn record_exit(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn search_stop_releases_every_rpc_and_snapshot_on_cancel_or_timeout() {
+        let scope = file_search::Scope::resolve(Some(&std::env::current_dir().unwrap())).unwrap();
+        // Cancel before either acknowledgement, after both, then let the
+        // same three points time out. No scheduling sleeps or live CLI.
+        for (acks, cancel) in (0..=2).flat_map(|n| [(n, true), (n, false)]) {
+            let (stdin, lines) = std_mpsc::channel();
+            let shared = Shared { stdin_tx: Mutex::new(Some(stdin)), ..Default::default() };
+            let (tx, rx) = mpsc::unbounded_channel();
+            let next = || serde_json::from_str::<Value>(&lines.try_recv().unwrap()).unwrap();
+            let mut search = Box::pin(find_paths(&shared, &tx, &scope, "leaf", Duration::from_secs(1)));
+            assert!(futures::poll!(&mut search).is_pending());
+            let mut sent = next();
+            assert_eq!(sent["method"], "fuzzyFileSearch/sessionStart");
+            let key = sent["params"]["sessionId"].clone();
+            for index in 0..acks {
+                let id = sent["id"].as_u64().unwrap();
+                let ack = shared.pending.lock().unwrap().remove(&id).unwrap();
+                ack.send(Ok(serde_json::json!({}))).unwrap();
+                assert!(futures::poll!(&mut search).is_pending());
+                if index == 0 {
+                    sent = next();
+                    assert_eq!(sent["method"], "fuzzyFileSearch/sessionUpdate");
+                    assert_eq!(sent["params"]["sessionId"], key);
+                }
+            }
+            if cancel { drop(rx); }
+            assert!(search.await.is_none());
+            let stop = next();
+            assert_eq!(stop["method"], "fuzzyFileSearch/sessionStop");
+            assert_eq!(stop["params"]["sessionId"], key);
+            assert!(lines.try_recv().is_err());
+            assert!(shared.pending.lock().unwrap().is_empty());
+            assert!(shared.search.lock().unwrap().is_none());
+        }
+    }
 
     #[test]
     fn context_travels_before_the_question() {

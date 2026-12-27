@@ -76,10 +76,12 @@ pub struct ThreadStart {
 }
 
 pub fn thread_start_request(id: u64, t: &ThreadStart) -> String {
-    thread_with_policy(id, t, &json!({"sandbox": SANDBOX_MODE, "approvalPolicy": APPROVAL_POLICY}))
+    thread_with_policy(id, t, &json!({"sandbox": SANDBOX_MODE, "approvalPolicy": APPROVAL_POLICY}), None)
 }
 
-pub(super) fn thread_with_policy(id: u64, t: &ThreadStart, policy: &Value) -> String {
+pub(super) fn thread_with_policy(
+    id: u64, t: &ThreadStart, policy: &Value, search: Option<&super::file_search::Scope>,
+) -> String {
     let mut p = Map::new();
     p.insert("cwd".into(), json!(t.cwd));
     if !t.model.is_empty() {
@@ -91,6 +93,9 @@ pub(super) fn thread_with_policy(id: u64, t: &ThreadStart, policy: &Value) -> St
     // Nothing of a meeting is kept in the user's Codex history.
     p.insert("ephemeral".into(), json!(true));
     p.insert("serviceName".into(), json!(CLIENT_NAME));
+    if let Some(scope) = search {
+        p.insert("dynamicTools".into(), json!([scope.spec()]));
+    }
     if !t.base_instructions.is_empty() {
         p.insert("baseInstructions".into(), json!(t.base_instructions));
     }
@@ -147,6 +152,7 @@ pub struct RpcError {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
     Response { id: u64, result: Result<Value, RpcError> },
+    FileSearchSnapshot { params: Value, completed: bool },
     Notification(Notification),
     /// A request the server makes of us (approvals, input); `id` is echoed back.
     Request { id: Value, request: ServerRequest },
@@ -155,7 +161,7 @@ pub enum Incoming {
 /// Parse one line of the server's stdout. `None` for anything that is not a
 /// JSON-RPC message (log noise).
 pub fn parse_line(line: &str) -> Option<Incoming> {
-    let v: Value = serde_json::from_str(line.trim()).ok()?;
+    let mut v: Value = serde_json::from_str(line.trim()).ok()?;
     let obj = v.as_object()?;
     let method = obj.get("method").and_then(Value::as_str);
     let id = obj.get("id").cloned();
@@ -163,6 +169,10 @@ pub fn parse_line(line: &str) -> Option<Incoming> {
         (Some(method), Some(id)) => {
             let params = obj.get("params").cloned().unwrap_or(Value::Null);
             Some(Incoming::Request { id, request: parse_server_request(method, &params) })
+        }
+        (Some(method @ ("fuzzyFileSearch/sessionUpdated" | "fuzzyFileSearch/sessionCompleted")), None) => {
+            let completed = method == "fuzzyFileSearch/sessionCompleted";
+            Some(Incoming::FileSearchSnapshot { params: v.get_mut("params")?.take(), completed })
         }
         (Some(method), None) => {
             let params = obj.get("params").cloned().unwrap_or(Value::Null);
@@ -316,6 +326,7 @@ pub enum Item {
         status: String,
     },
     FileChange { id: String, paths: Vec<String> },
+    FileSearch { id: String },
     Other { kind: String },
 }
 
@@ -346,6 +357,7 @@ fn parse_item(v: &Value) -> Item {
             actions: parse_command_actions(v.get("commandActions")),
             status: s("status"),
         },
+        "dynamicToolCall" if super::file_search::is_tool(v) => Item::FileSearch { id: s("id") },
         "fileChange" => Item::FileChange {
             id: s("id"),
             paths: v["changes"].as_array().into_iter().flatten()
@@ -359,6 +371,9 @@ fn parse_item(v: &Value) -> Item {
 /// still counts as a sign of life).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Notification {
+    /// Forwarded by the reader to the owning turn so the reader stays free
+    /// to deliver the corresponding local app-server response.
+    FileSearch { id: Value, params: Value },
     TurnStarted { turn_id: String },
     TurnCompleted {
         turn_id: String,
@@ -488,7 +503,7 @@ pub enum ServerRequest {
     McpElicitation { server: String, message: String, meta: Value },
     /// `item/tool/requestUserInput`.
     UserInput,
-    /// `item/tool/call` (a client-implemented tool; NexQ has none).
+    /// `item/tool/call`. Unrecognized client tools are always refused.
     DynamicToolCall,
     /// `account/chatgptAuthTokens/refresh`: NexQ never supplies tokens.
     AuthTokensRefresh,
@@ -686,6 +701,7 @@ mod tests {
         let p = &v["params"];
         assert_eq!(p["sandbox"], "read-only");
         assert_eq!(p["approvalPolicy"], "untrusted");
+        assert!(p.get("dynamicTools").is_none());
         assert_eq!(p["ephemeral"], true);
         assert_eq!(p["model"], "gpt-6.2-sol");
         assert_eq!(p["baseInstructions"], "Be brief.");
@@ -693,6 +709,12 @@ mod tests {
         assert_eq!(p["developerInstructions"], "Notes: D:\\notes");
         // No prompt, no model: the fields are left out, not sent empty.
         let bare = ThreadStart { cwd: "C:\\sandbox".into(), ..Default::default() };
+        let policy = json!({"sandbox":"read-only","approvalPolicy":"never"});
+        let scope = super::super::file_search::Scope::resolve(Some(&std::env::current_dir().unwrap())).unwrap();
+        let live: Value = serde_json::from_str(&thread_with_policy(8, &bare, &policy, Some(&scope))).unwrap();
+        assert_eq!(live["params"]["sandbox"], "read-only");
+        assert_eq!(live["params"]["approvalPolicy"], "never");
+        assert_eq!(live["params"]["dynamicTools"], json!([scope.spec()]));
         let v: Value = serde_json::from_str(&thread_start_request(8, &bare)).unwrap();
         for key in ["model", "baseInstructions", "developerInstructions", "config"] {
             assert!(v["params"].get(key).is_none(), "{key}");

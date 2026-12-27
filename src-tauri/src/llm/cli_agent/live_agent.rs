@@ -88,7 +88,7 @@ pub trait Harness: Sync {
     async fn capabilities(&self, cwd: &Path, fast: &str, deep: &str) -> Result<Capabilities, AgentError>;
     async fn open(
         &self,
-        cwd: PathBuf,
+        folder: Option<&Path>,
         model: ResolvedModel,
         mode: Mode,
         permission: Permission,
@@ -151,7 +151,7 @@ pub(crate) struct LocalCommands {
 
 impl LocalCommands {
     pub fn started(&mut self, tool: &ToolUse) {
-        if tool.name == "LocalCommand" && !tool.id.is_empty() && self.pending.insert(tool.id.clone()) {
+        if matches!(tool.name.as_str(), "LocalCommand" | "LocalSearch") && !tool.id.is_empty() && self.pending.insert(tool.id.clone()) {
             self.started += 1;
         }
     }
@@ -190,6 +190,10 @@ mod tests {
         commands.finished(&result("b", false));
         commands.finished(&result("b", false));
         assert_eq!((commands.started, commands.completed), (2, 1));
+        commands.started(&tool("LocalSearch", "search"));
+        commands.finished(&result("search", false));
+        commands.finished(&result("search", false));
+        assert_eq!((commands.started, commands.completed), (3, 2));
         assert_eq!(commands.summary().code, "sources.localCommands");
     }
 

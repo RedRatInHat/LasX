@@ -273,6 +273,10 @@ pub fn directory(kind: CliAgentKind) -> Option<PathBuf> {
 fn apply_home(cmd: &mut Command, key: &str, home: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(home)?;
     cmd.env(key, home);
+    #[cfg(windows)]
+    if let Some(path) = super::shell_path::isolated_path() {
+        cmd.env("PATH", path);
+    }
     Ok(())
 }
 
@@ -316,12 +320,29 @@ mod tests {
         let before = std::env::var_os("CODEX_HOME");
         let mut child = Command::new("fixture");
         apply_home(&mut child, "CODEX_HOME", &p.directory).unwrap();
-        assert_eq!(
-            child.get_envs().next().unwrap().1,
-            Some(p.directory.as_os_str())
-        );
+        assert!(child.get_envs().any(|(key, value)| {
+            key == "CODEX_HOME" && value == Some(p.directory.as_os_str())
+        }));
         assert_eq!(std::env::var_os("CODEX_HOME"), before);
         assert!(apply_home(&mut child, "CODEX_HOME", &std::env::current_exe().unwrap()).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn isolated_children_use_the_windows_user_path_without_mutating_the_launcher() {
+        let root = crate::app_paths::data_dir();
+        let launcher = std::env::var_os("PATH");
+        let private_bin = root.join("private-tools");
+        let home = root.join("isolated-child");
+        let mut child = Command::new("fixture");
+        child.env("PATH", &private_bin);
+        apply_home(&mut child, "CODEX_HOME", &home).unwrap();
+        let path = child.get_envs().find(|(k, _)| *k == "PATH").unwrap().1.unwrap();
+        let dirs: Vec<_> = std::env::split_paths(path).collect();
+        assert!(!dirs.is_empty() && dirs.iter().all(|p| p.is_absolute()));
+        assert!(!dirs.contains(&private_bin));
+        assert!(dirs.iter().any(|p| p.join("cmd.exe").is_file()));
+        assert_eq!(std::env::var_os("PATH"), launcher);
     }
 
     #[test]

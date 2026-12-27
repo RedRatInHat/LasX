@@ -252,12 +252,11 @@ async fn run_live_agent(
     let current = || req.current(state);
     if !current() { return Err(AskFailure::Closed); }
     let adapter = live_agent::harness(agent.provider).ok_or_else(|| reject("Unsupported agent.".into()))?;
-    let cwd = live_agent::folder(agent.folder.as_deref()).map_err(reject)?;
     let ask = ask_in_overlay(app, agent.meeting_id.clone(), req.cancel.clone());
     let session = tokio::select! {
         biased;
         _ = req.cancel.cancelled() => return Err(AskFailure::Cancelled),
-        opened = adapter.open(cwd, model.clone(), agent.mode, agent.permission, ask.clone()) =>
+        opened = adapter.open(agent.folder.as_deref(), model.clone(), agent.mode, agent.permission, ask.clone()) =>
             opened.map_err(AskFailure::Error)?,
     };
     if !current() { return Err(AskFailure::Closed); }

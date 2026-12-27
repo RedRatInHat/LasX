@@ -110,7 +110,7 @@ pub fn sources_degraded_notice(
 pub fn describe_tool_use(t: &ToolUse, server_labels: &[(String, String)]) -> SourceActivity {
     let text = |field: &str| t.input.get(field).and_then(|v| v.as_str()).unwrap_or("");
     match t.name.as_str() {
-        "LocalCommand" => SourceActivity::coded(SourceKind::Tool, UserError::new("sources.activityLocalCommand"), None),
+        "LocalCommand" | "LocalSearch" => SourceActivity::coded(SourceKind::Tool, UserError::new("sources.activityLocalCommand"), None),
         "Grep" => notes_line(UserError::new("sources.activitySearching").with("pattern", text("pattern"))),
         "Glob" => notes_line(UserError::new("sources.activityLooking").with("pattern", text("pattern"))),
         "Read" => {
