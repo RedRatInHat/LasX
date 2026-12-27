@@ -54,6 +54,11 @@ export function targetsAnswer(action: string) {
   return policy.answerActions.includes(action);
 }
 
+/** Manual continuations may reuse the displayed turn, including its original frames. */
+export function usesDisplayedContext(action: string) {
+  return targetsAnswer(action) || policy.continuationActions.includes(action);
+}
+
 export function useLiveImageTier() {
   return useLiveAgent((s) => liveImageTier(s.access));
 }

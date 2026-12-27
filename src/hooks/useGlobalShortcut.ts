@@ -7,7 +7,7 @@ import { useMeetingStore } from "../stores/meetingStore";
 import { useDemoStore } from "../demo/demoStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { isQuitPending } from "../lib/ipc";
-import { runYourAction } from "../lib/autoAnswer";
+import { runYourAction, stopActiveAction } from "../lib/autoAnswer";
 import { LiveRequestError } from "../lib/liveRequest";
 import { meetingIsStarting } from "../lib/meetingRuns";
 import { TOGGLE_SETTINGS_EVENT, isOverlayVisible, isWindowShown, meetingShortcutAction, showLauncherWindow, showMeetingOverlay, switchShortcutTarget } from "../lib/windows";
@@ -179,6 +179,11 @@ function pressMode(mode: IntelligenceMode, global: boolean): void {
     }
     return;
   }
+  const stopped = stopActiveAction(mode);
+  if (stopped) {
+    stopped.catch(() => showToast(i18n.t("backend:ai.stopFailed"), "error"));
+    return;
+  }
   if ((SELECTION_MODES as readonly string[]).includes(mode) && askAboutSelection(mode)) return;
   runYourAction(mode).catch(showCaptureError);
 }
@@ -209,10 +214,16 @@ function useSystemKey(id: GlobalActionId, key: string, active: boolean, onPress:
         // A stale registration (hot reload, a second window) goes first.
         await unregister(key).catch(() => {});
         if (cancelled) return;
+        // A held Assist shortcut must not alternate between run and stop.
+        const gate = id === "assistAnyApp" ? voiceNoteKeyGate() : null;
         await register(key, (event) => {
           if (cancelled) return;
-          if (event.state === "Pressed") onPress(key);
-          else onRelease?.(key);
+          if (event.state === "Pressed") {
+            if (!gate || gate.press()) onPress(key);
+          } else {
+            gate?.release();
+            onRelease?.(key);
+          }
         });
         // The meeting ended or the key changed while registering.
         if (cancelled) {

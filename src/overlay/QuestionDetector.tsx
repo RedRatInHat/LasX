@@ -7,7 +7,7 @@ import { onQuestionDetected, onTranscriptFinal, onTranscriptUpdate } from "../li
 import { runUserAction } from "../lib/userAction";
 import { beginLiveRequest, LiveRequestError, type LiveRequest } from "../lib/liveRequest";
 import {
-  isRefused, answerRunning, autoAnswerRunning, decideTurnStep, inTurn, logAutoAnswer, submitManual, sameQuestion,
+  isRefused, answerRunning, autoAnswerRunning, decideTurnStep, inTurn, logAutoAnswer, submitManual, sameQuestion, questionRevision,
   stopAutoAnswer,
 } from "../lib/autoAnswer";
 import { useTranscriptStore } from "../stores/transcriptStore";
@@ -111,12 +111,12 @@ function startAutoAnswer(
   }
   const requestId = request.id;
   store.beginAnswer(question, segmentId, requestId);
-  const done = runUserAction("Assist", question.text, { request }).catch(() => {
+  const done = runUserAction("Assist", question.text, { request, ...(early ? { provisional: true } : {}) }).catch(() => {
     if (!request.sameMeeting()) return;
     useQuestionStore.getState().settleRequest(requestId, false);
     logAutoAnswer("held");
   });
-  if (segmentId !== undefined) store.setAutoAnswer({ requestId, segmentId, question: question.text, early, done, agent: !!request.agent });
+  store.setAutoAnswer({ requestId, segmentId, question: question.text, early, done, agent: !!request.agent });
   logAutoAnswer(early ? "early" : "started", detail);
 }
 
@@ -128,6 +128,7 @@ async function onTurnSignal(request: LiveRequest, seg: TranscriptSegment, signal
   const sentence = lastSentence(seg.text);
   const question = sentence && looksLikeQuestion(sentence) ? sentence : null;
   const current = store.autoAnswer;
+  if (seg.turn === "end" && question && !store.claimFinal(seg.id, questionRevision(question))) return;
   const step = decideTurnStep(seg.turn, seg.id, question, current);
   if (step.kind === "none") return;
   if (step.kind === "confirm") {

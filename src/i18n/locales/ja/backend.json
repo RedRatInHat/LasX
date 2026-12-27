@@ -1,5 +1,7 @@
 {
   "ai": {
+    "chooseAnswer": "履歴から完了した回答を選択してください。",
+    "stopFailed": "生成をキャンセルできませんでした",
     "actionConfigsInvalid": "AIアクションの設定を読み取れませんでした。{{reason}}",
     "anthropicKeyMissing": "先にAnthropicのAPIキーを入力してください。",
     "authFailed": "AIプロバイダーにログインを拒否されました。{{reason}}",

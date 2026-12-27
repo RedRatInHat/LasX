@@ -1,5 +1,7 @@
 {
   "ai": {
+    "chooseAnswer": "Choisissez une réponse terminée dans l’historique.",
+    "stopFailed": "Impossible d'annuler la génération",
     "actionConfigsInvalid": "Impossible de lire les paramètres des actions IA : {{reason}}",
     "anthropicKeyMissing": "Saisissez d'abord votre clé d'API Anthropic.",
     "authFailed": "Le fournisseur d'IA a refusé la connexion : {{reason}}",

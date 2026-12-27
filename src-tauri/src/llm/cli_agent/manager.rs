@@ -584,6 +584,12 @@ pub struct AgentSessionManager {
 pub type ClosedHook = Arc<dyn Fn(&SessionKey) + Send + Sync>;
 
 impl AgentSessionManager {
+    /// Same provider and settings, no shared process, cursor, status or replay.
+    /// Used when the speaker may still withdraw an unfinished question.
+    pub(crate) fn isolated_turn(&self) -> Self {
+        Self::new(self.spawner.clone(), Arc::new(NoopStatusSink), self.settings.clone())
+    }
+
     pub fn new(
         spawner: Arc<dyn SessionSpawner>,
         sink: Arc<dyn StatusSink>,

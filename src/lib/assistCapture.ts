@@ -29,11 +29,10 @@ export function watchAssistAreaEdits() {
 }
 
 /** A capture belongs to the same request before and after the native picker. */
-export async function captureForRequest(request: LiveRequest, busy: boolean): Promise<ImageAttachment[]> {
+export async function captureForRequest(request: LiveRequest): Promise<ImageAttachment[]> {
   const { source: assistSource } = request;
   if (!assistSource) throw new LiveRequestError(i18n.t("images:assist.changed"));
   request.validate(true);
-  if (busy) throw new LiveRequestError(i18n.t("backend:ai.generationRunning"));
   const images = await captureAssistSource(assistSource).catch(() => null);
   request.validate(true);
   const expected = assistSource.kind === "application" ? assistSource.windows.length : 1;

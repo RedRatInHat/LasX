@@ -20,7 +20,7 @@ import { useConfigStore } from "../stores/configStore";
 import { beginLiveRequest, LiveRequestError, type LiveRequest, type AskDraft } from "./liveRequest";
 import { canAttachImages } from "./imageAttachments";
 import { isBackendCode } from "./backendMessage";
-import { targetsAnswer } from "./liveAgent";
+import { targetsAnswer, usesDisplayedContext } from "./liveAgent";
 import i18n from "../i18n";
 
 /** Longest wait for a stopped answer to let go before the next one starts. */
@@ -32,9 +32,12 @@ export function isRefused(err: unknown): boolean {
 }
 
 /** The same words, whatever the punctuation or case ("…first" and "…first?"). */
+export function questionRevision(text: string): string {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
 export function sameQuestion(a: string | null | undefined, b: string | null | undefined): boolean {
-  const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  return a != null && b != null && words(a) === words(b);
+  return a != null && b != null && questionRevision(a) === questionRevision(b);
 }
 
 export type TurnStep =
@@ -100,9 +103,25 @@ export async function stopLiveRequest(requestId: string, discard = false): Promi
 }
 
 export async function stopAutoAnswer(ref: AutoAnswerRef): Promise<void> {
-  if (!useStreamStore.getState().isRunning(ref.requestId)) return;
+  const stream = useStreamStore.getState();
+  if (!stream.isRunning(ref.requestId)) {
+    stream.discardRequest(ref.requestId);
+    return;
+  }
   await stopLiveRequest(ref.requestId, true).catch(() => {});
   await Promise.race([ref.done, new Promise((resolve) => setTimeout(resolve, RELEASE_WAIT_MS))]);
+}
+
+/** Button and shortcut share the same toggle, including preparation and
+ * voice-triggered agent tasks. A different action never stops this task. */
+export function stopActiveAction(mode: string): Promise<void> | null {
+  const stream = useStreamStore.getState();
+  const id = stream.pendingRequestId ?? stream.streamRequestId;
+  if (!id || stream.currentMode !== mode || !stream.isRunning(id)) return null;
+  const stopped = stopLiveRequest(id);
+  // A quick third press must be admitted only after the stop acknowledgement.
+  void inTurn(() => stopped).catch(() => {});
+  return stopped;
 }
 
 /** A live task must be stopped explicitly, even when started by Auto-Answer. */
@@ -148,42 +167,62 @@ export function submitManual(
   const { mode, agent, history, provider } = request;
   const sources = requestToggles();
   // Voice Ask has no composer. An explicit list, including [], is authoritative.
-  const reuse = mode === "AskQuestion" && !about && images === undefined &&
+  const reuse = usesDisplayedContext(mode) && !about && images === undefined &&
     history.snapshot?.provider === provider && canAttachImages(useConfigStore.getState(), request.tier);
   const attachments = reuse ? history.snapshot?.images : images;
   const needsAnswer = !about && targetsAnswer(mode) && !history.turns.length;
   // A queued transformation cannot acquire an unseen answer while waiting.
-  const incomplete = needsAnswer && answerRunning();
+  const state = useStreamStore.getState();
+  const incomplete = needsAnswer && (answerRunning() || !!state.currentContent || !!state.error || state.responseHistory.length > 0);
   return inTurn(async () => {
     request.validate(!!request.source || !!attachments?.length);
     // A transformation needs a stable subject before it displaces another
     // request. A completed history tab remains usable while a new answer runs.
     if (incomplete || (needsAnswer && answerRunning())) {
-      throw new LiveRequestError(i18n.t("backend:ai.generationRunning"));
+      throw new LiveRequestError(i18n.t(answerRunning() ? "backend:ai.generationRunning" : "backend:ai.chooseAnswer"));
     }
     if (autoAnswerRunning()) await makeWayForYou(agent && mode === "Assist" ? question : undefined);
-    const frames = request.source ? await captureForRequest(request, answerRunning()) : attachments;
-    const answer = runUserAction(mode, question, {
-      request,
-      ...(frames?.length ? { images: frames } : {}),
-      ...(reuse || fromHistory ? { fromHistory: true } : {}),
-      ...(sources ? { sources } : {}),
-      ...(about ? { about } : {}),
-    });
-    // Release the decision queue immediately, but require an actual submission.
-    return { answer };
+    request.validate(!!request.source || !!attachments?.length);
+    const prepareAndSend = async () => {
+      let frames = attachments;
+      if (request.source) {
+        const stream = useStreamStore.getState();
+        if (answerRunning()) throw new LiveRequestError(i18n.t("backend:ai.generationRunning"));
+        stream.setPending(mode, request.id, sources, about);
+        try {
+          frames = await captureForRequest(request);
+          if (!stream.canDispatch(request.id)) throw new LiveRequestError(i18n.t("backend:ai.cancelled"));
+        } catch (error) {
+          if (request.sameMeeting()) stream.clearPending(request.id);
+          throw error;
+        }
+      }
+      return runUserAction(mode, question, {
+        request,
+        ...(frames?.length ? { images: frames } : {}),
+        ...(reuse || fromHistory ? { fromHistory: true } : {}),
+        ...(sources ? { sources } : {}),
+        ...(about ? { about } : {}),
+      });
+    };
+    // Reserve synchronously, then release the queue during capture and generation.
+    // A cancelled pending capture can no longer delay or own a later retry.
+    return { answer: prepareAndSend() };
   }).then(({ answer }) => answer);
 }
 
 // Decisions run one at a time, so one never starts while another's stop is
 // still letting go. With nothing queued, a step runs at once.
-let queued: Promise<unknown> | null = null;
+// Only the active meeting's decisions serialize. Old tasks still validate
+// their owner before any effect and cannot release a replacement's queue.
+let queued: { owner?: string; done: Promise<void> } | undefined;
 
 /** Runs `task` once the previous Auto-Answer step has finished (now, if none is running). */
 export function inTurn<T>(task: () => T | Promise<T>): Promise<T> {
   let result: Promise<T>;
-  if (queued) {
-    result = queued.then(task, task);
+  const owner = useMeetingStore.getState().activeMeeting?.id;
+  if (queued && queued.owner === owner) {
+    result = queued.done.then(task);
   } else {
     try {
       result = Promise.resolve(task());
@@ -192,9 +231,10 @@ export function inTurn<T>(task: () => T | Promise<T>): Promise<T> {
     }
   }
   const settled = result.then(() => {}, () => {});
-  queued = settled;
+  const entry = { owner, done: settled };
+  queued = entry;
   void settled.then(() => {
-    if (queued === settled) queued = null;
+    if (queued === entry) queued = undefined;
   });
   return result;
 }

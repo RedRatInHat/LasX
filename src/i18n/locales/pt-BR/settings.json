@@ -1,4 +1,12 @@
 {
+  "blur": {
+    "label": "Desfoque do fundo",
+    "off": "Desativado",
+    "glass": "Vidro",
+    "acrylic": "Acrílico",
+    "help": "Para ler o texto atrás da janela, desative o desfoque e reduza a opacidade para 0%.",
+    "failed": "Não foi possível alterar o desfoque."
+  },
   "hotkeys": {
     "search": {
       "placeholder": "Buscar por ação ou tecla",

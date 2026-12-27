@@ -1799,6 +1799,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn speculative_turn_cannot_advance_the_meeting_cursor_or_replay() {
+        let (manager, sessions, _, key) = setup(&["docs"]);
+        let before = sessions.get(&key);
+        let isolated = manager.isolated_turn();
+        let one = MeetingSessions::default();
+        one.insert_if_absent(key.clone(), before.clone().unwrap());
+        ask(&isolated, &one, &key, &[]).await.unwrap();
+        assert_eq!(isolated.turns(&key), 1);
+        assert_eq!(manager.turns(&key), 0);
+        assert_eq!(sessions.get(&key), before);
+        isolated.close_scope(&key.scope).await;
+        ask(&manager, &sessions, &key, &[]).await.unwrap();
+        assert_eq!(manager.turns(&key), 1);
+    }
+
+    #[tokio::test]
     async fn routing_session_sends_the_images_with_the_question() {
         let (manager, sessions, script, key) = setup(&[]);
         let images = [ImageAttachment { media_type: "image/png".into(), data: "AAAA".into() }];

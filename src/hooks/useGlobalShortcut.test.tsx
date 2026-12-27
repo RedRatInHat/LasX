@@ -1068,3 +1068,74 @@ describe("on Wayland, through the desktop portal", () => {
     expect(bindCalls()).toEqual([]);
   });
 });
+
+it("global Assist cancels just its own turn and the next press includes the original and the clarification", async () => {
+  const overlay = await mountHook("overlay", {
+    llmProvider: "codex_cli",
+    contextScopeSticky: true,
+    contextScope: { kind: "since_last_same", minutes: 5 },
+  });
+  const { DEFAULT_ASSIST_SHORTCUT } = await import("../stores/configStore");
+  const { useTranscriptStore } = await import("../stores/transcriptStore");
+  const { useStreamStore } = await import("../stores/streamStore");
+  const { useLiveAgent } = await import("../lib/liveAgent");
+  const { inTurn } = await import("../lib/autoAnswer");
+  const q = {
+    id: "s1",
+    text: "What does this function do?",
+    speaker: "Them" as const,
+    timestamp_ms: 1000,
+    is_final: true,
+    confidence: 1,
+  };
+  act(() => {
+    overlay.setState({ activeMeeting: { id: "m1" } as Meeting });
+    useLiveAgent.setState({
+      access: {
+        voice: false,
+        request: {
+          provider: "codex_cli",
+          meetingId: "m1",
+          mode: "assistant",
+          permission: "inherit",
+          folder: null,
+        },
+      },
+    });
+    useTranscriptStore.setState({ segments: [q] });
+  });
+  await waitFor(() => expect(shortcuts.has(DEFAULT_ASSIST_SHORTCUT)).toBe(true));
+  const press = () =>
+    act(async () => {
+      const handler = shortcuts.get(DEFAULT_ASSIST_SHORTCUT)!;
+      handler({ state: "Pressed" });
+      handler({ state: "Pressed" });
+      handler({ state: "Released" });
+      await inTurn(() => {});
+    });
+  const calls = (cmd: string) => invoked.filter(([c]) => c === cmd).map(([, args]) => args!);
+  await press();
+  await waitFor(() => expect(calls("generate_assist")).toHaveLength(1));
+  const first = calls("generate_assist")[0].requestId as string;
+  expect(calls("cancel_generation")).toHaveLength(0);
+  const stream = useStreamStore.getState;
+  const more = { ...q, id: "s2", text: "Especially the second branch?", timestamp_ms: 2200 };
+  act(() => {
+    stream().recordUserRequest("Assist", Date.now());
+    stream().startStream("Assist", "model", "Codex", { requestId: first });
+    stream().appendToken("Unfinished");
+    useTranscriptStore.setState({ segments: [q, more] });
+  });
+  await press();
+  expect(calls("cancel_generation")).toEqual([{ requestId: first, meetingId: "m1" }]);
+  expect(stream().isStreaming).toBe(false);
+  await press();
+  await waitFor(() => expect(calls("generate_assist")).toHaveLength(2));
+  const retry = calls("generate_assist")[1];
+  expect(retry.requestId).not.toBe(first);
+  expect(retry.agent).toMatchObject({ mode: "assistant" });
+  expect(retry.scope).toMatchObject({ kind: "all" });
+  expect(retry.transcriptSegments).toContain(q.text);
+  expect(retry.transcriptSegments).toContain(more.text);
+  expect(JSON.stringify(retry.dialogue)).not.toContain("Unfinished");
+});

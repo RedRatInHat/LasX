@@ -374,6 +374,8 @@ export interface LiveDialogue {
 }
 
 export interface AIResponse {
+  /** Stable owner of the exchange, including after it has been pinned. */
+  requestId?: string;
   id: string;
   origin?: LiveTurnOrigin;
   content: string;
@@ -1232,12 +1234,14 @@ export interface AssistTranscriptSegment {
 }
 
 export interface GenerateAssistOptions {
+  provisional?: boolean;
   /** Revalidate the initiating overlay after asynchronous transcript lookup. Never serialized. */
   beforeInvoke?: () => void;
   /** Completed exchanges in this live meeting, independent of CLI session or tier. */
   dialogue?: LiveDialogue;
   /** Present only on an explicit live meeting agent request. */
   agent?: import("./liveAgent").AgentRequest;
+  agentTarget?: { selected: string; effort: string; thinking: boolean; listed?: string };
   /** Identifies the stream; defaults to crypto.randomUUID(). */
   requestId?: string;
   /** Segments to use instead of the live transcript store. */

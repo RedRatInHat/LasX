@@ -1,4 +1,12 @@
 {
+  "blur": {
+    "label": "背景模糊",
+    "off": "关闭",
+    "glass": "玻璃",
+    "acrylic": "亚克力",
+    "help": "要阅读窗口后面的文字，请关闭模糊并将不透明度降至 0%。",
+    "failed": "无法更改背景模糊。"
+  },
   "hotkeys": {
     "search": {
       "placeholder": "按操作或按键搜索",

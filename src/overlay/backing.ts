@@ -160,7 +160,19 @@ export function rgbToHslVar([r, g, b]: Rgb): string {
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
 /** What the eye button cycles through, most solid first. */
-export const OPACITY_LEVELS = [1, 0.85, 0.65, 0.45, 0.3] as const;
+export const OPACITY_LEVELS = [1, 0.85, 0.65, 0.45, 0.3, 0] as const;
+
+export const BLUR_LEVELS = ["off", "glass", "acrylic"] as const;
+export type OverlayBlur = typeof BLUR_LEVELS[number];
+
+export function readOverlayBlur(value: unknown): OverlayBlur {
+  return BLUR_LEVELS.find((item) => item === value) ?? "off";
+}
+
+export function nextBlurLevel(value: OverlayBlur): OverlayBlur {
+  return BLUR_LEVELS[(BLUR_LEVELS.indexOf(value) + 1) % BLUR_LEVELS.length];
+}
+
 /** Panels sit at about 82 to 85% by default. */
 export const DEFAULT_OVERLAY_OPACITY = 0.85;
 /** The window's own colour is this share of the level; the panel surfaces make up the rest. */
@@ -249,29 +261,28 @@ export function transparencyFor(c: ThemeColours, level: number): Transparency {
 }
 
 /**
- * The offsets (px) of the halo's layers: a ring one pixel out and a ring two out. Each layer is the window
- * colour at the full `coverage` alpha, so every pixel within about two pixels of a glyph sits on at least
- * that much backing (a blurred shadow would thin out to a fraction of it next to a hairline stroke).
+ * One pixel around the glyph, with no second ring or blurred glow. The
+ * lighter the overlay, the less space a heavy outline leaves for the desktop.
  */
 const HALO_RING: [number, number][] = [
   [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1],
-  [2, 0], [-2, 0], [0, 2], [0, -2], [1.5, 1.5], [1.5, -1.5], [-1.5, 1.5], [-1.5, -1.5],
 ];
 
-const haloColour = (coverage: number) => `hsl(var(--background) / ${Math.min(MAX_HALO, coverage).toFixed(3)})`;
+const haloColour = (coverage: number) =>
+  `color-mix(in srgb, var(--nq-outline, hsl(var(--background))) ${(100 * Math.min(MAX_HALO, coverage)).toFixed(1)}%, transparent)`;
 
 /** `text-shadow` that backs glyphs with the window colour; "none" when no halo is needed. */
 export function haloTextShadow(coverage: number): string {
   if (coverage < 0.01) return "none";
   const col = haloColour(coverage);
-  return [...HALO_RING.map(([x, y]) => `${x}px ${y}px 0 ${col}`), `0 0 3px ${col}`].join(", ");
+  return HALO_RING.map(([x, y]) => `${x}px ${y}px 0 ${col}`).join(", ");
 }
 
 /** The same for icons (an svg ignores text-shadow). */
 export function haloIconFilter(coverage: number): string {
   if (coverage < 0.01) return "none";
   const col = haloColour(coverage);
-  return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${col})`).join(" ") + ` drop-shadow(0 0 3px ${col})`;
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${col})`).join(" ");
 }
 
 /** The CSS variables of the meeting window for a level (read by `.overlay-bg` in index.css and by dock.css). */

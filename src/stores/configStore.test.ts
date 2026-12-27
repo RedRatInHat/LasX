@@ -28,6 +28,23 @@ function pushedConfigs(kind = "claude_cli") {
     .map(([, args]) => (args as { config: Record<string, unknown> }).config);
 }
 
+it("restores glass and tint independently on reload and normalizes unknown native settings", async () => {
+  saved.clear();
+  const first = await freshStore();
+  await first.getState().loadConfig();
+  expect(first.getState().overlayBlur).toBe("off");
+  first.getState().setOverlayBlur("acrylic");
+  first.getState().setOverlayOpacity(0);
+  await vi.waitFor(() => expect(saved.get("overlayBlur")).toBe("acrylic"));
+  const next = await freshStore();
+  await next.getState().loadConfig();
+  expect(next.getState()).toMatchObject({ overlayBlur: "acrylic", overlayOpacity: 0 });
+  saved.set("overlayBlur", "unknown");
+  await next.getState().loadConfig();
+  expect(next.getState().overlayBlur).toBe("off");
+  saved.clear();
+});
+
 const HAIKU_MODEL = {
   value: "haiku",
   resolved_model: "claude-haiku-4-5",

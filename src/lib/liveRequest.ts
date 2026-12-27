@@ -5,7 +5,7 @@ import { displayedAnswer, useStreamStore } from "../stores/streamStore";
 import { isCliAgent, resolveListedModel } from "./cliAgents";
 import { DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { imageRefusal } from "./imageAttachments";
-import { liveTier, requestForAction, targetsAnswer } from "./liveAgent";
+import { liveTier, requestForAction, targetsAnswer, usesDisplayedContext } from "./liveAgent";
 import type { LiveDialogue, LiveTurnOrigin } from "./types";
 
 /** A projection of streamStore, not a second history. Only the selected turn
@@ -13,13 +13,15 @@ import type { LiveDialogue, LiveTurnOrigin } from "./types";
 export interface LiveHistory {
   meetingId?: string;
   turns: LiveDialogue["turns"];
+  /** Only used locally to revoke a speculative answer after a draft opened. */
+  requestIds?: (string | undefined)[];
   snapshot?: LiveTurnOrigin["snapshot"];
 }
 
 export function selectLiveHistory(mode: string): LiveHistory {
   const meetingId = useMeetingStore.getState().activeMeeting?.id;
   const target = targetsAnswer(mode);
-  if (!meetingId || (!target && mode !== "Assist" && mode !== "AskQuestion")) {
+  if (!meetingId || (mode !== "Assist" && !usesDisplayedContext(mode))) {
     return { meetingId, turns: [] };
   }
   const state = useStreamStore.getState();
@@ -27,13 +29,15 @@ export function selectLiveHistory(mode: string): LiveHistory {
   const answers = target || state.responseTab !== "current"
     ? (open ? [open] : [])
     : state.responseHistory.slice(0, 4);
-  const turns = answers.flatMap(({ origin, content }) => {
+  const requestIds: LiveHistory["requestIds"] = [];
+  const turns = answers.flatMap(({ origin, content, requestId }) => {
     if (origin?.meetingId !== meetingId || !content.trim()) return [];
+    requestIds.push(requestId);
     return [{ question: origin.question, answer: content, hadImages: !!origin.snapshot }];
   });
-  const snapshot = mode !== "Assist" && open?.origin?.meetingId === meetingId && answers[0] === open && open.content.trim()
+  const snapshot = usesDisplayedContext(mode) && open?.origin?.meetingId === meetingId && answers[0] === open && open.content.trim()
     ? open.origin.snapshot : undefined;
-  return { meetingId, turns, snapshot };
+  return { meetingId, turns, snapshot, requestIds };
 }
 
 export interface AskDraft {
@@ -51,13 +55,16 @@ export class LiveRequestError extends Error {}
 
 function recipient(tier: ReturnType<typeof liveTier>) {
   const { llmProvider, llmModel, cliAgentConfigs, cliAgentModels } = useConfigStore.getState();
-  if (!isCliAgent(llmProvider)) return JSON.stringify([llmProvider, llmModel]);
+  if (!isCliAgent(llmProvider)) return { key: JSON.stringify([llmProvider, llmModel]) };
   const config = cliAgentConfigs?.[llmProvider];
   const selected = config?.[tier] ?? "";
   const effort = tier === "deep_model" ? config?.deep_effort : config?.fast_effort;
   const thinking = tier === "deep_model" ? config?.deep_thinking : config?.fast_thinking;
   const model = resolveListedModel(cliAgentModels?.[llmProvider], selected, llmProvider);
-  return JSON.stringify([llmProvider, tier, selected, model?.resolved_model, effort, thinking]);
+  const listed = llmProvider === "claude_cli" ? selected : model?.value;
+  const agentTarget = config && effort !== undefined && thinking !== undefined
+    ? { selected, effort, thinking, listed } : undefined;
+  return { key: JSON.stringify([llmProvider, tier, selected, listed, model?.resolved_model, effort, thinking]), agentTarget };
 }
 
 /** Freeze the destination before queuing. Even Interview (no agent) is an
@@ -81,7 +88,7 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
     const meeting = useMeetingStore.getState();
     return sameMeeting() && agent === requestForAction(mode)
       && (!agent || (agent.meetingId === meetingId && agent.provider === provider))
-      && (!manualAssist || source === meeting.assistSource) && recipient(tier) === target;
+      && (!manualAssist || source === meeting.assistSource) && recipient(tier).key === target.key;
   };
   const validate = (withImages = false) => {
     if (!isCurrent()) throw new LiveRequestError(i18n.t("images:assist.changed"));
@@ -90,7 +97,7 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
       if (refusal) throw new LiveRequestError(refusal);
     }
   };
-  return { id: crypto.randomUUID(), mode, history, scope, provider, agent, source, tier, sameMeeting, isCurrent, validate };
+  return { id: crypto.randomUUID(), agentTarget: target.agentTarget, mode, history, scope, provider, agent, source, tier, sameMeeting, isCurrent, validate };
 }
 
 export type LiveRequest = ReturnType<typeof beginLiveRequest>;

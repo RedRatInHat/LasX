@@ -1,5 +1,7 @@
 {
   "ai": {
+    "chooseAnswer": "请从历史记录中选择已完成的回答。",
+    "stopFailed": "无法取消生成",
     "actionConfigsInvalid": "无法读取 AI 操作设置：{{reason}}",
     "anthropicKeyMissing": "请先输入你的 Anthropic API 密钥。",
     "authFailed": "AI 提供商拒绝了登录：{{reason}}",

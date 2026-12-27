@@ -246,6 +246,29 @@ describe("the meeting window's dock", () => {
     expect(document.querySelectorAll('[data-dock-surface][data-reading="true"]').length).toBe(2);
   });
 
+  it("changes native blur independently from a fully clear desktop", () => {
+    const applied: unknown[] = [];
+    mockIPC((cmd, args) => {
+      if (cmd === "set_overlay_blur") applied.push(args);
+      return [];
+    });
+    try {
+      useConfigStore.setState({ overlayOpacity: 0, overlayBlur: "off" });
+      renderOverlay();
+      const bg = document.querySelector<HTMLElement>(".overlay-bg")!;
+      expect(bg.style.background).toContain("0.000");
+      expect(bg.style.backdropFilter).toBe("none");
+      for (const label of ["Off", "Glass", "Acrylic"]) {
+        fireEvent.click(screen.getByRole("button", { name: "Background blur · " + label }));
+      }
+      expect(applied).toEqual([{ level: "off" }, { level: "glass" }, { level: "acrylic" }, { level: "off" }]);
+      expect(bg.style.backdropFilter).toBe("none");
+      expect(useConfigStore.getState().overlayOpacity).toBe(0);
+    } finally {
+      mockIPC(() => []);
+    }
+  });
+
   it("the eye cycles the levels and shows a small level indicator", () => {
     useConfigStore.setState({ overlayOpacity: 0.85 });
     renderOverlay();

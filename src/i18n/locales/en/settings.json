@@ -1,4 +1,12 @@
 {
+  "blur": {
+    "label": "Background blur",
+    "off": "Off",
+    "glass": "Glass",
+    "acrylic": "Acrylic",
+    "help": "To read text behind this window, turn off blur and reduce opacity to 0%.",
+    "failed": "Could not change background blur."
+  },
   "hotkeys": {
     "search": {
       "placeholder": "Search by action or key",

@@ -177,6 +177,14 @@
   filter: var(--nq-halo-icon-reading, var(--nq-halo-icon, none));
 }
 
+/* Resolve the outline from each glyph's lightness, including syntax
+   colours and SVG icons. Older engines fall back to the theme colour. */
+@supports (color: oklch(from currentColor clamp(0.15, (0.62 - l) * 100, 0.98) 0 0)) {
+  .overlay-bg {
+    --nq-outline: oklch(from currentColor clamp(0.15, (0.62 - l) * 100, 0.98) 0 0);
+  }
+}
+
 /* Stealth mode: the overlay window keeps the plain arrow cursor everywhere,
    so it doesn't change shape over buttons, text and the drag strip.
    useStealthCursor sets the attribute on the overlay window's <html> only;

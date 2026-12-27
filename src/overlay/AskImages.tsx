@@ -33,7 +33,7 @@ export function askPlaceholder(canAttach: boolean): string {
  * image, is left alone, so plain text pastes as usual. Unsupported providers
  * and text-only models get a hint before anything is sent.
  */
-export function useAskImages(visible: boolean, hasText: boolean) {
+export function useAskImages(visible: boolean, hasText: boolean, locked = false) {
   const t = useT("images");
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const [preparing, setPreparing] = useState(0);
@@ -50,12 +50,12 @@ export function useAskImages(visible: boolean, hasText: boolean) {
   const [history, setHistory] = useState<LiveHistory>();
   const [omitted, setOmitted] = useState<number[] | null>(null);
   useLayoutEffect(() => {
-    if (visible && !sending && !history) setHistory(selectLiveHistory("AskQuestion"));
+    if (visible && !locked && !sending && !history) setHistory(selectLiveHistory("AskQuestion"));
     if (!visible && !sending && !hasText && !images.length && !preparing) {
       setHistory(undefined);
       setOmitted(null);
     }
-  }, [visible, history, sending, hasText, images.length, preparing]);
+  }, [visible, locked, history, sending, hasText, images.length, preparing]);
   const previous = canAttach && !preparing && !images.length && history?.meetingId === meetingId
     && history?.snapshot?.provider === provider ? history.snapshot.images : undefined;
   const kept = previous && omitted ? previous.filter((_, i) => !omitted.includes(i)) : previous;

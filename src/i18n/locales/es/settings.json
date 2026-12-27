@@ -1,4 +1,12 @@
 {
+  "blur": {
+    "label": "Desenfoque de fondo",
+    "off": "Desactivado",
+    "glass": "Vidrio",
+    "acrylic": "Acrílico",
+    "help": "Para leer el texto detrás de la ventana, desactiva el desenfoque y baja la opacidad al 0 %.",
+    "failed": "No se pudo cambiar el desenfoque."
+  },
   "hotkeys": {
     "search": {
       "placeholder": "Buscar por acción o tecla",

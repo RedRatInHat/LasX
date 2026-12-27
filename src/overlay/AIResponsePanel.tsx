@@ -145,15 +145,6 @@ export function AIResponsePanel({ short = false }: { short?: boolean } = {}) {
     historyButtonRef.current?.focus();
   }, []);
 
-  // Error state
-  if (error) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-2">
-        <p className="text-xs text-destructive/70">{error}</p>
-      </div>
-    );
-  }
-
   const displayContent = displayResponse?.content || null;
   const selectedId = displayResponse?.id ?? null;
   // An answer opened from History that has no tab of its own.
@@ -227,6 +218,9 @@ export function AIResponsePanel({ short = false }: { short?: boolean } = {}) {
         />
       )}
       <div ref={scrollRef} className="absolute inset-0 overflow-y-auto" role="tabpanel" aria-label={t("aiResponse.contentLabel")}>
+        {activeTab === "current" && error && (
+          <p role="alert" className="text-xs text-destructive/70">{error}</p>
+        )}
         {/* Request in flight: progress, then the words as they arrive */}
         {activeTab === "current" && inFlight && (
           <div className="space-y-2.5" aria-atomic="false">
@@ -245,7 +239,7 @@ export function AIResponsePanel({ short = false }: { short?: boolean } = {}) {
         )}
 
         {/* Finished current content (not streaming) */}
-        {activeTab === "current" && !inFlight && currentContent && (
+        {activeTab === "current" && !inFlight && !error && currentContent && (
           <div className="space-y-2.5">
             {currentMode && (
               <AnswerHeader
@@ -291,7 +285,7 @@ export function AIResponsePanel({ short = false }: { short?: boolean } = {}) {
         )}
 
         {/* Empty state */}
-        {activeTab === "current" && !inFlight && !currentContent && (
+        {activeTab === "current" && !inFlight && !error && !currentContent && (
           <div className="flex h-full flex-col items-center justify-center gap-2">
             <Sparkles className="h-5 w-5 text-primary/30" />
             {assistKey && (

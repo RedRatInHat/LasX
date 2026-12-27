@@ -1,5 +1,7 @@
 {
   "ai": {
+    "chooseAnswer": "Wähle eine fertige Antwort aus dem Verlauf.",
+    "stopFailed": "Das Erstellen konnte nicht abgebrochen werden",
     "actionConfigsInvalid": "Die Einstellungen der KI-Aktionen konnten nicht gelesen werden: {{reason}}",
     "anthropicKeyMissing": "Geben Sie zuerst Ihren Anthropic-API-Schlüssel ein.",
     "authFailed": "Der KI-Anbieter hat die Anmeldung abgelehnt: {{reason}}",

@@ -17,7 +17,7 @@ export interface AutoAnswerRef {
   /** Live tasks may already have side effects. Do not silently stop and replay them. */
   agent?: boolean;
   /** Transcript line the question came from. */
-  segmentId: string;
+  segmentId?: string;
   question: string;
   /** Started on "probably done" and not yet confirmed by the turn's end. */
   early: boolean;
@@ -40,6 +40,9 @@ const checkedText = new Map<string, string>();
  * follows the provider's signals there, not the quiet wait.
  */
 const turnLines = new Set<string>();
+// Keep receipts independently of the transient answer/card. A repeated
+// provider event is not permission to retry a stopped or failed operation.
+const handledFinals = new Map<string, Set<string>>();
 
 interface QuestionState {
   questions: TrackedQuestion[];
@@ -64,6 +67,7 @@ interface QuestionState {
   /** The line's question became `text`: a new question, not answered yet. */
   reviseLine: (segmentId: string, text: string) => void;
   markTurnLine: (segmentId: string) => void;
+  claimFinal: (segmentId: string, revision: string) => boolean;
   isTurnLine: (segmentId: string | undefined) => boolean;
 }
 
@@ -114,6 +118,7 @@ export const useQuestionStore = create<QuestionState>((set) => ({
   clear: () => {
     checkedText.clear();
     turnLines.clear();
+    handledFinals.clear();
     set({ questions: [], panelSeen: false, autoAnswer: null });
   },
 
@@ -156,6 +161,13 @@ export const useQuestionStore = create<QuestionState>((set) => ({
         q.segmentId === segmentId ? { ...q, text, pendingId: undefined, assisted: false, heldBack: false } : q),
     })),
 
+  claimFinal: (segmentId, revision) => {
+    const seen = handledFinals.get(segmentId) ?? new Set<string>();
+    if (seen.has(revision)) return false;
+    seen.add(revision);
+    handledFinals.set(segmentId, seen);
+    return true;
+  },
   markTurnLine: (segmentId) => {
     turnLines.add(segmentId);
   },

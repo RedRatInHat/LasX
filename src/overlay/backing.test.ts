@@ -80,20 +80,20 @@ describe("the see-through window reads over any background", () => {
 });
 
 describe("the opacity levels", () => {
-  it("the eye cycles 100, 85, 65, 45, 30 and wraps to solid", () => {
-    expect([...OPACITY_LEVELS]).toEqual([1, 0.85, 0.65, 0.45, 0.3]);
+  it("the eye cycles 100, 85, 65, 45, 30, 0 and wraps to solid", () => {
+    expect([...OPACITY_LEVELS]).toEqual([1, 0.85, 0.65, 0.45, 0.3, 0]);
     const seen: number[] = [];
     let o = 1;
     for (let i = 0; i < 6; i++) {
       o = nextOpacityLevel(o);
       seen.push(o);
     }
-    expect(seen).toEqual([0.85, 0.65, 0.45, 0.3, 1, 0.85]);
+    expect(seen).toEqual([0.85, 0.65, 0.45, 0.3, 0, 1]);
   });
 
   it("a saved value that is not a level (an old preset, a slider) goes to the next level from its nearest one", () => {
     expect(nextOpacityLevel(0.9)).toBe(0.65); // nearest is 85
-    expect(nextOpacityLevel(0.35)).toBe(1); // nearest is 30, the last
+    expect(nextOpacityLevel(0.35)).toBe(0); // nearest is 30
     expect(nextOpacityLevel(0.1)).toBe(1);
     expect(nextOpacityLevel(0.66)).toBe(0.45); // nearest is 65
     expect(nextOpacityLevel(0.97)).toBe(0.85); // nearest is 100
@@ -189,10 +189,11 @@ describe("text and icons read at every level, through the halo and not a solid b
     expect(haloTextShadow(0)).toBe("none");
     expect(haloIconFilter(0)).toBe("none");
     const s = haloTextShadow(0.8);
-    expect(s).toContain("hsl(var(--background) /");
+    expect(s).toContain("var(--nq-outline, hsl(var(--background)))");
     // it surrounds the glyph on every side (rings of 1px offsets), it is not a one-sided drop shadow
     for (const side of ["1px 0px 0", "-1px 0px 0", "0px 1px 0", "0px -1px 0"]) expect(s).toContain(side);
-    expect(s).toContain("0 0 3px");
+    expect(s).not.toMatch(/[23]px/);
+    expect(haloIconFilter(0.8)).not.toContain("3px");
     expect(haloIconFilter(0.8)).toContain("drop-shadow(1px 0px 0 ");
   });
 });

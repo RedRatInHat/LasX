@@ -2,7 +2,7 @@ import { useLiveAgent } from "./liveAgent";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows, clearMocks } from "@tauri-apps/api/mocks";
 import { watchAssistAreaEdits } from "./assistCapture";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./ipc")>()),
@@ -158,6 +158,14 @@ describe("an answer you ask for", () => {
 describe("runYourAction and the Knowledge / Tools pills", () => {
   const providerBefore = useConfigStore.getState().llmProvider;
   const meeting = (id: string) => useMeetingStore.setState({ activeMeeting: { id } as never });
+
+  beforeEach(() => {
+    useStreamStore.getState().resetForMeeting();
+    vi.mocked(runUserAction).mockImplementation(async (_, __, opts) => {
+      // Complete the reserved capture just as the real request's terminal event would.
+      if (opts?.request) useStreamStore.getState().clearPending(opts.request.id);
+    });
+  });
 
   function setUp(provider: string, toggles = { library: true, tools: false }, info: Partial<AssistSources> = {}) {
     useConfigStore.setState({ llmProvider: provider as never });

@@ -58,7 +58,7 @@ import { sanitizePlacement, sanitizeSetups, type SetupEntry, type WindowPlacemen
 import { CLI_AGENTS, cliAgentInfo, cliAgentName, isCliAgent } from "../lib/cliAgents";
 import { readAgentPreference, type AgentPreference } from "../lib/liveAgent";
 import { clampMinutes, DEFAULT_CONTEXT_SCOPE, SCOPE_KINDS } from "../lib/contextScope";
-import { DEFAULT_OVERLAY_OPACITY } from "../overlay/backing";
+import { DEFAULT_OVERLAY_OPACITY, readOverlayBlur, type OverlayBlur } from "../overlay/backing";
 import {
   DEFAULT_MODEL_IDLE_MINUTES,
   DEFAULT_PICKER_PREFS,
@@ -595,6 +595,7 @@ interface ConfigState {
 
   // Overlay appearance
   overlayOpacity: number;
+  overlayBlur: OverlayBlur;
   /** Meeting window's dock layout, as saved (sanitized by the dock on load). Only the overlay window writes it. */
   overlayDock: unknown;
   /** Panels the user opened for the current meeting only (Escape closes the last one). */
@@ -771,6 +772,7 @@ interface ConfigState {
   setAiResponseHPad: (v: number) => void;
   setAiResponseAlign: (align: "left" | "center" | "right") => void;
   setOverlayOpacity: (opacity: number) => void;
+  setOverlayBlur: (level: OverlayBlur) => void;
   setOverlayDock: (dock: unknown) => void;
   setOverlayDockTransient: (panels: string[]) => void;
   setWindowPlacement: (label: "launcher" | "overlay", placement: WindowPlacement) => void;
@@ -897,6 +899,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   aiResponseHPad: 0,
   aiResponseAlign: "left" as const,
   overlayOpacity: DEFAULT_OVERLAY_OPACITY,
+  overlayBlur: "off",
   overlayDock: null,
   overlayDockTransient: [],
   launcherPlacement: null,
@@ -1440,6 +1443,10 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     set({ aiResponseAlign: align });
     persistValue("aiResponseAlign", align);
   },
+  setOverlayBlur: (level) => {
+    set({ overlayBlur: level });
+    persistValue("overlayBlur", level);
+  },
   setOverlayOpacity: (opacity) => {
     set({ overlayOpacity: opacity });
     persistValue("overlayOpacity", opacity);
@@ -1684,6 +1691,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const aiResponseLineHeight = await store.get<number>("aiResponseLineHeight");
       const aiResponseHPad = await store.get<number>("aiResponseHPad");
       const aiResponseAlign = await store.get<string>("aiResponseAlign");
+      const overlayBlur = readOverlayBlur(await store.get("overlayBlur"));
       const overlayOpacity = await store.get<number>("overlayOpacity");
       const overlayDock = await store.get<unknown>("overlayDock");
       const overlayDockTransient = await store.get<unknown>("overlayDockTransient");
@@ -1957,6 +1965,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         aiResponseHPad: aiResponseHPad ?? 0,
         aiResponseAlign: (aiResponseAlign as "left" | "center" | "right") ?? "left",
         overlayOpacity: overlayOpacity ?? DEFAULT_OVERLAY_OPACITY,
+        overlayBlur,
         overlayDock: overlayDock ?? null,
         overlayDockTransient: Array.isArray(overlayDockTransient)
           ? overlayDockTransient.filter((p): p is string => typeof p === "string")
@@ -2103,6 +2112,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       store.onKeyChange<ThemeMode>("theme", (val) => {
         if (val === "dark" || val === "light" || val === "system") set({ theme: val });
       });
+      store.onKeyChange<OverlayBlur>("overlayBlur", (value) => set({ overlayBlur: readOverlayBlur(value) }));
       store.onKeyChange<number>("overlayOpacity", (val) => {
         if (val != null) set({ overlayOpacity: val });
       });

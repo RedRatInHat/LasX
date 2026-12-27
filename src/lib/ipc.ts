@@ -485,8 +485,9 @@ export async function generateAssist(
   opts.beforeInvoke?.();
   return invoke("generate_assist", {
     mode,
+    ...(opts.provisional ? { provisional: true } : {}),
     ...(opts.dialogue && !opts.pastMeetingId ? { dialogue: opts.dialogue } : {}),
-    ...(opts.agent ? { agent: opts.agent } : {}),
+    ...(opts.agent ? { agent: opts.agent, agentTarget: opts.agentTarget } : {}),
     customQuestion,
     transcriptSegments: JSON.stringify(segments),
     requestId,

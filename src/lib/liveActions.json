@@ -1,6 +1,7 @@
 {
   "agentActions": ["Assist", "AskQuestion"],
   "answerActions": ["Shorten", "FollowUp"],
+  "continuationActions": ["AskQuestion", "WhatToSay"],
   "deepActions": ["Recap"],
   "deepAgents": ["autonomous"]
 }

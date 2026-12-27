@@ -1,4 +1,12 @@
 {
+  "blur": {
+    "label": "Hintergrundunschärfe",
+    "off": "Aus",
+    "glass": "Glas",
+    "acrylic": "Acryl",
+    "help": "Um Text hinter dem Fenster zu lesen, schalte die Unschärfe aus und setze die Deckkraft auf 0 %.",
+    "failed": "Die Hintergrundunschärfe konnte nicht geändert werden."
+  },
   "hotkeys": {
     "search": {
       "placeholder": "Nach Aktion oder Taste suchen",

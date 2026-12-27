@@ -817,12 +817,6 @@ pub fn run() {
                 });
             }
 
-            // -- Live blur-behind on the overlay (real desktop passthrough), only while shown --
-            #[cfg(target_os = "windows")]
-            if let Some(overlay) = app.get_webview_window("overlay") {
-                stealth_commands::blur_behind_while_visible(&overlay.as_ref().window());
-            }
-
             // -- macOS: the overlay floats over full-screen apps (their own Space) too --
             #[cfg(target_os = "macos")]
             if let Some(overlay) = app.get_webview_window("overlay") {
@@ -1037,6 +1031,7 @@ pub fn run() {
             // == COMMANDS: stealth ==
             stealth_commands::set_stealth_mode,
             stealth_commands::get_stealth_support,
+            stealth_commands::set_overlay_blur,
             global_shortcut_commands::get_portal_shortcuts,
             global_shortcut_commands::bind_portal_shortcuts,
             global_shortcut_commands::hold_global_shortcut,

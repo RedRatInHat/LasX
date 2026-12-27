@@ -1,7 +1,13 @@
+
+import { emit as fireNative } from "@tauri-apps/api/event";
+import { useStreamBuffer } from "../hooks/useStreamBuffer";
+import { useAIActionsStore } from "../stores/aiActionsStore";
+import { QuestionDetector } from "./QuestionDetector";
+import { useTranscriptStore } from "../stores/transcriptStore";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { inTurn, runYourAction, stopAutoAnswer } from "../lib/autoAnswer";
+import { describe, afterEach, beforeEach, expect, it, vi } from "vitest";
+import { autoAnswerRunning, inTurn, runYourAction, stopActiveAction, stopAutoAnswer } from "../lib/autoAnswer";
 import { ASK_TOGGLE_EVENT } from "../lib/hotkeys";
 import { deliverScreenshot } from "../lib/screenCapture";
 import { useQuestionStore } from "../stores/questionStore";
@@ -19,14 +25,14 @@ import { ModeButtons } from "./ModeButtons";
 const frame = { media_type: "image/png", data: "AQ==" };
 const changed = { media_type: "image/png", data: "Ag==" };
 const capture = vi.fn(() => [frame]);
-const sent: { mode: IntelligenceMode; requestId: string; dialogue?: LiveDialogue; images?: typeof frame[] }[] = [];
+const sent: { mode: IntelligenceMode; requestId: string; agent?: { mode: string }; dialogue?: LiveDialogue; images?: typeof frame[] }[] = [];
 const stream = useStreamStore.getState;
 const oldProvider = useConfigStore.getState().llmProvider;
 
 beforeEach(() => {
   mockWindows("overlay");
   mockIPC((cmd, args) => {
-    if (cmd === "list_assist_windows" || cmd === "list_assist_screens") return [];
+    if (cmd === "get_agent_sessions" || cmd === "list_assist_windows" || cmd === "list_assist_screens") return [];
     if (cmd === "capture_assist_source") return capture();
     if (cmd === "generate_assist") sent.push(args as typeof sent[number]);
   }, { shouldMockEvents: true });
@@ -77,8 +83,8 @@ it("shortens the open Assist screenshot answer, not a newer answer or a fresh ca
     { question: "How does this work?", answer: "The variant stores one value.", hadImages: true },
   ] } });
   expect(sent[2]).not.toHaveProperty("agent");
-  expect(sent[2]).not.toHaveProperty("images");
-  expect(JSON.stringify(sent[2])).not.toContain(frame.data);
+  expect(sent[2].images).toEqual([frame]);
+  expect(JSON.stringify(sent[2].dialogue)).not.toContain(frame.data);
   expect(capture).toHaveBeenCalledTimes(1);
 
   act(() => finish("One value."));
@@ -309,7 +315,7 @@ it("freezes the chosen text even if the selected tab changes while a transformat
   await release();
   await transform;
   expect(sent[2].dialogue?.turns.map((turn) => turn.answer)).toEqual(["First answer"]);
-  expect(sent[2].images).toBeUndefined();
+  expect(sent[2].images).toEqual([frame]);
   finish("Short");
   await runYourAction("AskQuestion", "More?");
   expect(sent[3].images).toEqual([frame]);
@@ -546,4 +552,446 @@ it("carries the current and pinned answer across modes but honors picked lines a
   useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting);
   await runYourAction("AskQuestion", "Now?");
   expect(sent[4].dialogue).toEqual({ meetingId: "m2", turns: [] });
+});
+
+describe("Overlay event lifecycle", () => {
+  const originalActions = useAIActionsStore.getState().configs;
+  function Harness({ questions = false }) {
+    useStreamBuffer();
+    return (
+      <>
+        <ModeButtons />
+        <AIResponsePanel />
+        {questions ? <QuestionDetector /> : null}
+      </>
+    );
+  }
+  async function mountOverlay(questions = false) {
+    useTranscriptStore.setState({ segments: [] });
+    useAIActionsStore.setState({
+      configs: {
+        ...originalActions,
+        globalDefaults: { ...originalActions.globalDefaults, autoTrigger: true, questionDetection: true },
+      },
+    });
+    render(<Harness questions={questions} />);
+    await act(async () => {});
+  }
+  afterEach(async () => {
+    cleanup();
+    await Promise.resolve();
+    await Promise.resolve();
+    vi.useRealTimers();
+    useAIActionsStore.setState({ configs: originalActions });
+    useTranscriptStore.setState({ segments: [] });
+  });
+  async function fire(event: string, data: unknown) {
+    await act(async () => {
+      await fireNative(event, data);
+      await inTurn(() => {});
+    });
+  }
+  async function startAnswer(id: string, mode: string, text: string) {
+    const tags = { meeting_id: "m1", request_id: id };
+    await fire("llm_stream_start", { ...tags, mode, provider: "codex_cli", model: "m" });
+    expect(stream().streamRequestId).toBe(id);
+    if (text) await fire("llm_stream_token", { ...tags, token: text });
+  }
+  async function endAnswer(id: string, cancelled = false) {
+    await fire("llm_stream_end", { meeting_id: "m1", request_id: id, cancelled, latency_ms: 50 });
+  }
+  it("Say receives the original Assist pixels and explanation even after the desktop changed", async () => {
+    useMeetingStore.setState({ assistSource: {
+      kind: "window", window: { id: "w", title: "Code", app: "IDE", group: "g", minimized: false },
+    } });
+    await mountOverlay();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Assist \(Space\)/ })); });
+    await startAnswer(sent[0].requestId, "Assist", "The variant contains one value.");
+    await endAnswer(sent[0].requestId);
+    capture.mockReturnValueOnce([changed]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Say/ })); });
+    expect(sent[1]).toMatchObject({
+      mode: "WhatToSay", images: [frame],
+      dialogue: { imageProvider: "codex_cli", turns: [{ answer: "The variant contains one value.", hadImages: true }] },
+    });
+    expect(sent[1].agent).toBeUndefined();
+    expect(capture).toHaveBeenCalledTimes(1);
+    await startAnswer(sent[1].requestId, "WhatToSay", "I use a variant.");
+    await endAnswer(sent[1].requestId);
+    await act(async () => { await runYourAction("FollowUp"); });
+    expect(sent[2].images).toEqual([frame]);
+    expect(sent[2].dialogue?.turns[0].answer).toBe("I use a variant.");
+  });
+
+  it.each(["Shorten", "FollowUp"] as const)("actual events %s after stopped answer", async (mode) => {
+    await runYourAction("AskQuestion", "First", [frame]);
+    finish("Old context");
+    await mountOverlay();
+    await act(async () => {
+      await runYourAction("Assist", "Second");
+    });
+    await startAnswer(sent[1].requestId, "Assist", "Visible partial");
+    await endAnswer(sent[1].requestId, true);
+    expect(stream().currentContent).toBe("Visible partial");
+    expect(screen.getByText("Visible partial")).toBeTruthy();
+    if (mode === "Shorten")
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /^Short/ }));
+        await inTurn(() => {});
+      });
+    else
+      await act(async () => {
+        await runYourAction(mode).catch(() => {});
+      });
+    expect(
+      sent
+        .slice(2)
+        .filter((x) => !x.dialogue?.turns?.length)
+        .map((x) => x.mode),
+    ).toEqual([]);
+  });
+  it("repeated final does not relaunch Autonomous on provider error", async () => {
+    useLiveAgent.setState({
+      access: {
+        voice: false,
+        request: {
+          provider: "codex_cli",
+          meetingId: "m1",
+          mode: "autonomous",
+          permission: "inherit",
+          folder: null,
+        },
+      },
+    });
+    mockIPC(
+      (cmd, args) => {
+        if (cmd === "generate_assist") {
+          sent.push(args as (typeof sent)[number]);
+          throw new Error("Provider unavailable");
+        }
+        if (cmd === "get_agent_sessions" || cmd === "list_assist_windows" || cmd === "list_assist_screens")
+          return [];
+      },
+      { shouldMockEvents: true },
+    );
+    await mountOverlay(true);
+    const segment = {
+      id: "s1",
+      speaker: "Them",
+      is_final: true,
+      text: "Will you update the report?",
+      timestamp_ms: 1,
+      confidence: 1,
+      turn: "end",
+    };
+    await fire("transcript_final", { segment });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].agent?.mode).toBe("autonomous");
+    expect(stream().phase).toBe("idle");
+    await fire("transcript_final", { segment: { ...segment } });
+    expect(sent.map((x) => x.agent?.mode)).toEqual(["autonomous"]);
+  });
+  it("a correction to a final segment is distinct from retransmitting an old revision", async () => {
+    await mountOverlay(true);
+    const segment = { id: "same", speaker: "Them", is_final: true, text: "Which branch?", timestamp_ms: 1, confidence: 1, turn: "end" };
+    await fire("transcript_final", { segment });
+    await startAnswer(sent[0].requestId, "Assist", "First answer");
+    await endAnswer(sent[0].requestId);
+    await fire("transcript_final", { segment: { ...segment, text: "Which file?" } });
+    await startAnswer(sent[1].requestId, "Assist", "Second answer");
+    await endAnswer(sent[1].requestId);
+    await fire("transcript_final", { segment: { ...segment, text: "WHICH branch?!" } });
+    expect(sent).toHaveLength(2);
+  });
+
+  it("real question_detected allows Interview preemption", async () => {
+    useLiveAgent.setState({ access: null });
+    vi.useFakeTimers();
+    await mountOverlay(true);
+    await fire("question_detected", {
+      text: "Расскажите о вашем последнем проекте",
+      timestamp_ms: 2,
+      source: "Them",
+      confidence: 0.85,
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1550);
+      await inTurn(() => {});
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].mode).toBe("Assist");
+    await startAnswer(sent[0].requestId, "Assist", "");
+    const recap = screen.getByRole("button", { name: /^Recap/ }) as HTMLButtonElement;
+    expect({ automatic: autoAnswerRunning(), blocked: recap.disabled }).toEqual({
+      automatic: true,
+      blocked: false,
+    });
+  });
+  it("error event should leave access to earlier answers", async () => {
+    await runYourAction("AskQuestion", "First", [frame]);
+    finish("First answer");
+    stream().pinResponse(stream().currentId!);
+    await mountOverlay();
+    await act(async () => {
+      await runYourAction("AskQuestion", "Second");
+    });
+    await startAnswer(sent[1].requestId, "AskQuestion", "");
+    await fire("llm_stream_error", {
+      meeting_id: "m1",
+      request_id: sent[1].requestId,
+      message: "No response",
+    });
+    expect(screen.getByText("No response")).toBeTruthy();
+    expect(stream().pinnedResponses).toHaveLength(1);
+    expect(screen.queryByRole("tablist")).toBeTruthy();
+    const pin = stream().pinnedResponses[0];
+    act(() => stream().setResponseTab(`pinned-${pin.id}`));
+    expect(screen.getByText("First answer")).toBeTruthy();
+    await act(async () => { await runYourAction("WhatToSay"); });
+    expect(sent[2].images).toEqual([frame]);
+  });
+
+  it("a fresh Assist does not wait for a cancelled picker and rejects its late pixels", async () => {
+    let release!: (value: typeof frame[]) => void;
+    const held = new Promise<typeof frame[]>((resolve) => { release = resolve; });
+    let first = true;
+    mockIPC((cmd, args) => {
+      if (cmd === "capture_assist_source") {
+        if (first) { first = false; return held; }
+        return [changed];
+      }
+      if (cmd === "generate_assist") sent.push(args as typeof sent[number]);
+    }, { shouldMockEvents: true });
+    useMeetingStore.setState({ assistSource: {
+      kind: "window", window: { id: "1", title: "Code", app: "IDE", group: "g", minimized: false },
+    } });
+    const early = runYourAction("Assist").then(() => true, () => false);
+    expect(stream().phase).toBe("sending");
+    await stopActiveAction("Assist");
+    await runYourAction("Assist");
+    expect(sent[0].images).toEqual([changed]);
+    release([frame]);
+    expect(await early).toBe(false);
+    expect(sent).toHaveLength(1);
+    expect(stream().pendingRequestId).toBe(sent[0].requestId);
+  });
+
+  it("a request in B can dispatch while meeting A still awaits capture", async () => {
+    let ready!: () => void;
+    const held = new Promise<void>((r) => {
+      ready = r;
+    });
+    let entered!: () => void;
+    const seen = new Promise<void>((r) => {
+      entered = r;
+    });
+    mockIPC(
+      async (cmd, args) => {
+        if (cmd === "capture_assist_source") {
+          entered();
+          await held;
+          return [frame];
+        }
+        if (cmd === "generate_assist") sent.push(args as (typeof sent)[number]);
+      },
+      { shouldMockEvents: true },
+    );
+    useMeetingStore.setState({
+      assistSource: {
+        kind: "window",
+        window: { id: "1", title: "Test", app: "IDE", group: "g", minimized: false },
+      },
+    });
+    const a = runYourAction("Assist", "in A").catch(() => {});
+    await seen;
+    useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting);
+    stream().resetForMeeting();
+    useQuestionStore.getState().clear();
+    useLiveAgent.setState({ access: null });
+    const b = runYourAction("AskQuestion", "in B");
+    try {
+      await vi.waitFor(() => expect(sent).toHaveLength(1), { timeout: 500 });
+    } finally {
+      ready();
+      await a;
+      await b;
+    }
+    expect(sent.map((x) => x.dialogue?.meetingId)).toEqual(["m2"]);
+  });
+
+  it("history frame selection survives an agent temporarily locking an open composer", async () => {
+    await runYourAction("AskQuestion", "first", [frame, changed]);
+    finish("first answer");
+    render(<ModeButtons />);
+    fireEvent.click(screen.getByRole("button", { name: /^Ask/ }));
+    fireEvent.click(screen.getByLabelText("Remove image 1"));
+    expect(screen.getByAltText("Attached image 1")).toHaveAttribute("src", "data:image/png;base64,Ag==");
+    await act(async () => {
+      const req = beginLiveRequest("Assist");
+      const done = runUserAction("Assist", "Second topic?", { request: req });
+      useQuestionStore
+        .getState()
+        .setAutoAnswer({
+          requestId: req.id,
+          segmentId: "new",
+          question: "Second topic?",
+          agent: true,
+          early: false,
+          done,
+        });
+      await done;
+    });
+    act(() => finish("second answer"));
+    expect(screen.getByLabelText("Ask a question")).toBeDefined();
+    await submitQuestion("What is on the right?");
+    expect(sent[2].images).toEqual([changed]);
+    expect(sent[2].dialogue?.turns[0].answer).toBe("first answer");
+  });
+
+  it("a withdrawn but already finished early answer stays out of the next request", async () => {
+    useLiveAgent.setState({ access: null });
+    await mountOverlay(true);
+    const part = {
+      id: "seg1",
+      speaker: "Them",
+      text: "Which library?",
+      timestamp_ms: 10,
+      turn: "eager_end",
+      confidence: 1,
+      is_final: false,
+    };
+    await fire("transcript_update", { segment: part });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ provisional: true });
+    await startAnswer(sent[0].requestId, "Assist", "First speculative answer");
+    await endAnswer(sent[0].requestId);
+    expect(stream().responseHistory[0].content).toBe("First speculative answer");
+    await fire("transcript_update", { segment: { ...part, turn: "resumed", text: "Which library did you" } });
+    expect(useQuestionStore.getState().autoAnswer).toBeNull();
+    await fire("transcript_final", {
+      segment: { ...part, turn: "end", text: "Which library did you remove?", is_final: true },
+    });
+    expect(sent).toHaveLength(2);
+    expect(sent[1].dialogue?.turns.map((x) => x.answer)).not.toContain("First speculative answer");
+  });
+  it("explicit stop and then duplicated final sends the agent task just once", async () => {
+    useLiveAgent.setState({
+      access: {
+        voice: false,
+        request: {
+          provider: "codex_cli",
+          meetingId: "m1",
+          mode: "autonomous",
+          permission: "inherit",
+          folder: null,
+        },
+      },
+    });
+    let complete!: () => void;
+    const held = new Promise<void>((r) => {
+      complete = r;
+    });
+    mockIPC(
+      (cmd, args) => {
+        if (cmd === "generate_assist") {
+          sent.push(args as (typeof sent)[number]);
+          return held;
+        }
+        if (cmd === "get_agent_sessions" || cmd === "list_assist_windows" || cmd === "list_assist_screens")
+          return [];
+      },
+      { shouldMockEvents: true },
+    );
+    await mountOverlay(true);
+    const segment = {
+      id: "s1",
+      speaker: "Them",
+      is_final: true,
+      text: "Will you update the report?",
+      timestamp_ms: 1,
+      confidence: 1,
+      turn: "end",
+    };
+    await fire("transcript_final", { segment });
+    expect(sent).toHaveLength(1);
+    await startAnswer(sent[0].requestId, "Assist", "");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Assist$/, pressed: true }));
+    });
+    await endAnswer(sent[0].requestId, true);
+    await act(async () => {
+      complete();
+      await held;
+    });
+    expect(stream().phase).toBe("idle");
+    await fire("transcript_final", { segment: { ...segment } });
+    expect(sent.map((x) => x.agent?.mode)).toEqual(["autonomous"]);
+  });
+  it("explicit cancellation before first token retains text in Ask", async () => {
+    let complete!: () => void;
+    const held = new Promise<void>((r) => {
+      complete = r;
+    });
+    mockIPC(
+      (cmd, args) => {
+        if (cmd === "generate_assist") {
+          sent.push(args as (typeof sent)[number]);
+          return held;
+        }
+        if (cmd === "get_agent_sessions" || cmd === "list_assist_windows" || cmd === "list_assist_screens")
+          return [];
+      },
+      { shouldMockEvents: true },
+    );
+    await mountOverlay();
+    fireEvent.click(screen.getByRole("button", { name: /^Ask/ }));
+    await submitQuestion("Which project?");
+    expect(sent).toHaveLength(1);
+    await startAnswer(sent[0].requestId, "AskQuestion", "");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Ask/, pressed: true }));
+    });
+    await endAnswer(sent[0].requestId, true);
+    await act(async () => {
+      complete();
+      await held;
+    });
+    expect(stream().phase).toBe("idle");
+    fireEvent.click(screen.getByRole("button", { name: /^Ask/ }));
+    expect(screen.getByLabelText("Ask a question")).toHaveValue("Which project?");
+  });
+  it("actual quiet GigaAM duplicate does not re-run after a provider error", async () => {
+    vi.useFakeTimers();
+    mockIPC(
+      (cmd, args) => {
+        if (cmd === "generate_assist") {
+          sent.push(args as (typeof sent)[number]);
+          throw new Error("Provider unavailable");
+        }
+        if (cmd === "get_agent_sessions" || cmd === "list_assist_windows" || cmd === "list_assist_screens")
+          return [];
+      },
+      { shouldMockEvents: true },
+    );
+    await mountOverlay(true);
+    const segment = {
+      id: "segm",
+      speaker: "Them" as const,
+      is_final: true,
+      text: "Где находится этот проект?",
+      timestamp_ms: 13,
+      confidence: 1,
+    };
+    for (let step = 0; step < 2; step++) {
+      await act(async () => {
+        useTranscriptStore.setState({ segments: [{ ...segment }] });
+      });
+      await fire("transcript_final", { segment });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1700);
+        await inTurn(() => {});
+      });
+    }
+    expect(sent).toHaveLength(1);
+  });
 });

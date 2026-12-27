@@ -55,6 +55,10 @@ function automaticAnswerRunning() {
 
 beforeEach(() => {
   vi.mocked(runUserAction).mockClear();
+  vi.mocked(runUserAction).mockImplementation(async (_, __, opts) => {
+    // Complete the reserved capture just as the real request's terminal event would.
+    if (opts?.request) useStreamStore.getState().clearPending(opts.request.id);
+  });
   vi.mocked(cancelGeneration).mockReset().mockImplementation(() => Promise.resolve());
 });
 

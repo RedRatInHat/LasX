@@ -1,5 +1,7 @@
 {
   "ai": {
+    "chooseAnswer": "Выберите завершённый ответ в истории.",
+    "stopFailed": "Не удалось отменить генерацию",
     "actionConfigsInvalid": "Не удалось прочитать настройки действий ИИ: {{reason}}",
     "anthropicKeyMissing": "Сначала введите ключ API Anthropic.",
     "authFailed": "Поставщик ИИ отклонил вход: {{reason}}",

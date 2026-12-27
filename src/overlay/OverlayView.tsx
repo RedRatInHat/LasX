@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OVERLAY_MOTION_CSS } from "./overlayMotion";
 import { useIsLight } from "../lib/themeText";
-import { nextOpacityLevel, overlayAlphas, readThemeColours, transparencyFor, transparencyVars } from "./backing";
+import { invoke } from "../lib/invoke";
+import { hostOs } from "../lib/hostPlatform";
+import { nextBlurLevel, nextOpacityLevel, overlayAlphas, readThemeColours, transparencyFor, transparencyVars } from "./backing";
 import { OpacityLevelIndicator } from "./OpacityLevelIndicator";
 import { useMeetingStore } from "../stores/meetingStore";
 import { scenarioTemplateById, useScenarioStore } from "../stores/scenarioStore";
@@ -66,6 +68,7 @@ import {
   MoreHorizontal,
   PanelRightClose,
   Eye,
+  Blend,
   ScreenShare,
   ScreenShareOff,
   Pin,
@@ -88,7 +91,7 @@ import { TruncatedText } from "../ui/TruncatedText";
 
 /** Panels the header buttons and keys open on the fly; Escape closes the last of them. */
 /** Below this header width the view toggles collapse into one menu. */
-const COMPACT_HEADER_PX = 1040;
+const COMPACT_HEADER_PX = 1076;
 const AUXILIARY: PanelId[] = ["stats", "bookmarks", "calllog", "devlog"];
 /** The meeting the dock was last set up for in this window, so a remount of the same meeting keeps its panels. */
 let lastDockMeeting: string | null = null;
@@ -116,6 +119,19 @@ export function OverlayView() {
   const meetingId = activeMeeting?.id ?? "";
   const isLight = useIsLight();
   const overlayOpacity = useConfigStore((s) => s.overlayOpacity);
+  const overlayBlur = useConfigStore((s) => s.overlayBlur);
+  const setOverlayBlur = useConfigStore((s) => s.setOverlayBlur);
+  const nativeBlur = hostOs() === "windows";
+  const blurLabel = (level: typeof overlayBlur) => t("settings:blur.label") + " · " + t(`settings:blur.${level}`);
+  const cycleBlur = () => {
+    const next = nextBlurLevel(overlayBlur);
+    setOverlayBlur(next);
+    showToast(blurLabel(next), "info");
+  };
+  useEffect(() => {
+    if (!nativeBlur) return;
+    invoke("set_overlay_blur", { level: overlayBlur }).catch(() => showToast(t("settings:blur.failed"), "error"));
+  }, [nativeBlur, overlayBlur, t]);
   // Every level is really see-through (window and panels both take their alpha from it); text and icons
   // stay readable through a halo of the window colour behind them (see backing.ts). Where the theme's
   // colours cannot be read (no CSS), nothing is added.
@@ -368,6 +384,7 @@ export function OverlayView() {
     { id: "calllog", label: t("header.menu.callLog"), checked: logOpen, onSelect: () => togglePanel("calllog") },
     { id: "devlog", label: t("header.menu.devLog"), hint: devLogKey ? <Kbd>{devLogKey}</Kbd> : undefined, checked: devLogOpen, onSelect: () => togglePanel("devlog") },
     { id: "opacity", label: t("header.menu.transparency", { percent: opacityPercent }), separatorBefore: true, onSelect: cycleOpacity },
+    ...(nativeBlur ? [{ id: "blur", label: blurLabel(overlayBlur), onSelect: cycleBlur }] : []),
   ];
 
   // The header's names (they are also the buttons' accessible names) and their help.
@@ -462,7 +479,14 @@ export function OverlayView() {
   );
 
   return (
-    <div className="overlay-bg flex h-full flex-col rounded-xl border border-border/20 shadow-xl" style={{ background: `hsl(var(--background) / ${windowAlpha.toFixed(3)})`, backdropFilter: overlayOpacity > 0.9 ? "blur(12px) saturate(1.1)" : "none", ...transparencyStyle }}>
+    <div
+      className="overlay-bg flex h-full flex-col rounded-xl border border-border/20 shadow-xl"
+      style={{
+        background: `hsl(var(--background) / ${windowAlpha.toFixed(3)})`,
+        backdropFilter: !nativeBlur || overlayBlur === "off" ? "none" : overlayBlur === "glass" ? "blur(6px)" : "blur(12px)",
+        ...transparencyStyle,
+      }}
+    >
 
       <style>{OVERLAY_MOTION_CSS}</style>
       {/* ═══ HEADER ═══ */}
@@ -577,6 +601,14 @@ export function OverlayView() {
             label={keepOnTop ? t("header.keepOnTop.onAria") : t("header.keepOnTop.offAria")}
             tip={<ActionTip name={keepOnTop ? t("header.keepOnTop.onName") : t("header.keepOnTop.offName")} help={keepOnTop ? t("header.help.keepOnTopOn") : t("header.help.keepOnTopOff")} />}
           />
+          {!compactHeader && nativeBlur && (
+            <HeaderBtn
+              icon={<Blend className="h-3.5 w-3.5" />}
+              onClick={cycleBlur}
+              label={blurLabel(overlayBlur)}
+              tip={<ActionTip name={blurLabel(overlayBlur)} help={t("settings:blur.help")} />}
+            />
+          )}
           {!compactHeader && <HeaderBtn icon={<Eye className="h-3.5 w-3.5" />} onClick={cycleOpacity} label={t("header.transparency.aria", { percent: opacityPercent })} tip={<ActionTip name={t("header.transparency.name", { percent: opacityPercent })} help={t("header.help.transparency")} />} />}
           <HeaderBtn id="settings" icon={<Settings className="h-3.5 w-3.5" />} onClick={() => { returnFocusToSettings = true; setCurrentView("settings"); }} label={t("header.settings")} tip={<ActionTip name={t("header.settings")} help={t("header.help.settings")} />} />
           <HeaderBtn icon={<Minus className="h-3.5 w-3.5" />} onClick={handleMinimizeToDashboard} label={minimizeLabel} tip={<ActionTip name={minimizeName} shortcut={backKeys} help={stealthHide ? t("header.help.minimizeStealth") : t("header.help.minimize")} />} />

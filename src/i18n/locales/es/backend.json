@@ -1,5 +1,7 @@
 {
   "ai": {
+    "chooseAnswer": "Elige una respuesta completa del historial.",
+    "stopFailed": "No se pudo cancelar la generación",
     "actionConfigsInvalid": "No se pudo leer la configuración de las acciones de IA: {{reason}}",
     "anthropicKeyMissing": "Primero introduce tu clave de API de Anthropic.",
     "authFailed": "El proveedor de IA rechazó el inicio de sesión: {{reason}}",

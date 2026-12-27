@@ -5,6 +5,7 @@
 // generateAssist directly and never carry a scope.
 
 import { generateAssist } from "./ipc";
+import { isBackendCode } from "./backendMessage";
 import { settleLiveRequest } from "./liveStream";
 import { resolveScope } from "./contextScope";
 import { actionNameForMode } from "./actionNames";
@@ -12,7 +13,7 @@ import i18n from "../i18n";
 import type { ImageAttachment, LiveDialogue, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
 import { beginLiveRequest, LiveRequestError, type LiveRequest } from "./liveRequest";
-import { targetsAnswer } from "./liveAgent";
+import { usesDisplayedContext } from "./liveAgent";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 
@@ -22,8 +23,8 @@ export function actionLabel(mode: string): string {
 }
 
 /**
- * Resolves once the answer has finished (or was stopped); rejects when it
- * couldn't start (the code "ai.generationRunning" when another answer is running). The live request carries its id from preparation through completion.
+ * Cancellation or failure rejects so a draft can be restored. A single id
+ * follows the request from preparation through completion.
  */
 export async function runUserAction(
   mode: string,
@@ -31,6 +32,7 @@ export async function runUserAction(
   opts: {
     images?: ImageAttachment[];
     request?: LiveRequest;
+    provisional?: boolean;
     fromHistory?: boolean;
     /**
      * The Notes / Tools pills when the user asks. Only an answer the user asked
@@ -53,11 +55,15 @@ export async function runUserAction(
   const scope = resolveScope(setting, mode, actionLabel(mode), last, at);
   const requestId = request.id;
   // A second click cannot inherit another request’s pending slot.
-  const busy = stream.isStreaming || stream.phase === "sending";
+  const busy = stream.isStreaming || (stream.phase === "sending" && stream.pendingRequestId !== requestId);
 
   // Send the owner even for a first turn. A selection starts a new subject.
+  const turns = history.turns.filter((_, i) => {
+    const id = history.requestIds?.[i];
+    return !id || !stream.isDiscarded(id);
+  });
   const dialogue: LiveDialogue | undefined = meetingId
-    ? { meetingId, turns: opts.about ? [] : history.turns }
+    ? { meetingId, turns: opts.about ? [] : turns }
     : undefined;
   if (opts.fromHistory) {
     if (!dialogue?.turns[0]?.hadImages || history.snapshot?.provider !== provider || !opts.images?.length) {
@@ -65,8 +71,8 @@ export async function runUserAction(
     }
     dialogue.imageProvider = provider;
   }
-  // Text transformations inherit the link, never the wire attachments.
-  const derived = !opts.about && targetsAnswer(mode);
+  // A text-only continuation retains the original binding for a later question.
+  const derived = !opts.about && mode !== "AskQuestion" && usesDisplayedContext(mode);
   const snapshot = opts.images?.length
     ? { provider, images: opts.images }
     : derived ? history.snapshot : undefined;
@@ -89,15 +95,21 @@ export async function runUserAction(
         }
       },
       ...(dialogue ? { dialogue } : {}),
+      ...(opts.provisional ? { provisional: true } : {}),
       // Only an explicitly bound request authorizes a live agent.
-      ...(opts.request?.agent ? { agent: opts.request.agent } : {}),
+      ...(opts.request?.agent ? { agent: opts.request.agent, agentTarget: request.agentTarget } : {}),
       scope,
       images: opts.images,
       ...(opts.sources ? { sources: opts.sources } : {}),
       ...(opts.about ? { selectedSegmentIds: opts.about.segmentIds } : {}),
     });
+    if (request.sameMeeting() && useStreamStore.getState().isDiscarded(requestId)) {
+      throw new LiveRequestError(i18n.t("backend:ai.cancelled"));
+    }
   } catch (err) {
-    if (request.sameMeeting()) settleLiveRequest(requestId, {
+    if (request.sameMeeting()) settleLiveRequest(requestId, isBackendCode(err, "ai.cancelled") ? {
+      kind: "cancelled", latencyMs: 0,
+    } : {
       kind: "failed",
       message: typeof err === "string" ? err : err instanceof Error ? err.message : "Request failed",
     });

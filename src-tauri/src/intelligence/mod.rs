@@ -81,7 +81,6 @@ impl Claim {
 /// `generate_assist`, including early `?` returns) marks the engine idle again and
 /// forgets the in-flight generation. Owns the fresh `CancelToken` of this generation.
 pub struct GenerationGuard {
-    is_generating: Arc<AtomicBool>,
     in_flight: Arc<Mutex<InFlight>>,
     cancel_token: Arc<CancelToken>,
     /// Tells `ai_runs` a live answer runs, so notes, chats and the brief on
@@ -99,9 +98,11 @@ impl GenerationGuard {
 impl Drop for GenerationGuard {
     fn drop(&mut self) {
         if let Ok(mut slot) = self.in_flight.lock() {
-            *slot = None;
+            // A stop may have released this slot while the provider unwound.
+            if slot.as_ref().is_some_and(|(_, token)| Arc::ptr_eq(token, &self.cancel_token)) {
+                *slot = None;
+            }
         }
-        self.is_generating.store(false, Ordering::SeqCst);
     }
 }
 
@@ -133,7 +134,6 @@ pub struct IntelligenceEngine {
     /// What each side is transcribed in ("You", then "Them"), to pick the question word lists.
     languages: [SideLanguage; 2],
     auto_trigger: AtomicBool,
-    is_generating: Arc<AtomicBool>,
     /// Request id + cancel token of the generation in flight (for the cancelled end event).
     in_flight: Arc<Mutex<InFlight>>,
     background: Background,
@@ -164,7 +164,6 @@ impl IntelligenceEngine {
             question_detector: QuestionDetector::new(),
             languages: Default::default(),
             auto_trigger: AtomicBool::new(true),
-            is_generating: Arc::new(AtomicBool::new(false)),
             in_flight: Arc::new(Mutex::new(None)),
             withdrawn: Default::default(),
             background: Arc::new(Mutex::new(std::collections::HashMap::new())),
@@ -434,15 +433,13 @@ impl IntelligenceEngine {
     }
 
     fn claim(&self, request_id: &str, meeting_id: Option<&str>) -> Option<GenerationGuard> {
-        self.is_generating
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .ok()?;
-        let cancel_token = Arc::new(CancelToken::for_owner(meeting_id));
-        if let Ok(mut slot) = self.in_flight.lock() {
-            *slot = Some((request_id.to_string(), cancel_token.clone()));
+        let mut slot = self.in_flight.lock().ok()?;
+        if slot.is_some() {
+            return None;
         }
+        let cancel_token = Arc::new(CancelToken::for_owner(meeting_id));
+        *slot = Some((request_id.to_owned(), cancel_token.clone()));
         Some(GenerationGuard {
-            is_generating: self.is_generating.clone(),
             in_flight: self.in_flight.clone(),
             cancel_token,
             _live: crate::ai_runs::LiveGate::global().enter(),
@@ -500,7 +497,7 @@ impl IntelligenceEngine {
 
     /// Check if currently generating.
     pub fn is_generating(&self) -> bool {
-        self.is_generating.load(Ordering::SeqCst)
+        self.in_flight.lock().map_or(true, |slot| slot.is_some())
     }
 
     /// Toggle auto-detection of questions.
@@ -553,6 +550,15 @@ impl IntelligenceEngine {
     /// Reset per-meeting state so the next meeting starts clean.
     /// Clears the transcript buffer and last detected question.
     pub fn clear_session(&mut self) {
+        // A live owner cannot survive a session boundary. Past-meeting jobs
+        // have no live owner and keep their original lifetime.
+        if let Ok(mut slot) = self.in_flight.lock() {
+            if slot.as_ref().is_some_and(|(_, token)| token.owner().is_some()) {
+                if let Some((_, token)) = slot.take() {
+                    token.cancel();
+                }
+            }
+        }
         self.withdrawn.clear();
         self.transcript_buffer.clear();
         self.last_detected_question = None;
@@ -587,6 +593,26 @@ mod tests {
         engine.clear_session();
         assert!(engine.withdrawn.is_empty());
         assert!(engine.begin_owned_generation("B", Some("third")).is_ok());
+    }
+
+    #[test]
+    fn delayed_drop_cannot_free_a_retry_or_the_next_meeting() {
+        let mut engine = IntelligenceEngine::new();
+        let a = engine.begin_owned_generation("first", Some("one")).unwrap();
+        engine.stop_generation(Some("first"), Some("one"));
+        let b = engine.begin_owned_generation("retry", Some("one")).unwrap();
+        drop(a);
+        assert!(engine.is_generating());
+        assert!(!b.cancel_token().is_cancelled());
+        engine.clear_session();
+        assert!(b.cancel_token().is_cancelled());
+        let c = engine.begin_owned_generation("first", Some("two")).unwrap();
+        drop(b);
+        assert!(engine.begin_generation("other").is_none());
+        assert!(engine.stop_generation(Some("first"), Some("one")).is_none());
+        assert!(!c.cancel_token().is_cancelled());
+        drop(c);
+        assert!(!engine.is_generating());
     }
 
     #[test]

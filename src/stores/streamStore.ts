@@ -80,6 +80,7 @@ interface StreamState {
 
   /** Start times of the previous user requests in this meeting (for "since last …" scopes). */
   lastUserRequest: LastUserRequests;
+  previousScope: LastUserRequests | null;
 
   // Actions
   setStreaming: (streaming: boolean) => void;
@@ -92,6 +93,7 @@ interface StreamState {
   isRunning: (requestId: string) => boolean;
   /** When `requestId` ends, drop it: not kept in History, not left on screen. */
   discardRequest: (requestId: string) => void;
+  isDiscarded: (requestId: string) => boolean;
   /** Admission after the last await, including a stop before native registration. */
   canDispatch: (requestId: string) => boolean;
   canStart: (requestId: string) => boolean;
@@ -116,12 +118,13 @@ interface StreamState {
 /** The panel and every action, including global shortcuts, refer to the same answer by id. */
 export function displayedAnswer(state: StreamState): AIResponse | null {
   const id = state.responseTab === "current" ? state.currentId : state.responseTab.replace(/^(resp|pinned)-/, "");
-  if (!id || state.error) return null;
+  if (!id || (state.responseTab === "current" && state.error)) return null;
   return state.responseHistory.find((r) => r.id === id) ?? state.pinnedResponses.find((r) => r.id === id) ?? null;
 }
 
 const IDLE_PROGRESS = {
   phase: "idle" as StreamPhase,
+  previousScope: null,
   requestStartedAt: null,
   firstTokenAt: null,
   streamMeta: null,
@@ -196,7 +199,12 @@ export const useStreamStore = create<StreamState>((set, get) => ({
   setPending: (mode, requestId, sources, about, origin) => {
     // A second press while one is running or still sending is refused by the
     // backend; it must not take over the first request's progress.
-    if (get().isStreaming || get().phase === "sending") return;
+    if (get().isStreaming || discarded.has(requestId)) return;
+    if (get().phase === "sending") {
+      // A capture may finish preparing an already reserved request.
+      if (get().pendingRequestId === requestId && origin) set({ requestOrigin: origin });
+      return;
+    }
     set({
       phase: "sending",
       pendingRequestId: requestId,
@@ -235,8 +243,25 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     return !state.isStreaming && !discarded.has(requestId)
       && (state.pendingRequestId === null || state.pendingRequestId === requestId);
   },
+  isDiscarded: (id) => discarded.has(id),
   discardRequest: (requestId) => {
     discarded.add(requestId);
+    earlyActivity.delete(requestId);
+    const state = get();
+    // An eager answer can finish before the speaker resumes. Revoke the
+    // finished exchange too, without disturbing another request in flight.
+    const response = state.responseHistory.find((r) => r.requestId === requestId)
+      ?? state.pinnedResponses.find((r) => r.requestId === requestId);
+    if (!response) return;
+    const selected = displayedAnswer(state)?.id === response.id;
+    set({
+      responseHistory: state.responseHistory.filter((r) => r.requestId !== requestId),
+      pinnedResponses: state.pinnedResponses.filter((r) => r.requestId !== requestId),
+      ...(selected ? { responseTab: "current" as const } : {}),
+      ...(state.currentId === response.id
+        ? { currentId: null, currentContent: "", _rawContent: "", currentSources: [], ...NO_ACTIVITY }
+        : {}),
+    });
   },
 
   setPhase: (phase) => set({ phase }),
@@ -309,6 +334,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     const started = state.requestStartedAt;
     const response: AIResponse = {
       id: crypto.randomUUID(),
+      requestId: state.streamRequestId ?? undefined,
       content,
       mode: state.currentMode!,
       timestamp: now,
@@ -331,19 +357,24 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     // A partial manual stop can still be read on screen and in the log.
     // Never offer it to the next action as a completed turn.
     const keep = !cancelled && !dropped && content.trim().length > 0;
+    if (!keep && state.streamRequestId) discarded.add(state.streamRequestId);
 
     set((s) => ({
       isStreaming: false,
       currentContent: dropped ? "" : content,
       ...(dropped ? { _rawContent: "", currentSources: [], ...NO_ACTIVITY } : {}),
       latencyMs: keep ? latencyMs : null,
+      lastUserRequest: keep ? s.lastUserRequest : s.previousScope ?? s.lastUserRequest,
       ...IDLE_PROGRESS,
       currentId: keep ? response.id : null,
       responseHistory: keep ? [response, ...s.responseHistory].slice(0, RESPONSE_HISTORY_CAP) : s.responseHistory,
     }));
   },
 
-  setError: (error) => set({ error, isStreaming: false, ...IDLE_PROGRESS }),
+  setError: (error) => set((s) => ({
+    error, isStreaming: false, ...IDLE_PROGRESS,
+    lastUserRequest: s.previousScope ?? s.lastUserRequest,
+  })),
   clearCurrent: () =>
     set({
       currentContent: "",
@@ -380,6 +411,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
 
   recordUserRequest: (mode, at) =>
     set((state) => ({
+      previousScope: state.lastUserRequest,
       lastUserRequest: {
         anyAt: at,
         byMode: { ...state.lastUserRequest.byMode, [mode]: at },

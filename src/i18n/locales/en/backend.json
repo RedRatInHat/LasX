@@ -1,5 +1,7 @@
 {
   "ai": {
+    "chooseAnswer": "Choose a completed answer from history.",
+    "stopFailed": "Couldn't cancel generation",
     "actionConfigsInvalid": "The AI action settings could not be read: {{reason}}",
     "anthropicKeyMissing": "Enter your Anthropic API key first.",
     "authFailed": "The AI provider refused the sign-in: {{reason}}",

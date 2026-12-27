@@ -13,7 +13,7 @@ import { useStealthSupported } from "../lib/stealthSupport";
 import { useMeetingStore } from "../stores/meetingStore";
 import { cancelScreenPicker, readScreenText } from "../lib/ipc";
 import { backendTextNow } from "../lib/backendMessage";
-import { runYourAction, stopLiveRequest, useAutoAnswerRunning } from "../lib/autoAnswer";
+import { runYourAction, stopActiveAction, useAutoAnswerRunning } from "../lib/autoAnswer";
 import { AskImageChips, askPlaceholder, useAskImages } from "./AskImages";
 import { imageRefusal } from "../lib/imageAttachments";
 import { SCREENSHOT_EVENT, captureScreenIntoAsk, screenPickerHint, takePendingScreenshots } from "../lib/screenCapture";
@@ -111,15 +111,12 @@ export function ModeButtons() {
 
   const handleClick = useCallback(
     (mode: string) => {
-      if (isStreaming) {
-        if (currentMode === mode) {
-          const { pendingRequestId, streamRequestId } = useStreamStore.getState();
-          const id = pendingRequestId ?? streamRequestId;
-          if (id) stopLiveRequest(id).catch(() => showToast(t("modeButtons.cancelFailed"), "error"));
-          return;
-        }
-        if (locked) return;
+      const stopped = stopActiveAction(mode);
+      if (stopped) {
+        stopped.catch(() => showToast(t("modeButtons.cancelFailed"), "error"));
+        return;
       }
+      if (locked) return;
       // AskQuestion mode: toggle ask input instead of direct generation
       if (mode === "AskQuestion") {
         setAskInputVisible((v) => !v);
@@ -129,7 +126,7 @@ export function ModeButtons() {
       if ((SELECTION_MODES as readonly string[]).includes(mode) && askAboutSelection(mode)) return;
       runYourAction(mode).catch((err) => showToast(err instanceof Error ? err.message : t("modeButtons.generateFailed"), "error"));
     },
-    [isStreaming, locked, currentMode, t]
+    [locked, t]
   );
 
   const {
@@ -147,7 +144,7 @@ export function ModeButtons() {
     remove: removeAskImage,
     removeSent: removeSentImages,
     clear: clearAskImages,
-  } = useAskImages(askInputVisible && !locked, !!askInputText);
+  } = useAskImages(askInputVisible, !!askInputText, locked);
 
   // The overlay stays mounted between meetings: each meeting starts with an
   // empty Ask box (no leftover text or screenshots from the last one).

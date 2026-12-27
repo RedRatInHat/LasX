@@ -146,6 +146,24 @@ fn active_harness(state: &AppState) -> Option<CliAgentKind> {
     (provider == state.cli_settings.active()).then_some(provider)
 }
 
+/// The choice the overlay showed when accepting a live task. Do not
+/// silently reroute it if a settings change overtook the IPC.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTarget {
+    selected: String,
+    effort: String,
+    thinking: bool,
+    listed: Option<String>,
+}
+
+impl AgentTarget {
+    fn matches(&self, selected: &str, effort: &str, thinking: bool, resolved: &ResolvedModel) -> bool {
+        self.selected == selected && self.effort == effort && self.thinking == thinking
+            && self.listed.as_ref().is_none_or(|id| *id == resolved.model)
+    }
+}
+
 fn agent_model(state: &AppState, kind: CliAgentKind, tier: Tier) -> ResolvedModel {
     let cfg = state.cli_settings.config(kind);
     let (model, effort) = cfg.model_for(tier);
@@ -227,7 +245,7 @@ pub(crate) fn session_task(
 /// sharing and fallback are designed for side-effect-free answers.
 async fn run_live_agent(
     state: &AppState, app: &AppHandle, req: &SessionAssist<'_>, agent: &live_agent::Request,
-    prompt: &str, on_delta: OnDelta,
+    model: &ResolvedModel, prompt: &str, on_delta: OnDelta,
 ) -> Result<TurnResult, AskFailure> {
     let reject = |why: String| AskFailure::Error(AgentError::Spawn(why));
     let current = || {
@@ -237,10 +255,13 @@ async fn run_live_agent(
     if !current() || req.cancel.is_cancelled() { return Err(AskFailure::Closed); }
     let adapter = live_agent::harness(agent.provider).ok_or_else(|| reject("Unsupported agent.".into()))?;
     let cwd = live_agent::folder(agent.folder.as_deref()).map_err(reject)?;
-    let model = agent_model(state, agent.provider, agent.tier());
     let ask = ask_in_overlay(app, agent.meeting_id.clone(), req.cancel.clone());
-    let session = adapter.open(cwd, model, agent.mode, agent.permission, ask.clone())
-        .await.map_err(AskFailure::Error)?;
+    let session = tokio::select! {
+        biased;
+        _ = req.cancel.cancelled() => return Err(AskFailure::Cancelled),
+        opened = adapter.open(cwd, model.clone(), agent.mode, agent.permission, ask.clone()) =>
+            opened.map_err(AskFailure::Error)?,
+    };
     if !current() || req.cancel.is_cancelled() { return Err(AskFailure::Closed); }
     // Assistant never approves escaping the read-only sandbox. Under explicit
     // Ask the user instead authorizes a single read task before any model call.
@@ -765,6 +786,8 @@ async fn resolve_fallback(
 /// Everything the Claude session path needs from a request.
 pub(crate) struct SessionAssist<'a> {
     pub key: SessionKey,
+    /// An early guess must not be written into the pooled provider session.
+    pub provisional: bool,
     /// The scope's close epoch when the request chose it.
     pub epoch: u64,
     pub mode: &'a str,
@@ -858,7 +881,7 @@ pub(crate) async fn run_session_assist<'a>(
 /// Answer one request on the meeting's warm Claude session: only the
 /// transcript the session has not seen goes out, with the action's own
 /// prompt and presets as `## Task instructions`.
-async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_>, agent: Option<&live_agent::Request>) -> SessionOutcome {
+async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_>, agent: Option<(&live_agent::Request, &ResolvedModel)>) -> SessionOutcome {
     let start = std::time::Instant::now();
     let SessionAssist { key, mode, params, cancel, .. } = &req;
     let current = || !cancel.is_cancelled() && live_scope_current(state, &key.scope, req.epoch);
@@ -881,9 +904,11 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
     };
     let interim_text = crate::llm::cli_agent::context::transcript_lines(&interim, false);
 
-    let record = if let Some(agent) = agent {
-        // Fresh context for every agent turn. The transcript is composed once below.
-        match crate::commands::meeting_commands::live_session_record_for(state, key, &[], Some(agent)) {
+    // Neither isolated agent turns nor provisional answers are written to
+    // the permanent CLI thread. Confirmed answers return via LiveDialogue.
+    let pooled = agent.is_none() && !req.provisional;
+    let record = if !pooled {
+        match crate::commands::meeting_commands::live_session_record_for(state, key, &[], agent.map(|a| a.0)) {
             Ok(record) => record,
             Err(e) => {
                 emit_error(app, params, &e);
@@ -962,7 +987,7 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
     // and gets them again. They count as given only once the turn succeeded.
     let session_key = format!("{session_key}#{}", state.agent_sessions.generation_for(key));
     let extras_sent = match &key.scope {
-        SessionScope::Live(id) if agent.is_none() => crate::live_runtime::global().and_then(|rt| rt.session_extras(id, mode, &session_key)),
+        SessionScope::Live(id) if pooled => crate::live_runtime::global().and_then(|rt| rt.session_extras(id, mode, &session_key)),
         _ => None,
     };
     let live_extras = extras_sent.as_ref().map(|e| e.text.clone()).unwrap_or_default();
@@ -1029,7 +1054,7 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
                 transcript_segments_count: new_count,
                 transcript_segments_total: finals.len(),
                 request_id: params.request_id.clone(),
-                session_key: agent.is_none().then(|| session_key.clone()),
+                session_key: pooled.then(|| session_key.clone()),
                 scope_label: scope_label.clone(),
             },
         );
@@ -1085,17 +1110,26 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
         })
     };
 
-    let result = if let Some(agent) = agent {
-        let model = agent_model(state, agent.provider, agent.tier());
+    let result = if let Some((agent, model)) = agent {
         let mut context = record.preload.clone();
         context.push(compose(&finals));
         let prompt = context.join("\n\n");
         on_sent(&prompt, &model.model, finals.len());
-        run_live_agent(state, app, &req, agent, &prompt, make_on_delta()).await
+        run_live_agent(state, app, &req, agent, model, &prompt, make_on_delta()).await
     } else {
-        routing::ask_meeting_session(
-            &state.agent_sessions,
-            &state.meeting_sessions,
+        let transient = req.provisional.then(|| {
+            let records = routing::MeetingSessions::default();
+            let mut fresh = record.clone();
+            fresh.generation = 0;
+            fresh.sources_epoch = 0;
+            records.insert_if_absent(key.clone(), fresh);
+            (state.agent_sessions.isolated_turn(), records)
+        });
+        let (manager, records) = transient.as_ref().map(|(m, r)| (m, r))
+            .unwrap_or((&*state.agent_sessions, &*state.meeting_sessions));
+        let result = routing::ask_meeting_session(
+            manager,
+            records,
             key,
             &finals,
             compose,
@@ -1104,7 +1138,12 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
             cancel.clone(),
             req.images,
         )
-        .await
+        .await;
+        if let Some((manager, _)) = transient {
+            let scope = key.scope.clone();
+            tauri::async_runtime::spawn(async move { manager.close_scope(&scope).await });
+        }
+        result
     };
 
     match result {
@@ -1132,8 +1171,8 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
             let (prompt, model) = sent.lock().ok().and_then(|mut s| s.take()).unwrap_or_default();
             // Only pooled sessions have siblings. The overlay carries visible answers
             // across isolated agent turns without sharing a harness or its permissions.
-            if agent.is_none() { state.meeting_sessions.note_answer(mode, &key.scope, key.with_sources); }
-            if agent.is_none() && !turn.text.trim().is_empty() && !routing::BACKGROUND_MODES.contains(mode) {
+            if pooled { state.meeting_sessions.note_answer(mode, &key.scope, key.with_sources); }
+            if pooled && !turn.text.trim().is_empty() && !routing::BACKGROUND_MODES.contains(mode) {
                 let message = routing::shared_answer(mode, req.custom_question, &turn.text);
                 let manager = state.agent_sessions.clone();
                 let sessions = state.meeting_sessions.clone();
@@ -1348,6 +1387,8 @@ pub async fn generate_assist(
     selected_segment_ids: Option<Vec<String>>,
     dialogue: Option<LiveDialogue>,
     agent: Option<live_agent::Request>,
+    agent_target: Option<AgentTarget>,
+    provisional: Option<bool>,
     background: Option<bool>,
     confirm_private: Option<bool>,
     asked_by: Option<String>,
@@ -1479,8 +1520,20 @@ pub async fn generate_assist(
     let plan = request_plan(&state, &mode, &scope, sources, &scoped);
     let with_sources = plan.with_sources();
     let (no_library, no_tools) = plan.key_flags();
-    let mut route = if let Some(agent) = &agent {
+    // Resolve once before retrieval. The log and the harness share the same immutable model.
+    let live_task = if let Some(agent) = &agent {
         agent.validate(&scope, active_harness(&state), &mode)?;
+        let cfg = state.cli_settings.config(agent.provider);
+        let (selected, effort) = cfg.model_for(agent.tier());
+        let model = state.cli_settings.resolve(agent.provider, selected, effort);
+        if agent_target.is_some_and(|target| !target.matches(selected, effort, cfg.thinking_for(agent.tier()), &model)) {
+            return Err("The model changed. Please ask again.".into());
+        }
+        Some((agent, model))
+    } else {
+        None
+    };
+    let mut route = if let Some((agent, _)) = &live_task {
         Route::ClaudeSession(SessionKey::plain(scope.clone(), agent.tier()).locked(no_library, true))
     } else {
         request_route_locked(&state, &mode, &scope, with_sources, no_library, no_tools)
@@ -1498,6 +1551,8 @@ pub async fn generate_assist(
             task_instructions.push_str(crate::intelligence::prompt_templates::ASSIST_SCREEN_CONTEXT);
         }
         let make_req = |key: SessionKey| SessionAssist {
+            provisional: provisional == Some(true) && agent.is_none()
+                && matches!(&key.scope, SessionScope::Live(_)) && !key.with_sources,
             key,
             epoch,
             mode: &mode,
@@ -1535,9 +1590,9 @@ pub async fn generate_assist(
             sources: Some(plan_toggles(&plan)),
             workspace: Some(&scoped),
         };
-        let outcome = if let Some(agent) = &agent {
+        let outcome = if let Some((agent, model)) = &live_task {
             // No retry, provider fallback or replay for a potentially mutating operation.
-            session_assist(&state, &app_handle, make_req(key.clone()), Some(agent)).await
+            session_assist(&state, &app_handle, make_req(key.clone()), Some((agent, model))).await
         } else {
             run_session_assist(&state, &app_handle, key.clone(), make_req).await
         };
@@ -1545,6 +1600,12 @@ pub async fn generate_assist(
             SessionOutcome::Done(result) => {
                 // Release the engine only now that the stream has fully stopped.
                 drop(generation_guard);
+                if cancel_token.is_cancelled() || matches!(&result, Ok(None)) {
+                    return Err(UserError::new("ai.cancelled"));
+                }
+                if matches!(&result, Ok(Some(answer)) if answer.turn.text.trim().is_empty()) {
+                    return Err(UserError::new("ai.cancelled"));
+                }
                 return result.map(|_| ()).map_err(UserError::from);
             }
             // `run_session_assist` already fell back; kept for completeness.
@@ -1827,9 +1888,12 @@ pub async fn generate_assist(
         total_segments,
         ResolvedScope::label_of(user_scope.as_ref()),
         app_handle,
-        cancel_token,
+        cancel_token.clone(),
     )
     .await;
+    if cancel_token.is_cancelled() {
+        return Err(UserError::new("ai.cancelled"));
+    }
 
     // Release the engine only now that the stream has fully stopped.
     drop(generation_guard);
@@ -1855,8 +1919,7 @@ pub async fn cancel_generation(
         .lock()
         .map_err(|_| UserError::busy())?;
 
-    // Only sets the flag: providers stop at the next chunk and the generation guard is
-    // released when `generate_assist` returns. The cancelled end event is emitted here so
+    // Revoke this owner's slot and signal the provider. Emit the cancelled end here so
     // the UI settles immediately, tagged with the in-flight request id.
     let in_flight = engine.stop_generation(request_id.as_deref(), meeting_id.as_deref());
     drop(engine);
@@ -2385,6 +2448,20 @@ mod tests {
         assert_eq!(default_window_seconds("BookmarkSuggestions", None, 300), 0);
         assert_eq!(default_window_seconds("MeetingSummary", Some(120), 300), 120);
         assert_eq!(default_window_seconds("Assist", None, 300), 300);
+    }
+
+    #[test]
+    fn agent_target_rejects_stale_selection_and_catalog() {
+        let target = AgentTarget {
+            selected: "".into(), effort: "low".into(), thinking: true, listed: Some("first".into()),
+        };
+        let mut model = ResolvedModel { model: "first".into(), effort: Some("low".into()) };
+        assert!(target.matches("", "low", true, &model));
+        assert!(!target.matches("second", "low", true, &model));
+        assert!(!target.matches("", "high", true, &model));
+        assert!(!target.matches("", "low", false, &model));
+        model.model = "new-default".into();
+        assert!(!target.matches("", "low", true, &model));
     }
 
     #[test]

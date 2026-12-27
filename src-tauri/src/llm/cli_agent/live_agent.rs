@@ -28,6 +28,7 @@ pub enum Mode {
 pub(crate) struct LiveActions {
     pub agent_actions: Vec<String>,
     pub answer_actions: Vec<String>,
+    pub continuation_actions: Vec<String>,
     pub deep_actions: Vec<String>,
     deep_agents: Vec<Mode>,
 }
