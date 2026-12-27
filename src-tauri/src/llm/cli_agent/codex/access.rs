@@ -395,6 +395,7 @@ mod tests {
     }
 
     /// Supply a synthetic PNG of code and a distinctive output value visible only in the image.
+    /// An optional NEXQ_TEST_DETAIL in a separate build label exercises a new visual question.
     #[tokio::test]
     #[ignore = "requires a Codex subscription, NEXQ_LIVE_TEST_DIR, NEXQ_TEST_PNG and NEXQ_TEST_MARKER"]
     async fn shorten_an_image_answer_in_a_fresh_session() {
@@ -422,22 +423,40 @@ mod tests {
         let prompt = routing::compose_delta(&transcript, &[], &task, None, None);
         let resolved = ResolvedModel { model: model.clone(), effort: None };
         let agent = CodexHarness.open(root.clone(), resolved, Assistant, Inherit, Arc::new(|_, reply| reply(false))).await.unwrap();
-        let first = agent.ask_with_images(&prompt, &[image], Box::new(|_| {}), Arc::new(CancelToken::new())).await.unwrap();
+        let first = agent.ask_with_images(&prompt, std::slice::from_ref(&image), Box::new(|_| {}), Arc::new(CancelToken::new())).await.unwrap();
         drop(agent);
         assert!(first.text.contains(&marker), "the first answer omitted the image marker");
         let dialogue: live_dialogue::LiveDialogue = serde_json::from_value(json!({
             "meetingId": "m", "turns": [{ "answer": first.text, "hadImages": true }]
         })).unwrap();
-        let context = dialogue.render("Shorten", Some("m")).unwrap();
+        let context = dialogue.render("Shorten", Some("m"), None).unwrap();
         let prompt = routing::compose_delta(&transcript, &[(live_dialogue::HEADER, &context)],
             prompt_templates::SHORTEN_PROMPT, None, None);
-        let mut plain = launch(root, model).await.unwrap();
+        let mut plain = launch(root.clone(), model.clone()).await.unwrap();
         plain.system_prompt = routing::live_system_prompt("", "", "", "");
         let next = CodexSession::spawn(plain).await.unwrap();
         let short = next.ask(&prompt, Box::new(|_| {}), Arc::new(CancelToken::new())).await.unwrap();
         next.close().await;
         println!("Assist: {} chars, Shorten: {} chars", first.text.chars().count(), short.text.chars().count());
         assert!(short.text.contains(&marker), "the second session lost the answer's key fact");
+
+        if let Ok(detail) = std::env::var("NEXQ_TEST_DETAIL") {
+            assert!(!detail.is_empty() && !first.text.contains(&detail) && !short.text.contains(&detail));
+            let previous: live_dialogue::LiveDialogue = serde_json::from_value(json!({
+                "meetingId": "m", "imageProvider": "codex_cli",
+                "turns": [{ "answer": short.text, "hadImages": true }]
+            })).unwrap();
+            let context = previous.render("AskQuestion", Some("m"), Some(CliAgentKind::Codex)).unwrap();
+            let task = session_task("AskQuestion", Some(&req), &interview_config(), None);
+            let prompt = routing::compose_delta(&[], &[(live_dialogue::HEADER, &context)], &task,
+                Some("Какой номер сборки указан на том же скриншоте? Назови только номер."), None);
+            assert!(!prompt.contains(&detail));
+            let resolved = ResolvedModel { model, effort: None };
+            let session = CodexHarness.open(root, resolved, Assistant, Inherit, Arc::new(|_, reply| reply(false))).await.unwrap();
+            let reply = session.ask_with_images(&prompt, &[image], Box::new(|_| {}), Arc::new(CancelToken::new())).await.unwrap();
+            assert!(reply.text.contains(&detail), "the new answer missed the independent detail");
+            println!("Fresh Ask read the second marker only present in the original image");
+        }
     }
 
     #[tokio::test]

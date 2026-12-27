@@ -32,6 +32,8 @@
     "failed": "No se envió nada. Restaura las ventanas, cambia de fuente o desactiva las capturas en Ayuda."
   },
   "ask": {
+    "history": "Del historial",
+    "answerImages": "Imágenes de esta respuesta",
     "attachPlaceholder": "Pregunta o pega una captura de pantalla",
     "placeholder": "Pregunta sobre la reunión…",
     "readFailed": "No se pudo leer la imagen",

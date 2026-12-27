@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Pin, X } from "lucide-react";
+import { ImageIcon, Pin, X } from "lucide-react";
 import type { AIResponse } from "../lib/types";
 import { pastActionName } from "../lib/actionNames";
 import { useAIActionsStore } from "../stores/aiActionsStore";
@@ -28,6 +28,7 @@ export function ResponseHistoryList({
   onClose: () => void;
 }) {
   const t = useT("overlay");
+  const imageLabel = useT("images")("ask.answerImages");
   const actions = useAIActionsStore((s) => s.configs.actions);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -109,6 +110,7 @@ export function ResponseHistoryList({
                   <span className={`text-meta font-semibold ${selected ? "text-primary" : "text-foreground/80"}`}>
                     {pastActionName(actions, r.mode, t)}
                   </span>
+                  {r.origin?.snapshot && <ImageIcon className="h-3 w-3 shrink-0 text-info" aria-label={imageLabel} />}
                   {pinnedIds.has(r.id) && <Pin className="h-2.5 w-2.5 text-warning/70" aria-label={t("responseHistory.pinned")} />}
                   <span className="ml-auto shrink-0 font-mono text-meta tabular-nums text-muted-foreground/50">
                     {formatAnswerTime(r.timestamp, meetingStart)}

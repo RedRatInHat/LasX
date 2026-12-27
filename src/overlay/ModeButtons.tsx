@@ -132,6 +132,8 @@ export function ModeButtons() {
 
   const {
     images: askImages,
+    fromHistory,
+    preparing: preparingImage,
     sending: askSending,
     setSending: setAskSending,
     canAttach: canAttachImage,
@@ -251,7 +253,7 @@ export function ModeButtons() {
   };
 
   const handleAskSubmit = useCallback(() => {
-    if (locked) return;
+    if (locked || preparingImage || (fromHistory && !askInputText.trim())) return;
     // A screenshot taken while this request is on its way is not part of it.
     const carried = askSending ? [] : askImages;
     // The model may have changed since the image was attached: say so before sending, not after.
@@ -265,14 +267,14 @@ export function ModeButtons() {
       images: carried,
       fallbackError: t("modeButtons.sendFailed"),
       onSending: setAskSending,
-      onSent: () => removeSentImages(carried),
+      onSent: () => { if (!fromHistory) removeSentImages(carried); },
       // A failed send keeps the typed text and the images, to send again.
       onFailed: (typed) => setAskInputText((current) => current || typed),
     });
     if (!sent) return;
     setAskInputText("");
     setAskInputVisible(false);
-  }, [askInputText, askImages, askSending, locked, removeSentImages, setAskSending, t]);
+  }, [askInputText, askImages, askSending, fromHistory, preparingImage, locked, removeSentImages, setAskSending, t]);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -336,7 +338,7 @@ export function ModeButtons() {
             }
           }}
         >
-          <AskImageChips images={askSending ? [] : askImages} onRemove={removeAskImage} announcement={askAnnouncement} note={askImageNote} />
+          <AskImageChips images={askSending ? [] : askImages} fromHistory={fromHistory} onRemove={removeAskImage} announcement={askAnnouncement} note={askImageNote} />
           {/* Wraps in a narrow panel: the buttons drop under the box instead of squeezing it to a few letters. */}
           <div className="flex flex-wrap items-center gap-1.5">
           <textarea
@@ -394,11 +396,11 @@ export function ModeButtons() {
           <Tooltip content={<ActionTip name={t("modeButtons.send")} shortcut="Enter" help={t("modeButtons.help.send")} />}>
             <button
               onClick={handleAskSubmit}
-              disabled={!askInputText.trim() && (askImages.length === 0 || askSending)}
+              disabled={preparingImage || (!askInputText.trim() && (askImages.length === 0 || fromHistory || askSending))}
               className="rounded-md p-1 text-info/60 hover:bg-info/10 hover:text-info disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
               aria-label={t("modeButtons.send")}
             >
-              <Send className="h-3 w-3" aria-hidden="true" />
+              {preparingImage ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <Send className="h-3 w-3" aria-hidden="true" />}
             </button>
           </Tooltip>
           <Tooltip content={<ActionTip name={t("modeButtons.close")} shortcut="Esc" help={t("modeButtons.help.close")} />}>

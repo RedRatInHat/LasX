@@ -30,6 +30,8 @@
     "failed": "未发送请求。请还原所选窗口、更换来源或在辅助菜单中关闭截图。"
   },
   "ask": {
+    "history": "来自历史记录",
+    "answerImages": "此回答的图片",
     "attachPlaceholder": "提问或粘贴截图",
     "placeholder": "询问有关会议的问题…",
     "readFailed": "无法读取图片",

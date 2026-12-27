@@ -13,9 +13,12 @@ import { prepareAssistCapture } from "./assistCapture";
 import { requestToggles } from "../stores/assistSourcesStore";
 import type { ImageAttachment, SelectionAbout, TurnSignal } from "./types";
 import { useQuestionStore, type AutoAnswerRef } from "../stores/questionStore";
-import { useStreamStore } from "../stores/streamStore";
+import { displayedAnswer, useStreamStore } from "../stores/streamStore";
+import { useConfigStore } from "../stores/configStore";
+import { useMeetingStore } from "../stores/meetingStore";
+import { answerImages, canAttachImages, imageRefusal } from "./imageAttachments";
 import { isBackendCode } from "./backendMessage";
-import { requestForAction } from "./liveAgent";
+import { liveImageTier, requestForAction } from "./liveAgent";
 
 /** Longest wait for a stopped answer to let go before the next one starts. */
 export const RELEASE_WAIT_MS = 2000;
@@ -126,12 +129,24 @@ export function runYourAction(mode: string, question?: string, images?: ImageAtt
   let answer: Promise<void> = Promise.resolve();
   // Snapshot before waiting. A later mode switch must never upgrade an earlier request.
   const agent = requestForAction(mode);
+  // Voice Ask has no composer. A composer sends exactly the visible chips
+  // (including [] after removal). Pin the same answer before the async queue.
+  const open = mode === "AskQuestion" && !about ? displayedAnswer(useStreamStore.getState()) : null;
+  const config = useConfigStore.getState();
+  const previous = answerImages(open, useMeetingStore.getState().activeMeeting?.id, config.llmProvider);
+  if (images === undefined && previous && canAttachImages(config, liveImageTier())) images = previous;
+  const imageAnswer = open && previous && images?.length && images.every((image) => previous.includes(image))
+    ? open : undefined;
   // The pills as they are when you ask: a flip while this answer streams is for the next one.
   const sources = requestToggles();
   // Only a deliberate Assist. Auto-Answer never passes here, and Ask owns its attachments.
   const capture = mode === "Assist" ? prepareAssistCapture() : null;
   return inTurn(async () => {
     if (autoAnswerRunning()) await makeWayForYou(agent && mode === "Assist" ? question : undefined);
+    if (imageAnswer) {
+      const refusal = imageRefusal(useConfigStore.getState(), liveImageTier());
+      if (refusal) throw new Error(refusal);
+    }
     if (capture) {
       const frames = await capture(answerRunning());
       if (!frames) return;
@@ -140,6 +155,7 @@ export function runYourAction(mode: string, question?: string, images?: ImageAtt
     const opts = {
       ...(agent ? { agent } : {}),
       ...(images && images.length > 0 ? { images } : {}),
+      ...(imageAnswer ? { imageAnswer } : {}),
       ...(sources ? { sources } : {}),
       ...(about ? { about } : {}),
     };

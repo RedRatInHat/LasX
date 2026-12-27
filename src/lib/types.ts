@@ -357,15 +357,18 @@ export interface StreamSource {
   url: string;
 }
 
-/** Only the live request's visible text and provenance, never image bytes or execution state. */
+/** Owned by the overlay's live history. Derived answers share the same immutable frames.
+ * Never spread this object into IPC, logs, saved interactions or the text dialogue. */
 export interface LiveTurnOrigin {
   meetingId: string;
   question?: string;
-  hadImages: boolean;
+  snapshot?: { provider: LLMProviderType; images: ImageAttachment[] };
 }
 
 export interface LiveDialogue {
   meetingId: string;
+  /** The image bytes travel only in the normal request attachments. */
+  imageProvider?: LLMProviderType;
   /** Newest first. For an answer action this contains only the open answer. */
   turns: { question?: string; answer: string; hadImages: boolean }[];
 }

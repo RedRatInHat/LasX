@@ -31,6 +31,8 @@
     "failed": "Nichts gesendet. Fenster wiederherstellen, Quelle ändern oder Screenshots für die Hilfe ausschalten."
   },
   "ask": {
+    "history": "Aus dem Verlauf",
+    "answerImages": "Bilder dieser Antwort",
     "attachPlaceholder": "Fragen oder Screenshot einfügen",
     "placeholder": "Frage zum Meeting…",
     "readFailed": "Das Bild konnte nicht gelesen werden",

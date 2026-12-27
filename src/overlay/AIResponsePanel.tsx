@@ -10,10 +10,12 @@ import {
   Check,
   Globe,
   History,
+  ImageIcon,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { noRemoteImages } from "../lib/answerMarkdown";
+import { previewSrc } from "../lib/imageAttachments";
 import { pastActionName } from "../lib/actionNames";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import type { AIResponse, StreamSource } from "../lib/types";
@@ -409,6 +411,8 @@ function AnswerHeader({
   const t = useT("overlay");
   const actions = useAIActionsStore((s) => s.configs.actions);
   const total = response ? response.total_ms || response.latency_ms : null;
+  const images = response?.origin?.snapshot?.images;
+  const imageLabel = useT("images")("ask.answerImages");
   const timing = [
     total ? formatDuration(total) : null,
     response?.first_token_ms != null ? t("aiResponse.firstWords", { time: formatDuration(response.first_token_ms) }) : null,
@@ -419,6 +423,19 @@ function AnswerHeader({
         <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-meta font-medium text-primary/80">
           {pastActionName(actions, mode, t)}
         </span>
+        {images && (
+          <Tooltip content={
+            <div className="flex max-h-64 flex-col gap-1">
+              {images.map((image, i) => (
+                <img key={i} src={previewSrc(image)} alt="" className="min-h-0 max-w-60 object-contain" />
+              ))}
+            </div>
+          }>
+            <span tabIndex={0} role="img" aria-label={imageLabel} className="inline-flex shrink-0 items-center gap-1 text-meta text-info ui-focus">
+              <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />{images.length}
+            </span>
+          </Tooltip>
+        )}
         {response?.about && (
           // What the answer was about: the lines picked in the transcript. Press to see them again.
           <Tooltip content={t("aiResponse.showLines")}>

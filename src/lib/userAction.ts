@@ -8,7 +8,7 @@ import { generateAssist } from "./ipc";
 import { resolveScope, DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { actionNameForMode } from "./actionNames";
 import i18n from "../i18n";
-import type { ImageAttachment, LiveDialogue, SelectionAbout, SourceToggles } from "./types";
+import type { AIResponse, ImageAttachment, LiveDialogue, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { displayedAnswer, useStreamStore } from "../stores/streamStore";
@@ -21,19 +21,21 @@ export function actionLabel(mode: string): string {
 
 // The history is the one already shown in the overlay. A fresh CLI process, a
 // different model tier and a stateless provider all get the same reference.
-function dialogueFor(mode: string, meetingId: string): LiveDialogue | undefined {
+function dialogueFor(mode: string, meetingId: string, imageAnswer?: AIResponse): LiveDialogue | undefined {
   const state = useStreamStore.getState();
-  const open = displayedAnswer(state);
+  const open = imageAnswer ?? displayedAnswer(state);
   const target = mode === "Shorten" || mode === "FollowUp";
   if (!target && mode !== "Assist" && mode !== "AskQuestion") return;
-  const answers = target || state.responseTab !== "current"
+  const selected = target || state.responseTab !== "current" || (imageAnswer && imageAnswer.id !== state.currentId);
+  const answers = selected
     ? (open ? [open] : [])
     : state.responseHistory.slice(0, 4);
   const turns = answers.flatMap(({ origin, content }) => {
     if (origin?.meetingId !== meetingId || !content.trim()) return [];
-    return [{ question: origin.question, answer: content, hadImages: origin.hadImages }];
+    return [{ question: origin.question, answer: content, hadImages: !!origin.snapshot }];
   });
-  return turns.length ? { meetingId, turns } : undefined;
+  const imageProvider = imageAnswer?.origin?.snapshot?.provider;
+  return turns.length ? { meetingId, turns, ...(imageProvider ? { imageProvider } : {}) } : undefined;
 }
 
 /**
@@ -48,6 +50,8 @@ export async function runUserAction(
     requestId?: string;
     agent?: import("./liveAgent").AgentRequest;
     images?: ImageAttachment[];
+    /** The answer selected when Ask reused one or more of its images. */
+    imageAnswer?: AIResponse;
     /**
      * The Notes / Tools pills when the user asks. Only an answer the user asked
      * for passes this; an automatic answer (Auto-Answer) never does.
@@ -67,9 +71,18 @@ export async function runUserAction(
 
   // Snapshot BEFORE setPending clears the visible answer and resets the tab.
   const meetingId = useMeetingStore.getState().activeMeeting?.id;
-  const dialogue = meetingId && !opts.about ? dialogueFor(mode, meetingId) : undefined;
+  const dialogue = meetingId && !opts.about ? dialogueFor(mode, meetingId, opts.imageAnswer) : undefined;
+  if (opts.imageAnswer && (!dialogue?.imageProvider || dialogue.imageProvider !== config.llmProvider)) {
+    throw new Error(i18n.t("images:assist.changed"));
+  }
+  // Shorten / FollowUp operate on text. Keep the link for the next question
+  // without encoding or submitting the images for a text transformation.
+  const derived = dialogue && (mode === "Shorten" || mode === "FollowUp");
+  const snapshot = opts.images?.length
+    ? { provider: config.llmProvider, images: opts.images }
+    : derived ? displayedAnswer(stream)?.origin?.snapshot : undefined;
   stream.setPending(mode, requestId, opts.sources, opts.about, meetingId
-    ? { meetingId, question: customQuestion, hadImages: !!opts.images?.length }
+    ? { meetingId, question: customQuestion, snapshot }
     : undefined);
   // A one-off scope is used up by this action (not by a click the running
   // stream will refuse).

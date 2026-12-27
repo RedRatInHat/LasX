@@ -32,6 +32,8 @@
     "failed": "Rien n’a été envoyé. Restaurez les fenêtres, changez de source ou désactivez les captures dans Aide."
   },
   "ask": {
+    "history": "Depuis l’historique",
+    "answerImages": "Images de cette réponse",
     "attachPlaceholder": "Posez une question ou collez une capture d'écran",
     "placeholder": "Posez une question sur la réunion…",
     "readFailed": "Impossible de lire l'image",

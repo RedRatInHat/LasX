@@ -31,6 +31,8 @@
     "failed": "Nothing sent. Restore the selected windows, choose a new source or turn off screenshots for Assist."
   },
   "ask": {
+    "history": "From history",
+    "answerImages": "Images in this answer",
     "attachPlaceholder": "Ask or paste a screenshot",
     "placeholder": "Ask about the meeting…",
     "readFailed": "Couldn't read the image",

@@ -1,9 +1,10 @@
 import { liveImageTier, useLiveAgent } from "../lib/liveAgent";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { ImageAttachment } from "../lib/types";
 import {
   MAX_IMAGES,
+  answerImages,
   clipboardHasText,
   imageFilesFrom,
   imageProblem,
@@ -15,6 +16,8 @@ import {
 } from "../lib/imageAttachments";
 import { showToast } from "../stores/toastStore";
 import { useConfigStore } from "../stores/configStore";
+import { useMeetingStore } from "../stores/meetingStore";
+import { displayedAnswer, useStreamStore } from "../stores/streamStore";
 import i18n, { useT } from "../i18n";
 import { Tooltip } from "../ui";
 
@@ -34,11 +37,22 @@ export function askPlaceholder(canAttach: boolean): string {
 export function useAskImages() {
   const t = useT("images");
   const [images, setImages] = useState<ImageAttachment[]>([]);
+  const [preparing, setPreparing] = useState(0);
+  const generation = useRef(0);
   // A request with these images is on its way: they aren't shown meanwhile.
   const [sending, setSending] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const tier = useLiveAgent((s) => liveImageTier(s.access));
   const canAttach = useConfigStore((s) => canAttachImages(s, tier));
+  const provider = useConfigStore((s) => s.llmProvider);
+  const meetingId = useMeetingStore((s) => s.activeMeeting?.id);
+  const open = useStreamStore(displayedAnswer);
+  // History is a view of the selected response, never another copy in the
+  // paste queue. A new attachment replaces it and gets all three slots.
+  const [omitted, setOmitted] = useState<number[] | null>(null);
+  useEffect(() => setOmitted(null), [open?.id]);
+  const previous = canAttach && !preparing && !images.length ? answerImages(open, meetingId, provider) : undefined;
+  const kept = previous && omitted ? previous.filter((_, i) => !omitted.includes(i)) : previous;
   // Selected as plain strings: an object built per call would never compare equal.
   const noteText = useConfigStore((s) => imageNote(s, tier)?.text ?? "");
   const noteTone = useConfigStore((s) => imageNote(s, tier)?.tone ?? "info");
@@ -70,8 +84,13 @@ export function useAskImages() {
       accepted.push(file);
     }
     if (accepted.length === 0) return false;
+    // Never send a previous frame while the new one is still being decoded.
+    const draft = generation.current;
+    setPreparing((n) => n + 1);
     void (async () => {
       const prepared = await Promise.allSettled(accepted.map(prepareImage));
+      if (draft !== generation.current) return;
+      setPreparing((n) => n - 1);
       const added: ImageAttachment[] = [];
       for (const result of prepared) {
         if (result.status === "fulfilled") {
@@ -82,6 +101,8 @@ export function useAskImages() {
         }
       }
       if (added.length > 0) {
+        // Removing the new file later must not silently bring the old one back.
+        setOmitted(Array.from({ length: MAX_IMAGES }, (_, i) => i));
         setImages((prev) => [...prev, ...added]);
         setAnnouncement(t("ask.attached", { count: count.current, max: MAX_IMAGES }));
       }
@@ -102,11 +123,17 @@ export function useAskImages() {
   );
 
   const remove = useCallback((index: number) => {
+    if (previous && kept?.[index]) {
+      const slot = previous.indexOf(kept[index]);
+      setOmitted((old) => [...(old ?? []), slot]);
+      setAnnouncement(t("ask.removed"));
+      return;
+    }
     // One slot back; images still being prepared keep theirs.
     count.current = Math.max(0, count.current - 1);
     setImages((prev) => prev.filter((_, i) => i !== index));
     setAnnouncement(t("ask.removed"));
-  }, [t]);
+  }, [t, previous, kept]);
 
   /**
    * Drops the images that were just sent (by identity) and frees their slots;
@@ -121,11 +148,18 @@ export function useAskImages() {
 
   const clear = useCallback(() => {
     count.current = 0;
+    generation.current++;
+    setPreparing(0);
+    setOmitted(null);
     setImages([]);
     setAnnouncement("");
   }, []);
 
-  return { images, sending, setSending, canAttach, note: noteText ? { text: noteText, tone: noteTone } : null, announcement, onPaste, attach, remove, removeSent, clear };
+  return {
+    images: kept ?? images, fromHistory: !!kept?.length, preparing: preparing > 0,
+    sending, setSending, canAttach, note: noteText ? { text: noteText, tone: noteTone } : null,
+    announcement, onPaste, attach, remove, removeSent, clear,
+  };
 }
 
 /**
@@ -134,11 +168,13 @@ export function useAskImages() {
  */
 export function AskImageChips({
   images,
+  fromHistory = false,
   onRemove,
   announcement = "",
   note = null,
 }: {
   images: ImageAttachment[];
+  fromHistory?: boolean;
   onRemove: (index: number) => void;
   announcement?: string;
   note?: { text: string; tone: "warning" | "info" } | null;
@@ -154,6 +190,7 @@ export function AskImageChips({
       )}
       {images.length > 0 && (
         <div role="group" className="flex flex-wrap items-center gap-1.5" aria-label={t("ask.group")}>
+          {fromHistory && <span className="text-meta text-info">{t("ask.history")}</span>}
           {images.map((image, i) => (
             <div key={i} className="relative h-8 w-12 overflow-hidden rounded-md border border-border/30 bg-black/20">
               <img src={previewSrc(image)} alt={t("ask.imageN", { n: i + 1 })} className="h-full w-full object-cover" />

@@ -1428,7 +1428,10 @@ pub async fn generate_assist(
     let (scope, epoch) = request_scope(&state, past_meeting_id.as_deref());
     // Resolve once, before dispatch. A transcript selection is an explicit new subject.
     let dialogue = match dialogue {
-        Some(history) if !has_selection => history.render(&mode, live_owner(&scope))?,
+        Some(history) if !has_selection => {
+            let recipient = if images.is_empty() { None } else { active_harness(&state) };
+            history.render(&mode, live_owner(&scope), recipient)?
+        }
         _ => String::new(),
     };
     let targets_answer = !dialogue.is_empty() && matches!(mode.as_str(), "Shorten" | "FollowUp");

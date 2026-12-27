@@ -32,6 +32,8 @@
     "failed": "Nada foi enviado. Restaure as janelas, mude a fonte ou desative as capturas em Ajuda."
   },
   "ask": {
+    "history": "Do histórico",
+    "answerImages": "Imagens desta resposta",
     "attachPlaceholder": "Pergunte ou cole uma captura de tela",
     "placeholder": "Pergunte sobre a reunião…",
     "readFailed": "Não foi possível ler a imagem",
