@@ -190,6 +190,9 @@ pub struct AppState {
     pub meeting_sessions: Arc<MeetingSessions>,
     /// The running meeting (set by `start_meeting`, cleared by `end_meeting`).
     pub live_meeting: Arc<Mutex<Option<LiveMeeting>>>,
+    /// Serializes changes to the shared device, its drain and the live meeting.
+    /// Workers do not take this lock (shutdown waits for those workers).
+    pub meeting_transition: tokio::sync::Mutex<()>,
     /// The fallback provider client last built (reused while unchanged).
     pub claude_fallback: Arc<Mutex<Option<CachedFallback>>>,
     /// Notes folders and MCP servers the user set up (`set_personal_sources`).
@@ -221,7 +224,11 @@ pub struct LiveMeeting {
     pub id: String,
     /// Start time, Unix epoch milliseconds (transcript times are relative to it).
     pub start_ms: i64,
+    pub capture: Option<u64>,
 }
+
+mod speech;
+pub(crate) use speech::SpeechOwner;
 
 impl Default for AppState {
     fn default() -> Self {
@@ -295,6 +302,7 @@ impl AppState {
             claude_health: Arc::new(HealthTracker::default()),
             meeting_sessions: Arc::new(MeetingSessions::default()),
             live_meeting: Arc::new(Mutex::new(None)),
+            meeting_transition: tokio::sync::Mutex::new(()),
             claude_fallback: Arc::new(Mutex::new(None)),
             personal_sources: Arc::new(RwLock::new(PersonalSourcesConfig::default())),
             sources_secrets_rev: Arc::new(AtomicU64::new(0)),

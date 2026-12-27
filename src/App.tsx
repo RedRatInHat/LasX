@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useCallback, useState, useRef } from "react";
-import { ROOM_MIC_EVENT, endedMeetingState, useMeetingStore } from "./stores/meetingStore";
+import { getLiveMeetingId } from "./lib/ipc";
+import { ROOM_MIC_EVENT, endedMeetingState, meetingGuard, useMeetingStore } from "./stores/meetingStore";
 import { useConfigStore } from "./stores/configStore";
 import { useAIActionsStore, watchSavedActionConfigs } from "./stores/aiActionsStore";
 import { useSourcesStore } from "./stores/sourcesStore";
@@ -244,6 +245,7 @@ function App() {
       const active = useMeetingStore.getState().activeMeeting;
       if (ended && active && active.id !== ended) return;
       useMeetingStore.setState({ ...endedMeetingState(), currentView: "launcher" });
+      if (ended && active) void resetMeetingScopedStores(meetingGuard());
       showLauncherWindow().catch(() => {});
     }).then((fn) => { unlisten = fn; });
     return () => { unlisten?.(); };
@@ -339,25 +341,25 @@ function App() {
   useEffect(() => {
     if (windowLabel !== "overlay") return;
     let unlisten: (() => void) | undefined;
+    let disposed = false;
+    let activation = 0;
     listen<{ meeting: Meeting; audioMode: AudioMode; aiScenario: AIScenario; aiScenarioName?: string | null; roomMic?: string | null; workspaceId?: string; borrowed?: string[] }>(
       "nexq:meeting_started",
       async (e) => {
         const { meeting, audioMode, aiScenario, aiScenarioName, roomMic, borrowed } = e.payload;
         const startedAt = Date.now();
-        // Reset ALL per-meeting stores in THIS (overlay) window first. Each Tauri
-        // webview has its own Zustand instances, so the launcher clearing its
-        // copies is not enough. Publishing the meeting before the reset would let
-        // the overlay mount with the previous meeting's transcript (and detect its
-        // questions again).
-        try {
-          await resetMeetingScopedStores();
-          initMeetingSpeakers(audioMode);
-        } catch (err) {
-          console.warn("[App] Failed to reset meeting stores in overlay:", err);
-        }
-        // This window read the scenarios at startup; the launcher may have changed them since. The meeting's
-        // scenario is `aiScenario` below; the Active Scenario of Settings (the default of the next start) is left alone.
+        // Window notifications can be delayed, duplicated or overtaken while
+        // loading the scenario. Only the admitted native meeting may reset us.
+        const live = () => getLiveMeetingId().catch(() => null);
+        if ((await live()) !== meeting.id || disposed) return;
+        if (useMeetingStore.getState().activeMeeting?.id === meeting.id) return;
+        const version = ++activation;
+        const current = () => !disposed && version === activation;
         await useScenarioStore.getState().loadScenarioConfig();
+        if ((await live()) !== meeting.id || !current()) return;
+        useMeetingStore.setState({ activeMeeting: null, speechCapture: null });
+        if (!await resetMeetingScopedStores(current) || !current()) return;
+        initMeetingSpeakers(audioMode);
         useMeetingStore.setState({
           activeMeeting: meeting,
           assistSource: null,
@@ -379,8 +381,8 @@ function App() {
         // Then tell the launcher this window owns the meeting's speaker/bookmark data.
         emitOverlayMeetingReady(meeting.id).catch(() => {});
       }
-    ).then((fn) => { unlisten = fn; });
-    return () => { unlisten?.(); };
+    ).then((fn) => { if (disposed) fn(); else unlisten = fn; });
+    return () => { disposed = true; unlisten?.(); };
   }, [windowLabel]);
 
   // Toast when Claude is unavailable and requests move to the fallback provider

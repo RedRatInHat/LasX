@@ -92,12 +92,21 @@ export function answerRunning(): boolean {
 /** Stop exactly the generation the user selected. */
 export async function stopLiveRequest(requestId: string, discard = false): Promise<void> {
   const stream = useStreamStore.getState();
-  if (!stream.isRunning(requestId)) return;
+  if (!stream.isRunning(requestId) || stream.stopping) return;
+  useStreamStore.setState({ stopping: true });
   // Invalidate preparation synchronously. The native stop can race dispatch
   // in either direction, but may never cancel the next request.
   if (discard || stream.pendingRequestId === requestId) stream.discardRequest(requestId);
   const owner = stream.requestOrigin?.meetingId ?? useMeetingStore.getState().activeMeeting?.id;
-  await (owner ? cancelGeneration(requestId, owner) : cancelGeneration(requestId));
+  try {
+    await (owner ? cancelGeneration(requestId, owner) : cancelGeneration(requestId));
+  } catch (error) {
+    if (stream.turns === useStreamStore.getState().turns && stream.isRunning(requestId)) {
+      useStreamStore.setState({ stopping: false });
+    }
+    throw error;
+  }
+  if (stream.turns !== useStreamStore.getState().turns) return;
   // The IPC acknowledgement and the stream-end event travel independently.
   // A late end is idempotent, including when the next request already started.
   settleLiveRequest(requestId, { kind: "cancelled", latencyMs: 0 });
@@ -105,11 +114,16 @@ export async function stopLiveRequest(requestId: string, discard = false): Promi
 
 export async function stopAutoAnswer(ref: AutoAnswerRef): Promise<void> {
   const stream = useStreamStore.getState();
+  // An agent may already have acted. Supersede the dialogue entry without
+  // interrupting or replaying the action. Its command audit remains in the log.
+  if (ref.agent && stream.isRunning(ref.requestId)) {
+    stream.discardRequest(ref.requestId);
+    return;
+  }
   if (!stream.isRunning(ref.requestId)) {
     const dependant = stream.pendingRequestId ?? stream.streamRequestId;
     stream.discardRequest(ref.requestId);
-    const parent = stream.requestOrigin?.parentId;
-    if (dependant && parent && stream.isDiscarded(parent)) {
+    if (dependant && stream.turns.missingSubject(stream.requestOrigin)) {
       await stopLiveRequest(dependant, true);
     }
     return;
@@ -147,7 +161,7 @@ export async function makeWayForYou(replacingQuestion?: string): Promise<void> {
   const store = useQuestionStore.getState();
   const ref = store.autoAnswer;
   if (!ref || ref.agent || !useStreamStore.getState().isRunning(ref.requestId)) return;
-  store.setAutoAnswer(null);
+  store.releaseAnswer(ref);
   // Its answer is dropped, so the question goes back to a card to click.
   if (!sameQuestion(replacingQuestion, ref.question)) store.holdBack(ref.segmentId, ref.question);
   logAutoAnswer("stoppedForYou");
@@ -221,32 +235,11 @@ export function submitManual(
   }).then(({ answer }) => answer);
 }
 
-// Decisions run one at a time, so one never starts while another's stop is
-// still letting go. With nothing queued, a step runs at once.
-// Only the active meeting's decisions serialize. Old tasks still validate
-// their owner before any effect and cannot release a replacement's queue.
-let queued: { owner?: string; done: Promise<void> } | undefined;
-
-/** Runs `task` once the previous Auto-Answer step has finished (now, if none is running). */
+/** Serialize admission, not generation. Each decision revalidates the
+ * request captured at the click before it can have effects. */
 export function inTurn<T>(task: () => T | Promise<T>): Promise<T> {
-  let result: Promise<T>;
   const owner = useMeetingStore.getState().activeMeeting?.id;
-  if (queued && queued.owner === owner) {
-    result = queued.done.then(task);
-  } else {
-    try {
-      result = Promise.resolve(task());
-    } catch (err) {
-      result = Promise.reject(err);
-    }
-  }
-  const settled = result.then(() => {}, () => {});
-  const entry = { owner, done: settled };
-  queued = entry;
-  void settled.then(() => {
-    if (queued === entry) queued = undefined;
-  });
-  return result;
+  return useStreamStore.getState().turns.decide(owner, task);
 }
 
 const counts = { early: 0, kept: 0, withdrawn: 0, started: 0, held: 0, stoppedForYou: 0 };

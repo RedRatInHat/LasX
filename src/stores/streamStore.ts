@@ -2,10 +2,9 @@ import { create } from "zustand";
 import type { AIResponse, IntelligenceMode, LiveTurnOrigin, SelectionAbout, SourceActivity, SourceChip, SourceToggles, StreamSource } from "../lib/types";
 import { dedupeChips } from "../lib/sourceChips";
 import { stripThinkTags } from "../lib/utils";
-import { NO_USER_REQUESTS, type LastUserRequests } from "../lib/contextScope";
+import { MeetingTurns } from "./meetingTurns";
+export { RESPONSE_HISTORY_CAP } from "./meetingTurns";
 
-/** Every answer of the meeting is kept, up to this many (newest first). */
-export const RESPONSE_HISTORY_CAP = 100;
 type ResponseTab = "current" | `resp-${string}` | `pinned-${string}`;
 
 /**
@@ -37,6 +36,10 @@ export interface StreamStartDetails extends Partial<Omit<StreamMeta, "model" | "
 }
 
 interface StreamState {
+  turns: MeetingTurns;
+  /** The previously displayed answer to show again on a manual stop. */
+  returnTo: string | null;
+  stopping: boolean;
   // Current stream
   isStreaming: boolean;
   currentContent: string;
@@ -119,25 +122,21 @@ export function displayedAnswer(state: StreamState): AIResponse | null {
   return state.responseHistory.find((r) => r.id === id) ?? state.pinnedResponses.find((r) => r.id === id) ?? null;
 }
 
-/** Only completed answers advance a transcript window. Project the clock at
- * the click, retaining just identifiers and times while a decision queues. */
 export function requestClock(state: StreamState) {
-  const { isDiscarded } = state;
-  const entries = state.responseHistory.filter((r) => !r.origin?.previewId).map(({ requestId, requestedAt, timestamp, mode }) =>
-    ({ requestId, at: requestedAt ?? timestamp, mode }));
-  return (): LastUserRequests => {
-    if (!entries.length) return NO_USER_REQUESTS;
-    const last: LastUserRequests = { anyAt: null, byMode: {} };
-    for (const { requestId, at, mode } of entries) {
-      if (requestId && isDiscarded(requestId)) continue;
-      last.anyAt ??= at;
-      last.byMode[mode] ??= at;
-    }
-    return last;
-  };
+  return state.turns.clock();
+}
+
+function previousTab(state: StreamState): ResponseTab {
+  if (state.responseTab !== "current" || !state.returnTo) return state.responseTab;
+  const id = state.returnTo;
+  if (state.responseHistory.some((r) => r.id === id)) return `resp-${id}`;
+  if (state.pinnedResponses.some((r) => r.id === id)) return `pinned-${id}`;
+  return "current";
 }
 
 const IDLE_PROGRESS = {
+  returnTo: null,
+  stopping: false,
   phase: "idle" as StreamPhase,
   requestStartedAt: null,
   firstTokenAt: null,
@@ -148,13 +147,6 @@ const IDLE_PROGRESS = {
   requestAbout: null,
   requestOrigin: null,
 };
-
-/** Requests to drop when they end (automatic answers NexQ stopped). */
-const discarded = new Set<string>();
-
-/** Activity that arrived before its request's stream started, by request id. */
-const earlyActivity = new Map<string, SourceActivity[]>();
-const EARLY_ACTIVITY_KEPT = 16;
 
 type ActivityState = Pick<StreamState, "currentActivity" | "currentChips" | "currentNotices">;
 const NO_ACTIVITY: ActivityState = { currentActivity: [], currentChips: [], currentNotices: [] };
@@ -175,6 +167,7 @@ function withActivity(state: ActivityState, activity: SourceActivity): ActivityS
 }
 
 export const useStreamStore = create<StreamState>((set, get) => ({
+  turns: new MeetingTurns(),
   isStreaming: false,
   currentContent: "",
   _rawContent: "",
@@ -196,6 +189,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
 
   appendToken: (token) =>
     set((state) => {
+      if (!state.isStreaming || (state.streamRequestId && state.turns.discarded(state.streamRequestId))) return state;
       const raw = state._rawContent + token;
       const content = stripThinkTags(raw);
       const progress: Partial<StreamState> = {};
@@ -210,15 +204,11 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     }),
 
   setPending: (mode, requestId, sources, about, origin) => {
-    if (origin?.parentId && !origin.previewId) {
-      const { parentId } = origin;
-      const parent = get().responseHistory.find((r) => r.requestId === parentId)
-        ?? get().pinnedResponses.find((r) => r.requestId === parentId);
-      if (parent?.origin?.previewId) origin = { ...origin, previewId: parent.origin.previewId };
-    }
+    const state = get();
+    origin = state.turns.bind(origin);
     // A second press while one is running or still sending is refused by the
     // backend; it must not take over the first request's progress.
-    if (get().isStreaming || discarded.has(requestId)) return;
+    if (state.isStreaming || state.turns.closed(requestId) || state.turns.missingSubject(origin)) return;
     if (get().phase === "sending") {
       // A capture may finish preparing an already reserved request.
       if (get().pendingRequestId === requestId && origin) set({ requestOrigin: origin });
@@ -226,6 +216,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     }
     set({
       phase: "sending",
+      returnTo: displayedAnswer(state)?.id ?? null,
       pendingRequestId: requestId,
       requestSources: sources ?? null,
       requestAbout: about ?? null,
@@ -246,7 +237,9 @@ export const useStreamStore = create<StreamState>((set, get) => ({
 
   clearPending: (requestId) => {
     if (get().pendingRequestId !== requestId) return;
-    set({ ...IDLE_PROGRESS, currentMode: get().isStreaming ? get().currentMode : null });
+    const state = get();
+    state.turns.reject(requestId);
+    set({ ...IDLE_PROGRESS, currentMode: null, responseTab: previousTab(state) });
   },
 
   isRunning: (requestId) => {
@@ -254,51 +247,48 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     return state.pendingRequestId === requestId || (state.isStreaming && state.streamRequestId === requestId);
   },
 
-  canDispatch: (requestId) => get().pendingRequestId === requestId && !discarded.has(requestId),
+  canDispatch: (requestId) => {
+    const state = get();
+    return state.pendingRequestId === requestId && !state.stopping &&
+      !state.turns.closed(requestId) && !state.turns.missingSubject(state.requestOrigin);
+  },
 
   // The launcher mirrors streams requested by the overlay without its own click.
   canStart: (requestId) => {
     const state = get();
-    return !state.isStreaming && !discarded.has(requestId)
+    return !state.isStreaming && !state.stopping && !state.turns.closed(requestId)
       && (state.pendingRequestId === null || state.pendingRequestId === requestId);
   },
-  isDiscarded: (id) => discarded.has(id),
+  isDiscarded: (id) => get().turns.discarded(id),
   confirmPreview: (requestId) => set((state) => {
-    const confirm = (origin: LiveTurnOrigin) =>
-      origin.previewId === requestId ? { ...origin, previewId: undefined } : origin;
-    const commit = (r: AIResponse) => r.origin?.previewId === requestId ? { ...r, origin: confirm(r.origin) } : r;
+    state.turns.confirm(requestId);
+    const origin = state.requestOrigin;
     return {
-      requestOrigin: state.requestOrigin && confirm(state.requestOrigin),
-      responseHistory: state.responseHistory.map(commit),
-      pinnedResponses: state.pinnedResponses.map(commit),
+      ...state.turns.view(),
+      requestOrigin: origin?.previewId === requestId ? { ...origin, previewId: undefined } : origin,
     };
   }),
   discardRequest: (requestId) => {
-    discarded.add(requestId);
-    earlyActivity.delete(requestId);
     const state = get();
-    // Invalidate completed continuations too. They may still carry a withdrawn
-    // answer or image. Independent turns (and their pins) remain available.
-    const all = [...state.responseHistory, ...state.pinnedResponses];
-    const removed = new Set<string>();
-    let before: number;
-    do {
-      before = removed.size;
-      for (const { id, requestId: rid, origin } of all) {
-        if ((rid && discarded.has(rid)) || (origin?.parentId && discarded.has(origin.parentId))
-          || origin?.previewId === requestId) {
-          if (rid) discarded.add(rid);
-          removed.add(id);
-        }
-      }
-    } while (removed.size !== before);
-    if (!removed.size) return;
     const open = displayedAnswer(state);
+    state.turns.withdraw(requestId);
+    const active = state.pendingRequestId ?? state.streamRequestId;
+    const invalid = active && (active === requestId || state.turns.missingSubject(state.requestOrigin));
+    if (invalid) state.turns.reject(active);
+    const view = state.turns.view();
+    const lost = (id?: string | null) => !!id && !view.responseHistory.some((r) => r.id === id) &&
+      !view.pinnedResponses.some((r) => r.id === id);
     set({
-      responseHistory: state.responseHistory.filter((r) => !removed.has(r.id)),
-      pinnedResponses: state.pinnedResponses.filter((r) => !removed.has(r.id)),
-      ...(open && removed.has(open.id) ? { responseTab: "current" as const } : {}),
-      ...(state.currentId && removed.has(state.currentId)
+      ...view,
+      ...(lost(open?.id) ? { responseTab: "current" as const } : {}),
+      // The native task can still own the slot while its end is in flight.
+      // Release pixels and partial text immediately, retaining the dependency
+      // so that late tokens and the terminal event cannot publish this turn.
+      ...(invalid ? {
+        requestOrigin: state.requestOrigin && { ...state.requestOrigin, snapshot: undefined, question: undefined },
+        currentContent: "", _rawContent: "", currentSources: [], ...NO_ACTIVITY,
+      } : {}),
+      ...(lost(state.currentId)
         ? { currentId: null, currentContent: "", _rawContent: "", currentSources: [], ...NO_ACTIVITY }
         : {}),
     });
@@ -308,13 +298,13 @@ export const useStreamStore = create<StreamState>((set, get) => ({
 
   startStream: (mode, model, provider, details = {}) => {
     const state = get();
+    if (details.requestId && !state.canStart(details.requestId)) return;
     const fromClick =
       state.pendingRequestId !== null &&
       state.requestStartedAt !== null &&
       (details.requestId == null || details.requestId === state.pendingRequestId);
     // Lines about the sources that came before the start belong to this stream.
-    const early = details.requestId ? earlyActivity.get(details.requestId) ?? [] : [];
-    if (details.requestId) earlyActivity.delete(details.requestId);
+    const early = details.requestId ? state.turns.takeActivity(details.requestId) : [];
     let activity: ActivityState = NO_ACTIVITY;
     for (const a of early) activity = withActivity(activity, a);
     set({
@@ -329,6 +319,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       error: null,
       latencyMs: null,
       phase: "waiting",
+      returnTo: fromClick ? state.returnTo : displayedAnswer(state)?.id ?? null,
       requestStartedAt: fromClick ? state.requestStartedAt : Date.now(),
       firstTokenAt: null,
       pendingRequestId: null,
@@ -352,23 +343,17 @@ export const useStreamStore = create<StreamState>((set, get) => ({
   addActivity: (requestId, activity) => {
     if (!requestId) return;
     const state = get();
+    if (state.turns.closed(requestId)) return;
     if (state.isStreaming && state.streamRequestId === requestId) {
       set(withActivity(state, activity));
       return;
     }
-    // Its stream has not started (or is not this window's): hold it by request id.
-    const held = earlyActivity.get(requestId) ?? [];
-    earlyActivity.delete(requestId);
-    earlyActivity.set(requestId, [...held, activity]);
-    while (earlyActivity.size > EARLY_ACTIVITY_KEPT) {
-      const oldest = earlyActivity.keys().next().value;
-      if (oldest === undefined) break;
-      earlyActivity.delete(oldest);
-    }
+    state.turns.holdActivity(requestId, activity);
   },
 
   endStream: (latencyMs, cancelled = false, firstTokenMs) => {
     const state = get();
+    if (!state.isStreaming) return;
     // Strip <think> tags from the final stored content
     const content = stripThinkTags(state._rawContent);
     const now = Date.now();
@@ -395,24 +380,30 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     };
     // A stream stopped before any words is nothing to keep, nor is one NexQ
     // stopped and asked to drop.
-    const dropped = state.streamRequestId !== null && discarded.has(state.streamRequestId);
-    // A partial manual stop can still be read on screen and in the log.
-    // Never offer it to the next action as a completed turn.
-    const keep = !cancelled && !dropped && content.trim().length > 0;
-    if (!keep && state.streamRequestId) discarded.add(state.streamRequestId);
+    const dropped = (state.streamRequestId !== null && state.turns.discarded(state.streamRequestId))
+      || state.turns.missingSubject(state.requestOrigin);
+    const stopped = cancelled || state.stopping;
+    const keep = !stopped && !dropped && content.trim().length > 0 && state.turns.complete(response);
+    if (!keep && state.streamRequestId) state.turns.withdraw(state.streamRequestId);
 
-    set((s) => ({
+    set({
       isStreaming: false,
       currentContent: dropped ? "" : content,
       ...(dropped ? { _rawContent: "", currentSources: [], ...NO_ACTIVITY } : {}),
       latencyMs: keep ? latencyMs : null,
       ...IDLE_PROGRESS,
       currentId: keep ? response.id : null,
-      responseHistory: keep ? [response, ...s.responseHistory].slice(0, RESPONSE_HISTORY_CAP) : s.responseHistory,
-    }));
+      responseTab: stopped && !dropped ? previousTab(state) : state.responseTab,
+      ...state.turns.view(),
+    });
   },
 
-  setError: (error) => set({ error, isStreaming: false, ...IDLE_PROGRESS }),
+  setError: (error) => {
+    const state = get();
+    const id = state.streamRequestId ?? state.pendingRequestId;
+    if (id) state.turns.reject(id);
+    set({ error, isStreaming: false, ...IDLE_PROGRESS });
+  },
   clearCurrent: () =>
     set({
       currentContent: "",
@@ -430,27 +421,27 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     }),
 
   pinResponse: (id) => {
-    const state = get();
-    const response = state.responseHistory.find((r) => r.id === id);
-    if (response && !state.pinnedResponses.find((r) => r.id === id)) {
-      set({
-        pinnedResponses: [
-          ...state.pinnedResponses,
-          { ...response, pinned: true },
-        ],
-      });
-    }
+    const { turns, responseHistory } = get();
+    const response = responseHistory.find((r) => r.id === id);
+    if (!response) return;
+    turns.pin(response, true);
+    set(turns.view());
   },
 
-  unpinResponse: (id) =>
-    set((state) => ({
-      pinnedResponses: state.pinnedResponses.filter((r) => r.id !== id),
-    })),
+  unpinResponse: (id) => {
+    const { turns, pinnedResponses, responseTab } = get();
+    const response = pinnedResponses.find((r) => r.id === id);
+    if (!response) return;
+    turns.pin(response, false);
+    set({ ...turns.view(), ...(responseTab === "pinned-" + id ? { responseTab: "current" as const } : {}) });
+  },
 
   resetForMeeting: () => {
-    discarded.clear();
-    earlyActivity.clear();
-    get().clearCurrent();
-    set({ isStreaming: false, responseHistory: [], pinnedResponses: [] });
+    const turns = new MeetingTurns();
+    set({
+      turns, ...turns.view(), ...IDLE_PROGRESS, ...NO_ACTIVITY, isStreaming: false,
+      currentContent: "", _rawContent: "", currentId: null, currentMode: null,
+      currentModel: "", currentProvider: "", currentSources: [], latencyMs: null, error: null, responseTab: "current",
+    });
   },
 }));

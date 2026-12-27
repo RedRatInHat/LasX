@@ -314,7 +314,7 @@ impl SessionUsage {
     }
 }
 
-fn epoch_ms() -> u64 {
+pub(crate) fn epoch_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -572,8 +572,14 @@ impl LiveTarget {
     }
 }
 
+struct LiveTurn {
+    target: LiveTarget,
+    cancel: Arc<CancelToken>,
+    generation: u64,
+}
+
 pub struct AgentSessionManager {
-    live_target: Option<LiveTarget>,
+    live: Option<LiveTurn>,
     spawner: Arc<dyn SessionSpawner>,
     sink: Arc<dyn StatusSink>,
     /// Per-kind configuration and catalogs (efforts are clamped to the
@@ -589,10 +595,10 @@ pub struct AgentSessionManager {
     /// Bumped whenever a scope's sessions are taken out of service for a
     /// change of what they were started with (see [`AgentSessionManager::generation`]).
     /// Lock order: `entries`, then `scope_gen`.
-    scope_gen: Mutex<HashMap<SessionScope, u64>>,
+    scope_gen: Arc<Mutex<HashMap<SessionScope, u64>>>,
     /// Bumped when a scope's with-sources sessions are closed for a change of
     /// the sources (only with-sources keys see it). Same lock order.
-    sources_gen: Mutex<HashMap<SessionScope, u64>>,
+    sources_gen: Arc<Mutex<HashMap<SessionScope, u64>>>,
     cursors: Mutex<HashMap<SessionKey, Arc<AsyncMutex<DeltaCursor>>>>,
     usage: Mutex<HashMap<SessionScope, SessionUsage>>,
     shutting_down: AtomicBool,
@@ -612,14 +618,21 @@ pub type ClosedHook = Arc<dyn Fn(&SessionKey) + Send + Sync>;
 impl AgentSessionManager {
     /// The overlay owns the conversation. An isolated turn never mutates the
     /// replay, cursors or siblings of a long-running chat session.
-    pub(crate) fn isolated_turn(&self, target: LiveTarget) -> Self {
+    pub(crate) fn isolated_turn(&self, target: LiveTarget, cancel: Arc<CancelToken>, generation: u64) -> Self {
         let mut manager = Self::new(self.spawner.clone(), Arc::new(NoopStatusSink), self.settings.clone());
-        manager.live_target = Some(target);
+        // Dialogue is private. Revocation belongs to the meeting and must be
+        // visible through spawn, preload, and the final transport handoff.
+        manager.scope_gen = self.scope_gen.clone();
+        manager.sources_gen = self.sources_gen.clone();
+        manager.live = Some(LiveTurn { target, cancel, generation });
         manager
     }
 
     fn check_target(&self, key: &SessionKey) -> Result<(), AgentError> {
-        if self.live_target.as_ref().is_some_and(|t| !t.current(&self.settings, key.tier)) {
+        if self.live.as_ref().is_some_and(|turn| {
+            turn.cancel.is_cancelled() || turn.generation != self.generation_for(key)
+                || !turn.target.current(&self.settings, key.tier)
+        }) {
             return Err(AgentError::CancelledBeforeSend);
         }
         Ok(())
@@ -631,15 +644,15 @@ impl AgentSessionManager {
         settings: Arc<CliSettings>,
     ) -> Self {
         Self {
-            live_target: None,
+            live: None,
             spawner,
             sink,
             settings,
             entries: Mutex::new(HashMap::new()),
             spawn_locks: Mutex::new(HashMap::new()),
             retiring: Mutex::new(Vec::new()),
-            scope_gen: Mutex::new(HashMap::new()),
-            sources_gen: Mutex::new(HashMap::new()),
+            scope_gen: Arc::default(),
+            sources_gen: Arc::default(),
             cursors: Mutex::new(HashMap::new()),
             usage: Mutex::new(HashMap::new()),
             shutting_down: AtomicBool::new(false),
@@ -768,7 +781,7 @@ impl AgentSessionManager {
         expected: Option<u64>,
     ) -> Result<Arc<dyn SessionHandle>, AgentError> {
         let overrides = overrides.filter(|o| *o != SessionOverride::default());
-        let pinned_kind = self.live_target.as_ref().map(|t| t.kind)
+        let pinned_kind = self.live.as_ref().map(|t| t.target.kind)
             .or_else(|| overrides.as_ref().and_then(|o| o.kind));
         let lock = self.spawn_lock(key);
         let _spawning = lock.lock().await;
@@ -821,7 +834,7 @@ impl AgentSessionManager {
         loop {
             attempts += 1;
             self.check_target(key)?;
-            let (model, effort, thinking) = if let Some(bound) = &self.live_target {
+            let (model, effort, thinking) = if let Some(LiveTurn { target: bound, .. }) = &self.live {
                 (bound.model.model.clone(), bound.model.effort.clone(), kind.supports_thinking_toggle() && bound.thinking)
             } else {
                 let cfg = self.settings.config(kind);
@@ -861,6 +874,10 @@ impl AgentSessionManager {
                 return Err(error);
             }
             for message in &init.preload {
+                if let Err(error) = self.check_target(key) {
+                    handle.close().await;
+                    return Err(error);
+                }
                 if let Err(e) = handle.append_context(message).await {
                     handle.close().await;
                     self.emit(key, SessionState::Error, &model, Some(TurnError::of(&e)));
@@ -1008,17 +1025,19 @@ impl AgentSessionManager {
             })
         };
         self.check_target(key)?;
+        if cancel.is_cancelled() {
+            return Err(AgentError::CancelledBeforeSend);
+        }
         let mut result = handle.ask_with_images(prompt, images, on_delta, cancel).await;
 
         if let Ok(done) = &mut result {
             done.latency_ms = started.elapsed().as_millis() as u64;
             done.first_text_ms = first_text.get().copied();
-            self.usage
-                .lock()
-                .unwrap()
-                .entry(key.scope.clone())
-                .or_default()
-                .add_turn(done, started_at_ms);
+            // A private live turn, including a direct agent, settles once at
+            // the common meeting boundary, not in its short-lived process.
+            if self.live.is_none() {
+                self.record_usage(&key.scope, done, started_at_ms);
+            }
         }
         turn.outcome = match &result {
             Ok(_) => TurnOutcome::Succeeded,
@@ -1400,6 +1419,10 @@ impl AgentSessionManager {
         self.emit(key, SessionState::Closed, &entry.handle.model(), None);
         self.notify_closed(key);
         Some(entry.handle)
+    }
+
+    pub(crate) fn record_usage(&self, scope: &SessionScope, turn: &TurnResult, started_at_ms: u64) {
+        self.usage.lock().unwrap().entry(scope.clone()).or_default().add_turn(turn, started_at_ms);
     }
 
     /// Cumulative usage of `scope` across tiers and restarts.

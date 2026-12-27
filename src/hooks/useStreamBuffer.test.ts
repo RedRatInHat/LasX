@@ -117,6 +117,45 @@ describe("useStreamBuffer", () => {
     expect(useStreamStore.getState().responseHistory).toHaveLength(success ? 1 : 0);
   });
 
+  it("commits exactly once across all orderings of start, token, end, cancel and failure", () => {
+    const stream = useStreamStore.getState;
+    const question = useQuestionStore.getState;
+    const permutations = (left: string[]): string[][] => !left.length ? [[]] :
+      left.flatMap((item, index) => permutations(left.filter((_, i) => i !== index)).map(rest => [item, ...rest]));
+    const orders = permutations(["start", "token", "ok", "stop", "fail"]);
+    expect(orders).toHaveLength(120);
+    const hook = renderHook(() => useStreamBuffer());
+    try {
+      for (const [index, order] of orders.entries()) {
+        const id = String(index);
+        const event = { request_id: id, latency_ms: 10, token: "valid", mode: "Assist", message: "failure" };
+        act(() => {
+          stream().resetForMeeting();
+          question().clear();
+          stream().setPending("Assist", id, undefined, undefined, { meetingId: "m1" });
+          question().beginAnswer({ text: "Why?", source: "Them", timestamp_ms: 1, confidence: 1 }, "s", id);
+          for (const step of order) {
+            // An old window can send the same request id from a different meeting.
+            handlers.end({ ...event, meeting_id: "elsewhere", cancelled: true });
+            handlers.token({ ...event, meeting_id: "elsewhere", token: "foreign" });
+            if (step === "ok" || step === "stop") handlers.end({ ...event, cancelled: step === "stop" });
+            else handlers[step === "fail" ? "error" : step](event);
+          }
+        });
+        // Independent oracle: a complete response needs a start and a token
+        // before the first terminal. Nothing after that terminal can change it.
+        const expected = order.slice(0, 3).join() === "start,token,ok";
+        expect(stream().responseHistory.map(row => row.content), order.join()).toEqual(expected ? ["valid"] : []);
+        expect(stream().isRunning(id)).toBe(false);
+        expect(stream().canStart(id)).toBe(false);
+        expect(question().questions[0].assisted).toBe(expected);
+        expect(question().questions[0].pendingId).toBeUndefined();
+      }
+    } finally {
+      hook.unmount();
+    }
+  });
+
   it("shows only the stream whose start it accepted", async () => {
     renderHook(() => useStreamBuffer());
     await waitFor(() => expect(handlers.end).toBeDefined());

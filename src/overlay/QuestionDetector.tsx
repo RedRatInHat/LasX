@@ -5,7 +5,7 @@ import { useElementSize, NARROW_CARD_PX } from "./useElementSize";
 import { HelpCircle, Sparkles, Check, Clock, X } from "lucide-react";
 import { onQuestionDetected, onTranscriptFinal, onTranscriptUpdate } from "../lib/events";
 import { runUserAction } from "../lib/userAction";
-import { beginLiveRequest, LiveRequestError, type LiveRequest } from "../lib/liveRequest";
+import { beginLiveRequest, LiveRequestError, meetingGuard, type LiveRequest } from "../lib/liveRequest";
 import {
   isRefused, answerRunning, autoAnswerRunning, decideTurnStep, inTurn, logAutoAnswer, submitManual, sameQuestion, questionRevision,
   stopAutoAnswer,
@@ -121,33 +121,49 @@ function startAutoAnswer(
   logAutoAnswer(early ? "early" : "started", detail);
 }
 
+/** Event and timer callbacks have no command caller to report failures to.
+ * A failed stop keeps its original native owner until the terminal event.
+ * Don't retry or report the failure against a replacement meeting. */
+function queueReaction(step: () => void | Promise<void>) {
+  const current = meetingGuard();
+  void inTurn(() => current() ? step() : undefined).catch(() => {
+    if (current()) logAutoAnswer("held", "automatic decision failed");
+  });
+}
+
 /** Auto-Answer for a line that carries the provider's turn signal. */
 async function onTurnSignal(request: LiveRequest, seg: TranscriptSegment, signalAt: number) {
-  if (!seg.turn || !useAIActionsStore.getState().configs.globalDefaults.autoTrigger) return;
-  if (!request.isCurrent() || (request.agent && seg.turn !== "end")) return;
+  if (!seg.turn || !request.sameMeeting()) return;
+  // Capability changes can prevent new work, never the withdrawal of a
+  // preview owned by this segment under a previous mode.
+  const canStart = () => request.isCurrent() && useAIActionsStore.getState().configs.globalDefaults.autoTrigger;
+  if (seg.turn === "eager_end" && (request.agent || !canStart())) return;
   const store = useQuestionStore.getState();
   const sentence = lastSentence(seg.text);
   const question = sentence && looksLikeQuestion(sentence) ? sentence : null;
-  const current = store.autoAnswer;
+  const current = store.answerFor(seg.id) ?? null;
+  if (!current && !canStart()) return;
+  if (seg.turn === "eager_end" && current && !current.early) return;
   if (seg.turn === "end" && question && !store.claimFinal(seg.id, questionRevision(question))) return;
   const step = decideTurnStep(seg.turn, seg.id, question, current);
   if (step.kind === "none") return;
   if (step.kind === "confirm") {
     if (current) {
       useStreamStore.getState().confirmPreview(current.requestId);
-      store.setAutoAnswer({ ...current, early: false });
+      store.confirmAnswer(current);
     }
     logAutoAnswer("kept");
     return;
   }
-  // The early answer was premature: it gives way.
-  if (current && (step.kind === "withdraw" || step.replaces)) {
-    store.setAutoAnswer(null);
+  // A corrected final replaces its own earlier revision, even when the
+  // first one arrived as a final rather than a tentative signal.
+  if (current && (step.kind === "withdraw" || !sameQuestion(current.question, step.question))) {
+    store.releaseAnswer(current);
     if (step.kind === "withdraw") store.holdBack(seg.id, current.question);
     logAutoAnswer("withdrawn");
     await stopAutoAnswer(current);
   }
-  if (step.kind === "answer") {
+  if (step.kind === "answer" && canStart()) {
     // The line as the store has it (its speaker settled), else the event's own copy.
     const stored = useTranscriptStore.getState().segments.find((s) => s.id === seg.id) ?? seg;
     const q = { text: step.question, confidence: 0.9, timestamp_ms: seg.timestamp_ms, source: seg.speaker, speakerKey: askerKeyOf(stored) };
@@ -185,7 +201,7 @@ export function QuestionDetector() {
   useEffect(() => {
     const p = onQuestionDetected((event) => {
       if (isOtherParty(event.source)) {
-        addQuestion({ ...event, speakerKey: event.speaker_tag ? remoteSpeakerId(event.speaker_tag) : null });
+        addQuestion({ ...event, speakerKey: event.speaker_tag ? remoteSpeakerId(event.speaker_tag) : null }, event.segment_id);
       }
     });
     return () => { p.then((u) => u()); };
@@ -194,13 +210,12 @@ export function QuestionDetector() {
   // Providers that detect turns (Cartesia, Deepgram Flux): answer on their
   // "done", or early on "probably done", instead of waiting for quiet.
   useEffect(() => {
-    if (!autoTrigger) return;
     const onLine = ({ segment }: TranscriptUpdateEvent) => {
       if (!segment.turn || !isOtherParty(segment.speaker)) return;
       useQuestionStore.getState().markTurnLine(segment.id);
       const at = Date.now();
       const request = beginLiveRequest("Assist");
-      void inTurn(() => onTurnSignal(request, segment, at));
+      queueReaction(() => onTurnSignal(request, segment, at));
     };
     const updates = onTranscriptUpdate(onLine);
     const finals = onTranscriptFinal(onLine);
@@ -208,7 +223,7 @@ export function QuestionDetector() {
       updates.then((u) => u());
       finals.then((u) => u());
     };
-  }, [autoTrigger]);
+  }, []);
 
   useEffect(() => {
     const store = useQuestionStore.getState();
@@ -218,16 +233,17 @@ export function QuestionDetector() {
       if (!isOtherParty(seg.speaker)) continue;
       const sentence = lastSentence(seg.text);
       if (sentence && looksLikeQuestion(sentence)) {
+        if (!store.isTurnLine(seg.id) && store.hasFinal(seg.id, questionRevision(sentence))) continue;
         addQuestion({ text: sentence, confidence: 0.8, timestamp_ms: seg.timestamp_ms, source: seg.speaker, speakerKey: askerKeyOf(seg) }, seg.id);
         // The line grew into another question after Auto-Answer answered it:
         // that answer was for an incomplete question and gives way. (Lines
         // with turn signals are handled on those signals.)
-        const ref = store.autoAnswer;
-        if (autoTrigger && ref && ref.segmentId === seg.id && !sameQuestion(ref.question, sentence) && !store.isTurnLine(seg.id)) {
-          store.setAutoAnswer(null);
+        const ref = store.answerFor(seg.id);
+        if (ref && !sameQuestion(ref.question, sentence) && !store.isTurnLine(seg.id)) {
+          store.releaseAnswer(ref);
           store.reviseLine(seg.id, sentence);
           logAutoAnswer("withdrawn");
-          if (!ref.agent) void inTurn(() => stopAutoAnswer(ref));
+          queueReaction(() => stopAutoAnswer(ref));
         }
       }
     }
@@ -279,11 +295,12 @@ export function QuestionDetector() {
     // The timer may have fired but still be waiting in the decision queue.
     // More speech cancels that decision too, even within the same meeting.
     let cancelled = false;
-    const timer = setTimeout(() => void inTurn(() => {
+    const timer = setTimeout(() => queueReaction(() => {
       if (cancelled || !request.isCurrent()) return;
       const store = useQuestionStore.getState();
       const q = store.questions[0];
-      if (!q || q.assisted || q.pendingId || q.heldBack) return;
+      if (!q || q.assisted || q.pendingId || q.heldBack || store.isTurnLine(q.segmentId)) return;
+      if (q.segmentId && !store.claimFinal(q.segmentId, questionRevision(q.text))) return;
       startAutoAnswer(request, q, q.segmentId, false, "after the quiet wait");
     }), AUTO_TRIGGER_DELAY_MS);
     return () => {

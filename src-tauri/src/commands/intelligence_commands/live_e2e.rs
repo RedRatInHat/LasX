@@ -1,9 +1,10 @@
-//! Run alone with two short synthetic Russian questions, CUDA and a signed-in
-//! subscription profile. The meeting exists only in memory. No audio, account
-//! data, model output or real meeting history is written by this test.
+//! Run alone with synthetic Russian questions, CUDA and a signed-in
+//! subscription profile. Uses a fresh test database under the process test
+//! root. No audio, account data, answers or real meeting history are saved.
 use super::*;
+use crate::commands::{audio_commands::publish_line, meeting_commands as meetings};
 use crate::llm::{cli_agent::profile, provider::StreamTokenPayload, LLMRouter};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Mutex, time::Duration};
 use tauri::{Listener, Manager};
 
@@ -13,20 +14,19 @@ fn cuda_to_codex_live_meeting() {
     let root = PathBuf::from(std::env::var_os("NEXQ_TEST_PROFILE_ROOT").unwrap());
     profile::init(&root, &json!({"codex_cli":{"isolated_profile":true}}));
     let speech = crate::stt::gigaam::dual_cuda_transcripts();
-    let question = &speech[1];
+    let question = &speech[1].text;
     assert!(!question.trim().is_empty());
     let mut state = AppState::new();
+    state.database = Some(Arc::new(Mutex::new(
+        crate::db::DatabaseManager::new(
+            crate::app_paths::data_dir().join(uuid::Uuid::new_v4().to_string()),
+        )
+        .unwrap(),
+    )));
     state.intelligence = Some(Arc::new(Mutex::new(IntelligenceEngine::new())));
     state.context = Some(Arc::new(Mutex::new(crate::context::ContextManager::new())));
-    *state.live_meeting.lock().unwrap() = Some(crate::state::LiveMeeting {
-        id: "fixture".into(),
-        start_ms: 1_700_000_000_000,
-    });
     let kind = CliAgentKind::Codex;
-    let mut llm = LLMRouter::new();
-    llm.set_provider(serde_json::from_value(json!({"provider_type":kind.provider_id()})).unwrap())
-        .unwrap();
-    state.llm = Some(Arc::new(Mutex::new(llm)));
+    state.llm = Some(Arc::new(Mutex::new(LLMRouter::new())));
     state.cli_settings.set_active(kind);
     let mut cfg = state.cli_settings.config(kind);
     cfg.fast_model = std::env::var("NEXQ_TEST_FAST").unwrap();
@@ -44,14 +44,91 @@ fn cuda_to_codex_live_meeting() {
         let token: StreamTokenPayload = serde_json::from_str(e.payload()).unwrap();
         listener.lock().unwrap().push(token);
     });
-    let transcript =
-        json!([{"id":"speech","text":question,"speaker":"Them","timestamp_ms":154000}]).to_string();
-    let mut history = json!({"meetingId":"fixture","turns":[]});
+    let ends = Arc::new(Mutex::new(Vec::new()));
+    let listener = ends.clone();
+    app.listen("llm_stream_end", move |e| {
+        let end: StreamEndPayload = serde_json::from_str(e.payload()).unwrap();
+        listener.lock().unwrap().push(end);
+    });
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let listener = lines.clone();
+    app.listen("transcript_final", move |e| {
+        let line: Value = serde_json::from_str(e.payload()).unwrap();
+        listener.lock().unwrap().push(line);
+    });
+    let sent = Arc::new(tokio::sync::Notify::new());
+    let wake = sent.clone();
+    app.listen("llm_stream_start", move |e| {
+        let start: Value = serde_json::from_str(e.payload()).unwrap();
+        if start["request_id"] == "stop" {
+            wake.notify_one();
+        }
+    });
+    let state = || app.state::<AppState>();
+    let handle = || app.handle().clone();
+    let start = || async {
+        meetings::start_meeting(
+            Some("Synthetic".into()),
+            None,
+            None,
+            None,
+            state(),
+            handle(),
+        )
+        .await
+        .unwrap();
+        meetings::get_live_meeting_id(state()).unwrap()
+    };
+    let engine_text = || {
+        state()
+            .intelligence
+            .as_ref()
+            .unwrap()
+            .lock()
+            .unwrap()
+            .get_all_transcript()
+    };
+
     tauri::async_runtime::block_on(async {
-        for (mode, id) in [("Assist", "a"), ("Shorten", "b")] {
+        let meeting = start().await;
+        let owner = state().begin_capture(&meeting).unwrap();
+        for (i, side) in ["You", "Them"].iter().enumerate() {
+            publish_line(
+                app.handle(),
+                &owner,
+                side,
+                &format!("speech-{i}"),
+                &speech[i],
+            );
+        }
+        let rows = std::mem::take(&mut *lines.lock().unwrap());
+        assert_eq!(rows.len(), 2);
+        for (i, row) in rows.iter().enumerate() {
+            assert_eq!(row["meeting_id"], meeting);
+            assert_eq!(row["capture_id"], owner.capture_id.unwrap());
+            assert_eq!(row["segment"]["speaker"], ["You", "Them"][i]);
+            assert_eq!(row["segment"]["text"], speech[i].text);
+            assert_eq!(row["segment"]["timestamp_ms"], speech[i].timestamp_ms);
+        }
+        assert!(engine_text().contains(question));
+        let transcript = json!([rows[0]["segment"], rows[1]["segment"]]).to_string();
+        let mut history = json!({"meetingId":meeting,"turns":[]});
+        state()
+            .llm
+            .as_ref()
+            .unwrap()
+            .lock()
+            .unwrap()
+            .set_provider(
+                serde_json::from_value(json!({"provider_type":kind.provider_id()})).unwrap(),
+            )
+            .unwrap();
+        let usage =
+            || crate::commands::claude_cli_commands::get_live_agent_usage(meeting.clone(), state());
+        for (mode, id) in [("Assist", "a"), ("Shorten", "b"), ("Assist", "stop")] {
             let tier = crate::llm::cli_agent::manager::tier_for(
                 mode,
-                &SessionScope::Live("fixture".into()),
+                &SessionScope::Live(meeting.clone()),
                 &cfg,
             );
             let (selected, effort) = cfg.model_for(tier);
@@ -62,45 +139,117 @@ fn cuda_to_codex_live_meeting() {
                 thinking: cfg.thinking_for(tier),
                 listed: None,
             };
-            tokio::time::timeout(
-                Duration::from_secs(100),
-                generate_assist(
-                    mode.into(),
-                    None,
-                    Some(transcript.clone()),
-                    Some(id.into()),
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    Some(serde_json::from_value(history).unwrap()),
-                    None,
-                    Some(target),
-                    None,
-                    None,
-                    None,
-                    None,
-                    app.handle().clone(),
-                    app.state::<AppState>(),
-                ),
-            )
+            let generate = generate_assist(
+                mode.into(),
+                None,
+                Some(transcript.clone()),
+                Some(id.into()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(serde_json::from_value(history.clone()).unwrap()),
+                None,
+                Some(target),
+                None,
+                None,
+                None,
+                None,
+                handle(),
+                state(),
+            );
+            let result = tokio::time::timeout(Duration::from_secs(100), async {
+                tokio::pin!(generate);
+                if id == "stop" {
+                    tokio::select! {
+                        biased;
+                        _ = sent.notified() => {},
+                        early = &mut generate => panic!("no live stream before stop: {:?}", early.err().map(|e| e.code)),
+                    }
+                    for _ in 0..2 {
+                        cancel_generation(
+                            Some(id.into()),
+                            Some(meeting.clone()),
+                            handle(),
+                            state(),
+                        )
+                        .await
+                        .unwrap();
+                    }
+                }
+                generate.await
+            })
             .await
-            .unwrap()
             .unwrap();
+            if let Err(error) = result {
+                assert!(
+                    id == "stop" && error.code == "ai.cancelled",
+                    "generation failed: {}",
+                    error.code
+                );
+            }
+            let events = std::mem::take(&mut *ends.lock().unwrap());
+            assert_eq!(events.len(), 1, "exactly one terminal per request");
+            assert_eq!(events[0].meeting_id.as_deref(), Some(meeting.as_str()));
+            assert_eq!(events[0].request_id.as_deref(), Some(id));
+            assert_eq!(events[0].cancelled, id == "stop");
             let mut answer = String::new();
             for token in tokens.lock().unwrap().drain(..) {
-                assert_eq!(token.meeting_id.as_deref(), Some("fixture"));
+                assert_eq!(token.meeting_id.as_deref(), Some(meeting.as_str()));
                 assert_eq!(token.request_id.as_deref(), Some(id));
                 answer.push_str(&token.token);
             }
-            assert!(!answer.trim().is_empty());
+            let totals = usage();
+            assert_eq!(totals.requests, if id == "a" { 1 } else { 2 });
+            if id != "stop" {
+                assert!(!answer.trim().is_empty());
+                history["subjectId"] = json!(id);
+                // LiveDialogue is newest first, just like the overlay's branch.
+                history["turns"].as_array_mut().unwrap().insert(
+                    0,
+                    json!({"requestId":id,"question":question,"answer":answer,"hadImages":false}),
+                );
+            }
             println!(
-                "NexQ-E2E {mode}: {} answer characters, owner and request verified",
-                answer.chars().count()
+                "NexQ-E2E {mode}: cancelled={}, {} chars, {} requests, {} input, {} output",
+                events[0].cancelled,
+                answer.chars().count(),
+                totals.requests,
+                totals.input_tokens,
+                totals.output_tokens
             );
-            history = json!({"meetingId":"fixture","subjectId":id,
-                "turns":[{"requestId":id,"question":question,"answer":answer,"hadImages":false}]});
         }
+        meetings::end_meeting(meeting.clone(), state(), handle())
+            .await
+            .unwrap();
+        let other = start().await;
+        assert_ne!(meeting, other);
+        let next = state().begin_capture(&other).unwrap();
+        assert!(meetings::end_meeting(meeting, state(), handle())
+            .await
+            .is_err());
+        publish_line(app.handle(), &owner, "Them", "delayed", &speech[1]);
+        assert!(lines.lock().unwrap().is_empty());
+        assert!(engine_text().trim().is_empty());
+        assert_eq!(
+            state()
+                .agent_sessions
+                .usage(&SessionScope::Live(other.clone()))
+                .requests,
+            0
+        );
+        publish_line(app.handle(), &next, "Them", "current", &speech[0]);
+        assert_eq!(lines.lock().unwrap().len(), 1);
+        assert_eq!(lines.lock().unwrap()[0]["meeting_id"], other);
+        assert!(engine_text().contains(&speech[0].text));
+        assert!(ends.lock().unwrap().is_empty());
+        assert!(tokens.lock().unwrap().is_empty());
+        meetings::end_meeting(other, state(), handle())
+            .await
+            .unwrap();
+        println!(
+            "NexQ-E2E old speech and stale end rejected, next meeting receives its own speech"
+        );
     });
 }

@@ -39,10 +39,6 @@ impl Protected {
         protected.credentials.extend(crate::llm::cli_agent::profile::protected_directories(
             &crate::app_paths::data_dir(),
         ));
-        // `CODEX_HOME` moves Codex's sign-in (auth.json); protect it too.
-        if let Some(codex_home) = std::env::var_os("CODEX_HOME").filter(|d| !d.is_empty()) {
-            protected.credentials.push(PathBuf::from(codex_home));
-        }
         protected
     }
 
@@ -99,25 +95,7 @@ pub fn folder_problem_with(path: &Path, protected: &Protected) -> Option<UserErr
 /// its nearest existing ancestor otherwise) and no `\\?\` prefix. `lower` also
 /// lowercases it on Windows, for comparing.
 fn resolve(path: &Path, lower: bool) -> PathBuf {
-    let mut rest: Vec<std::ffi::OsString> = Vec::new();
-    let mut cur = path.to_path_buf();
-    let mut full = loop {
-        match std::fs::canonicalize(&cur) {
-            Ok(real) => break real,
-            Err(_) => match (cur.parent().map(Path::to_path_buf), cur.file_name()) {
-                (Some(parent), Some(name)) => {
-                    rest.push(name.to_os_string());
-                    cur = parent;
-                }
-                // No ancestor exists: what is left of the path (a root, or a
-                // `..`) is the base, and `rest` goes back on top of it.
-                _ => break cur,
-            },
-        }
-    };
-    for name in rest.iter().rev() {
-        full.push(name);
-    }
+    let full = crate::app_paths::resolved_path(path);
     let text = full.to_string_lossy().into_owned();
     let text = text.strip_prefix(r"\\?\").unwrap_or(&text).to_string();
     PathBuf::from(if lower && cfg!(windows) { text.to_lowercase() } else { text })

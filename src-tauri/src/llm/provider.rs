@@ -1,5 +1,5 @@
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -81,11 +81,18 @@ pub struct CancelToken {
     /// Bound on foreground admission. Never infer ownership from the meeting
     /// that happens to be open when an asynchronous event is emitted.
     meeting_id: Option<String>,
-    flag: AtomicBool,
+    // The winning transition is irrevocable. Emitting its notification is
+    // separate because explicit stop and provider shutdown race each other.
+    outcome: AtomicU8,
+    reported: AtomicBool,
     notify: Notify,
 }
 
 impl CancelToken {
+    const ACTIVE: u8 = 0;
+    const STOPPED: u8 = 1;
+    const FINISHED: u8 = 2;
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -100,12 +107,35 @@ impl CancelToken {
 
     /// Fires the token and wakes every task currently awaiting `cancelled()`.
     pub fn cancel(&self) {
-        self.flag.store(true, Ordering::SeqCst);
-        self.notify.notify_waiters();
+        if self.transition(Self::STOPPED) {
+            self.notify.notify_waiters();
+        }
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.flag.load(Ordering::SeqCst)
+        self.outcome.load(Ordering::Acquire) == Self::STOPPED
+    }
+
+    fn transition(&self, next: u8) -> bool {
+        self.outcome.compare_exchange(Self::ACTIVE, next, Ordering::AcqRel, Ordering::Acquire).is_ok()
+    }
+
+    pub(crate) fn try_finish(&self) -> bool {
+        self.transition(Self::FINISHED)
+    }
+
+    pub(crate) fn report_cancel(&self) -> bool {
+        self.is_cancelled() && !self.reported.swap(true, Ordering::AcqRel)
+    }
+
+    // A CLI turn reserves FINISHED before crediting usage. Other providers
+    // settle here. Background calls may share a token for several operations.
+    pub(crate) fn report_finish(&self) -> bool {
+        if self.owner().is_none() {
+            return !self.is_cancelled();
+        }
+        self.try_finish();
+        !self.is_cancelled() && !self.reported.swap(true, Ordering::AcqRel)
     }
 
     /// Resolves once the token is cancelled; immediately if it already is.
@@ -236,7 +266,7 @@ pub fn emit_end_with_usage(
     latency_ms: u64,
     usage: Option<StreamUsage>,
 ) {
-    if params.silent || is_cancelled(params) {
+    if params.silent || params.cancel.as_ref().is_some_and(|token| !token.report_finish()) {
         return;
     }
     let _ = app.emit(
@@ -283,7 +313,7 @@ pub fn emit_thinking(app: &AppHandle, params: &GenerationParams) {
 /// caller gets the error from the returned `Result`).
 pub fn emit_error(app: &AppHandle, params: &GenerationParams, message: &str) {
     // A stopped stream already got its cancelled end event; no error on top of it.
-    if params.silent || is_cancelled(params) {
+    if params.silent || params.cancel.as_ref().is_some_and(|token| !token.report_finish()) {
         return;
     }
     let _ = app.emit(

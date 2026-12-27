@@ -1544,6 +1544,7 @@ mod tests {
         ("meeting_commands", "end_meeting", Exempt("ends the meeting's own sessions itself")),
         ("meeting_commands", "list_meetings", Read),
         ("meeting_commands", "get_meeting", Read),
+        ("meeting_commands", "get_live_meeting_id", Read),
         ("meeting_commands", "delete_meeting", Must),
         ("meeting_commands", "search_meetings", Read),
         ("meeting_commands", "rename_meeting", Exempt("the meeting's own title")),

@@ -265,7 +265,7 @@ const CUMULATIVE: Array<Exclude<keyof SessionUsage, "last_latency_ms" | "last_re
  * not summed: the larger snapshot per field is the latest one. The "last
  * request" fields come from the snapshot that saw the latest request.
  */
-export function scopeUsage(list: AgentSessionStatus[]): SessionUsage {
+export function scopeUsage(list: AgentSessionStatus[], latest?: SessionUsage): SessionUsage {
   return list.reduce<SessionUsage>((acc, s) => {
     const u = { ...EMPTY_USAGE, ...s.usage };
     const next = { ...acc };
@@ -275,7 +275,7 @@ export function scopeUsage(list: AgentSessionStatus[]): SessionUsage {
       next.last_latency_ms = u.last_latency_ms;
     }
     return next;
-  }, { ...EMPTY_USAGE });
+  }, { ...EMPTY_USAGE, ...latest });
 }
 
 /** Text fallback for a limit error when the backend sent no `error_kind`. */

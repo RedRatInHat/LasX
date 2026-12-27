@@ -1,6 +1,7 @@
 import i18n from "../i18n";
 import { useConfigStore } from "../stores/configStore";
-import { useMeetingStore } from "../stores/meetingStore";
+import { meetingGuard, useMeetingStore } from "../stores/meetingStore";
+export { meetingGuard } from "../stores/meetingStore";
 import { displayedAnswer, requestClock, useStreamStore } from "../stores/streamStore";
 import { isCliAgent, resolveListedModel } from "./cliAgents";
 import { DEFAULT_CONTEXT_SCOPE } from "./contextScope";
@@ -13,6 +14,8 @@ import type { LiveDialogue, LiveTurnOrigin } from "./types";
 export interface LiveHistory {
   meetingId?: string;
   turns: LiveDialogue["turns"];
+  /** The user selected a history entry rather than following the live conversation. */
+  selected?: boolean;
   snapshot?: LiveTurnOrigin["snapshot"];
 }
 
@@ -23,37 +26,29 @@ export function selectLiveHistory(mode: string, automatic = false): LiveHistory 
   }
   const state = useStreamStore.getState();
   const open = automatic ? null : displayedAnswer(state);
-  const selected = !automatic && (targetsAnswer(mode) || state.responseTab !== "current");
-  // A background question follows the live conversation, never a tab being browsed.
-  const head = selected ? open : state.responseHistory.find((r) => !r.origin?.previewId) ?? null;
+  const selected = !automatic && state.responseTab !== "current";
+  // Selecting a head and selecting the depth are independent decisions. No
+  // manual continuation can borrow the pixels of an answer behind another tab.
+  const useSubject = !automatic && (selected || usesDisplayedContext(mode));
+  const head = useSubject ? open : state.turns.confirmedHead();
+  if (head?.origin?.meetingId !== meetingId) return { meetingId, turns: [] };
   const turns: LiveHistory["turns"] = [];
-  let node = head;
-  while (node && turns.length < (selected ? 1 : 4)) {
-    const { origin, content, requestId } = node;
-    if (origin?.meetingId !== meetingId || !content.trim()) break;
+  for (const row of state.turns.branch(head, targetsAnswer(mode))) {
+    const { origin, content, requestId } = row;
+    if (origin?.meetingId !== meetingId || !content.trim() || (automatic && origin.previewId)) break;
     turns.push({
       requestId, question: origin.question, answer: content, hadImages: !!origin.snapshot,
       ...(origin.withSources ? { withSources: true } : {}),
     });
-    if (!origin.parentId) break;
-    const parent = origin.parentId;
-    node = state.responseHistory.find((r) => r.requestId === parent)
-      ?? state.pinnedResponses.find((r) => r.requestId === parent) ?? null;
   }
-  const snapshot = usesDisplayedContext(mode) && open && head === open && turns.length
-    ? open.origin?.snapshot : undefined;
-  return { meetingId, turns, snapshot };
+  const snapshot = open === head && usesDisplayedContext(mode) && turns.length
+    ? head.origin.snapshot : undefined;
+  return { meetingId, turns, snapshot, selected };
 }
 
 export interface AskDraft {
   history: LiveHistory;
   fromHistory: boolean;
-}
-
-/** Only the originating meeting may consume the result or restore a draft. */
-export function meetingGuard(history?: LiveHistory) {
-  const id = history ? history.meetingId : useMeetingStore.getState().activeMeeting?.id;
-  return () => useMeetingStore.getState().activeMeeting?.id === id;
 }
 
 export class LiveRequestError extends Error {}

@@ -488,7 +488,7 @@ pub(crate) fn note_sources_failure(app: &AppHandle, key: &SessionKey, reason: &s
 /// clears or renews the cooldown).
 fn retry_sources_key(app: &AppHandle, key: SessionKey) {
     let state = app.state::<AppState>();
-    state.meeting_sessions.clear_sources(&key.scope);
+    state.meeting_sessions.forget_record(&key);
     match key.scope.clone() {
         SessionScope::Live(_) => {
             start_session_in_background(app, key.clone(), move |state| live_session_record_for(state, &key, &[], None))
@@ -527,10 +527,18 @@ pub(crate) fn restart_sources_sessions(app: &AppHandle) {
             scopes.push(scope);
         }
     }
+    // A request may have read the old settings just before registering
+    // its cancellation token, even if no warm source session exists yet.
+    let live = state.live_meeting.lock().ok().and_then(|m| m.as_ref().map(|m| m.id.clone()));
+    if let Some(id) = &live {
+        let scope = SessionScope::Live(id.clone());
+        if !scopes.contains(&scope) {
+            scopes.push(scope);
+        }
+    }
     for scope in &scopes {
         state.meeting_sessions.clear_sources(scope);
     }
-    let live = state.live_meeting.lock().ok().and_then(|m| m.as_ref().map(|m| m.id.clone()));
     let rewarm = live.filter(|id| {
         let held = held_sources(&state, &runtime::for_meeting(&state, id).scope);
         routing::cli_agent_is_active(&state) && (held.folders || held.servers)
@@ -752,12 +760,23 @@ pub async fn save_meeting_ai_interactions(
 }
 
 #[command]
+pub fn get_live_meeting_id(state: State<'_, AppState>) -> Option<String> {
+    state.live_meeting.lock().ok()?.as_ref().map(|m| m.id.clone())
+}
+
+#[command]
 pub async fn start_meeting(
     title: Option<String>,
+    system_prompt: Option<String>,
+    standard_team_meeting: Option<bool>,
     workspace_id: Option<String>,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<String, UserError> {
+    let _transition = state.meeting_transition.lock().await;
+    if state.live_meeting.lock().map_err(|_| UserError::busy())?.is_some() {
+        return Err(UserError::busy());
+    }
     // Before anything starts (audio, recording): no database, no meeting, and a
     // sentence that says why. The page calls this before it opens the microphone.
     let db = state.database.as_ref().ok_or_else(|| match &state.db_problem {
@@ -793,6 +812,14 @@ pub async fn start_meeting(
     // meetings otherwise, leaking the previous meeting's transcript into
     // the first AI call of the new meeting.
     drop(db); // release DB lock before acquiring other locks
+
+    // Publish the prompt only for an admitted start, before opening its CLI
+    // session. A competing or failed start cannot replace another live prompt.
+    *state.active_scenario.write().map_err(|_| UserError::busy())? = crate::state::ActiveScenario {
+        system_prompt: system_prompt.unwrap_or_default(),
+        standard_team_meeting: standard_team_meeting.unwrap_or(false),
+        ..Default::default()
+    };
     // A voice note still being recorded is saved now. Off this thread: saving it takes the
     // database, and a start holding the note's lock may be opening the microphone.
     let note_app = app.clone();
@@ -812,7 +839,7 @@ pub async fn start_meeting(
     }
 
     // Live Claude session: start the Fast session now so the first request
-    // finds it warm (the frontend pushes the scenario before this call).
+    // finds it warm (the scenario is already bound to this start).
     let start_ms = chrono::DateTime::parse_from_rfc3339(&meeting.start_time)
         .map(|t| t.timestamp_millis())
         .unwrap_or_else(|_| chrono::Utc::now().timestamp_millis());
@@ -820,6 +847,7 @@ pub async fn start_meeting(
         *live = Some(LiveMeeting {
             id: meeting.id.clone(),
             start_ms,
+            capture: None,
         });
     }
     // Notes and brief start by themselves where the user turned them on for every meeting.
@@ -909,6 +937,9 @@ pub async fn end_meeting(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), UserError> {
+    let _transition = state.meeting_transition.lock().await;
+    // A delayed end(A) cannot clear the tools, devices or status of B.
+    state.detach_meeting(&meeting_id)?;
     state.meeting_active.store(false, Ordering::SeqCst);
     // A voice note kept after a failure can be retried again: its card comes back.
     let note_app = app.clone();
@@ -917,11 +948,6 @@ pub async fn end_meeting(
     state.screen_picker.cancel();
     #[cfg(windows)]
     super::assist_capture::clear_outline(&app);
-    if let Ok(mut live) = state.live_meeting.lock() {
-        if live.as_ref().map(|m| m.id == meeting_id).unwrap_or(true) {
-            *live = None;
-        }
-    }
     close_scope_in_background(&state, SessionScope::Live(meeting_id.clone()));
     // The live transcript chunks belong to the meeting that just ended: no later
     // request may search them, and they are not kept.

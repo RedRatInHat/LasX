@@ -14,11 +14,13 @@ vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 const ipc = vi.hoisted(() => ({
   cliAgentStatus: vi.fn(),
   getAgentSessions: vi.fn(),
+  getLiveAgentUsage: vi.fn(),
 }));
 vi.mock("../lib/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/ipc")>()),
   cliAgentStatus: (kind: string) => ipc.cliAgentStatus(kind),
   getAgentSessions: () => ipc.getAgentSessions(),
+  getLiveAgentUsage: () => ipc.getLiveAgentUsage(),
 }));
 
 import { AgentStatusChip } from "./AgentStatusChip";
@@ -57,6 +59,7 @@ function cardText(): string {
 beforeEach(() => {
   resetAgentStoreForTests();
   ipc.getAgentSessions.mockResolvedValue([]);
+  ipc.getLiveAgentUsage.mockResolvedValue(EMPTY_USAGE);
   ipc.cliAgentStatus.mockResolvedValue({
     installed: true,
     binary_path: "claude",
@@ -117,6 +120,13 @@ describe("AgentStatusChip", () => {
     expect(tip).toContain("in 12,345 · out 678");
     expect(tip).toContain("≈ $0.12 estimate, included in your subscription");
     expect(tip).toContain("Haiku · Low · thinking off");
+  });
+
+  it("shows usage even when the private agent has no pooled session", async () => {
+    ipc.getLiveAgentUsage.mockResolvedValue({ ...EMPTY_USAGE, requests: 7 });
+    render(<AgentStatusChip />);
+    await act(async () => {});
+    expect(cardText()).toMatch(/Requests this meeting\s*7/);
   });
 
   it("hover card shows login, thinking per tier, requests, last request and averages", async () => {

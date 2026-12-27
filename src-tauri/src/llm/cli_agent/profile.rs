@@ -13,14 +13,69 @@ use std::{
 pub struct Profile {
     pub directory: PathBuf,
     pub isolated: bool,
+    // Never accept a directory from the UI or serialize the user's default home.
+    #[serde(skip)]
+    default_home: PathBuf,
 }
 
 // Only an adapter may declare how its CLI selects a profile. No executable,
 // path or environment variable name is taken from frontend input.
-fn home_key(kind: CliAgentKind) -> Option<&'static str> {
+struct Home {
+    env: &'static str,
+    default_folder: &'static str,
+}
+
+fn home_spec(kind: CliAgentKind) -> Option<Home> {
     match kind {
-        CliAgentKind::Codex => Some("CODEX_HOME"),
+        CliAgentKind::Codex => Some(Home {
+            env: "CODEX_HOME",
+            default_folder: ".codex",
+        }),
         _ => None,
+    }
+}
+
+impl Home {
+    fn resolve(&self) -> PathBuf {
+        let path = std::env::var_os(self.env)
+            .filter(|d| !d.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                let user = std::env::var_os("USERPROFILE")
+                    .or_else(|| std::env::var_os("HOME"))
+                    .unwrap_or_default();
+                PathBuf::from(user).join(self.default_folder)
+            });
+        // Child processes may run in a different working directory.
+        std::path::absolute(&path).unwrap_or(path)
+    }
+}
+
+impl Profile {
+    fn home(&self) -> &Path {
+        if self.isolated {
+            &self.directory
+        } else {
+            &self.default_home
+        }
+    }
+
+    fn slot(&self) -> &'static str {
+        if self.isolated {
+            "isolated"
+        } else {
+            "default"
+        }
+    }
+
+    fn identity(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let path = crate::app_paths::resolved_path(self.home());
+        let digest = Sha256::digest(path.as_os_str().as_encoded_bytes());
+        // The adapter is the outer namespace. A slot alone cannot identify
+        // user-selected homes, including a different CODEX_HOME on restart.
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        format!("{}-{hex}", self.slot())
     }
 }
 
@@ -31,13 +86,14 @@ fn profiles(root: &Path, saved: &serde_json::Value) -> Profiles {
     CliAgentKind::ALL
         .into_iter()
         .filter_map(|kind| {
-            home_key(kind)?;
+            let spec = home_spec(kind)?;
             let id = kind.provider_id();
             let name = id.trim_end_matches("_cli");
             Some((
                 kind,
                 Profile {
                     directory: root.join(format!("{name}-nexq")),
+                    default_home: spec.resolve(),
                     isolated: saved[id]["isolated_profile"].as_bool() == Some(true),
                 },
             ))
@@ -66,30 +122,63 @@ fn activate(
     profile: &Profile,
 ) -> Result<(), &'static str> {
     let id = kind.provider_id();
-    let slot = if profile.isolated {
-        "isolated"
-    } else {
-        "default"
-    };
-    let previous = match settings["cliProfileSlots"][id]["active"].as_str() {
-        // An upgrade adopts the already selected profile. New switches always
-        // have an explicit owner, even when the requested profile is empty.
-        None if settings["cliProfileSlots"][id].is_null() => slot,
-        Some("default") => "default",
-        Some("isolated") => "isolated",
+    let slot = profile.slot();
+    let owner = profile.identity();
+    let archive = &mut settings["cliProfileSlots"][id];
+    if archive.is_null() {
+        *archive = serde_json::json!({});
+    }
+    let archive = archive
+        .as_object_mut()
+        .ok_or("Invalid CLI profile archive")?;
+    let previous = match (archive.get("active"), archive.get("owner")) {
+        (None, None) => "unassigned".to_owned(),
+        (Some(active), Some(saved)) if matches!(active.as_str(), Some("isolated" | "default")) => {
+            let key = saved.as_str().ok_or("Invalid CLI profile identity")?;
+            if key.starts_with(&format!("{}-", active.as_str().unwrap())) {
+                key.to_owned()
+            } else {
+                // A downgrade changed the active slot outside this version.
+                "unassigned".to_owned()
+            }
+        }
+        // Only a labelled built-in home has a known owner on upgrade.
+        // An older default slot cannot attest to its effective directory.
+        (Some(active), None) if active == "isolated" => Profile {
+            isolated: true,
+            ..profile.clone()
+        }
+        .identity(),
+        (Some(active), None) if active == "default" => {
+            if let Some(saved) = archive.remove("isolated") {
+                archive.insert(
+                    Profile {
+                        isolated: true,
+                        ..profile.clone()
+                    }
+                    .identity(),
+                    saved,
+                );
+            }
+            "unassigned".to_owned()
+        }
         _ => return Err("Invalid CLI profile identity"),
     };
-    if previous != slot {
-        let mut restored = settings["cliProfileSlots"][id]
-            .as_object_mut()
-            .ok_or("Invalid CLI profile archive")?
-            .remove(slot)
+    if previous != owner {
+        let mut restored = archive
+            .remove(&owner)
             .unwrap_or_else(|| serde_json::json!({}));
         if !restored.is_object() {
             return Err("Invalid CLI profile slot");
         }
         let mut parked = serde_json::json!({});
+        let had_config = !settings["cliAgentConfigs"][id].is_null();
         for &field in PROFILE_FIELDS {
+            // An absent map allows the frontend to migrate other adapters'
+            // legacy settings. Project only data owned by this adapter.
+            if settings[field].is_null() && restored.get(field).is_none() {
+                continue;
+            }
             let map = &mut settings[field];
             if map.is_null() {
                 *map = serde_json::json!({});
@@ -102,18 +191,25 @@ fn activate(
                 map.insert(id.to_owned(), value.take());
             }
         }
-        settings["cliProfileSlots"][id][previous] = parked;
-        let config = &mut settings["cliAgentConfigs"][id];
-        if !(config.is_object() || config.is_null()) {
-            return Err("Invalid CLI profile config");
+        if !parked.as_object().unwrap().is_empty() {
+            settings["cliProfileSlots"][id][previous] = parked;
         }
-        config["isolated_profile"] = profile.isolated.into();
-        let fast = config["fast_model"].as_str().unwrap_or_default().to_owned();
+        if profile.isolated || had_config || !settings["cliAgentConfigs"][id].is_null() {
+            let config = &mut settings["cliAgentConfigs"][id];
+            if !(config.is_object() || config.is_null()) {
+                return Err("Invalid CLI profile config");
+            }
+            config["isolated_profile"] = profile.isolated.into();
+        }
         if settings["llmProvider"] == id {
-            settings["llmModel"] = fast.into();
+            let model = settings["cliAgentConfigs"][id]["fast_model"]
+                .as_str()
+                .unwrap_or_default();
+            settings["llmModel"] = model.to_owned().into();
         }
     }
     settings["cliProfileSlots"][id]["active"] = slot.into();
+    settings["cliProfileSlots"][id]["owner"] = owner.into();
     Ok(())
 }
 
@@ -156,9 +252,12 @@ pub fn startup<R: tauri::Runtime>(
 }
 
 pub(crate) fn protected_directories(root: &Path) -> impl Iterator<Item = PathBuf> {
-    profiles(root, &serde_json::Value::Null)
+    ACTIVE
+        .get()
+        .cloned()
+        .unwrap_or_else(|| profiles(root, &serde_json::Value::Null))
         .into_values()
-        .map(|p| p.directory)
+        .flat_map(|p| [p.directory, p.default_home])
 }
 
 pub fn current(kind: CliAgentKind) -> Option<Profile> {
@@ -166,7 +265,9 @@ pub fn current(kind: CliAgentKind) -> Option<Profile> {
 }
 
 pub fn directory(kind: CliAgentKind) -> Option<PathBuf> {
-    current(kind).filter(|p| p.isolated).map(|p| p.directory)
+    current(kind)
+        .map(|p| p.home().to_owned())
+        .or_else(|| home_spec(kind).map(|spec| spec.resolve()))
 }
 
 fn apply_home(cmd: &mut Command, key: &str, home: &Path) -> std::io::Result<()> {
@@ -176,8 +277,12 @@ fn apply_home(cmd: &mut Command, key: &str, home: &Path) -> std::io::Result<()> 
 }
 
 pub fn apply(kind: CliAgentKind, cmd: &mut Command) -> std::io::Result<()> {
-    if let (Some(key), Some(home)) = (home_key(kind), directory(kind)) {
-        apply_home(cmd, key, &home)?;
+    if let (Some(spec), Some(profile)) = (home_spec(kind), current(kind)) {
+        if profile.isolated {
+            apply_home(cmd, spec.env, profile.home())?;
+        } else {
+            cmd.env(spec.env, profile.home());
+        }
     }
     Ok(())
 }
@@ -223,7 +328,9 @@ mod tests {
     fn restart_projects_only_the_active_profiles_grants_catalog_and_config() {
         let kind = CliAgentKind::Codex;
         let id = kind.provider_id();
+        let default = profiles(Path::new("profiles"), &json!({}))[&kind].identity();
         let mut data = json!({
+            "cliProfileSlots":{"codex_cli":{"active":"default","owner":default}},
             "llmProvider": id, "llmModel": "main",
             "cliAgentConfigs": {"codex_cli":{"fast_model":"main"},"claude_cli":{"fast_model":"other"}},
             "liveAgentPreferences":{"codex_cli":{"mode":"autonomous","permission":"full","folder":"folder"}},
@@ -266,6 +373,7 @@ mod tests {
     fn an_existing_isolated_installation_is_adopted_once_and_never_seeds_the_default_slot() {
         let kind = CliAgentKind::Codex;
         let mut settings = json!({
+            "cliProfileSlots":{"codex_cli":{"active":"isolated"}},
             "cliAgentConfigs":{"codex_cli":{"isolated_profile":true,"fast_model":"local"}},
             "liveAgentPreferences":{"codex_cli":{"mode":"assistant","permission":"inherit"}}
         });
@@ -289,6 +397,80 @@ mod tests {
             settings["cliAgentConfigs"]["codex_cli"]["fast_model"],
             "local"
         );
+    }
+
+    #[test]
+    fn unused_adapter_does_not_shadow_legacy_settings_for_a_different_cli() {
+        let kind = CliAgentKind::Codex;
+        let mut data = json!({"claudeCliConfig":{"fast_model":"other"},"llmProvider":"claude_cli"});
+        let set = profiles(Path::new("root"), &data["cliAgentConfigs"]);
+        for _ in 0..2 {
+            activate(&mut data, kind, &set[&kind]).unwrap();
+            assert_eq!(data["claudeCliConfig"]["fast_model"], "other");
+            for field in PROFILE_FIELDS {
+                assert!(data.get(field).is_none(), "unexpected new key: {field}");
+            }
+        }
+    }
+
+    #[test]
+    fn unowned_settings_cannot_authorize_a_new_profile_on_upgrade() {
+        let kind = CliAgentKind::Codex;
+        for slots in [json!(null), json!({"active":"default"})] {
+            for isolated in [true, false] {
+                let mut settings = json!({
+                    "cliProfileSlots":{"codex_cli": slots},
+                    "cliAgentConfigs":{"codex_cli":{"isolated_profile":isolated,"fast_model":"old"}},
+                    "liveAgentPreferences":{"codex_cli":{"mode":"autonomous","permission":"full","folder":"old"}},
+                    "cliAgentModels":{"codex_cli":[{"value":"old"}]}
+                });
+                let set = profiles(Path::new("root"), &settings["cliAgentConfigs"]);
+                activate(&mut settings, kind, &set[&kind]).unwrap();
+                assert!(settings["liveAgentPreferences"]["codex_cli"].is_null());
+                assert!(settings["cliAgentModels"]["codex_cli"].is_null());
+                assert!(settings["cliAgentConfigs"]["codex_cli"]["fast_model"].is_null());
+                assert_eq!(
+                    settings["cliProfileSlots"]["codex_cli"]["unassigned"]["liveAgentPreferences"]
+                        ["permission"],
+                    "full"
+                );
+                assert_eq!(
+                    settings["cliAgentConfigs"]["codex_cli"]["isolated_profile"],
+                    isolated
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn settings_follow_the_actual_home_through_arbitrary_restarts() {
+        let kind = CliAgentKind::Codex;
+        let id = kind.provider_id();
+        let mut settings = json!({"llmProvider":id});
+        let mut written = HashMap::new();
+        let mut seed = 24601u32;
+        for step in 1..=500 {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let n = (seed >> 12) % 5;
+            let profile = Profile {
+                directory: PathBuf::from("app/codex-nexq"),
+                isolated: n == 0,
+                default_home: PathBuf::from(format!("profiles/{n}")),
+            };
+            activate(&mut settings, kind, &profile).unwrap();
+            let expected = written.get(&n).cloned().unwrap_or(serde_json::Value::Null);
+            assert_eq!(settings["liveAgentPreferences"][id]["folder"], expected);
+            assert_eq!(settings["cliAgentModels"][id][0]["value"], expected);
+            assert_eq!(settings["cliAgentConfigs"][id]["fast_model"], expected);
+            if seed & 1 != 0 {
+                let tag = json!(format!("owner-{n}-{step}"));
+                settings["liveAgentPreferences"][id] =
+                    json!({"mode":"autonomous","permission":"full","folder":tag});
+                settings["cliAgentModels"][id] = json!([{"value":tag}]);
+                settings["cliAgentConfigs"][id]["fast_model"] = tag.clone();
+                written.insert(n, tag);
+            }
+        }
     }
 
     #[tokio::test]

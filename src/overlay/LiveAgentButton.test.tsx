@@ -10,7 +10,7 @@ import { runYourAction } from "../lib/autoAnswer";
 import { runUserAction } from "../lib/userAction";
 import { useLiveAgent, voiceTask, type AgentCapabilities } from "../lib/liveAgent";
 import { useMeetingStore } from "../stores/meetingStore";
-import type { Meeting, TranscriptSegment } from "../lib/types";
+import type { IntelligenceMode, Meeting, TranscriptSegment } from "../lib/types";
 
 let caps: AgentCapabilities | null;
 const persisted = vi.hoisted(() => new Map<string, unknown>());
@@ -35,9 +35,13 @@ beforeEach(() => {
     if (cmd === "live_agent_capabilities") return caps;
     if (cmd === "generate_assist") {
       calls.push(args as Record<string, unknown>);
-      // This IPC mock has no event bus producer. Release its pending slot
-      // before testing the next action, as a completed generation would.
-      useStreamStore.getState().clearPending((args as { requestId: string }).requestId);
+      // Model a successful completion. Clearing a pending request alone
+      // now models an actual cancellation before stream start.
+      const { mode, requestId } = args as { mode: IntelligenceMode; requestId: string };
+      const stream = useStreamStore.getState();
+      stream.startStream(mode, "test", "codex_cli", { requestId });
+      stream.appendToken("ok");
+      stream.endStream(10);
     }
     return null;
   }, { shouldMockEvents: true });
@@ -45,7 +49,7 @@ beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
   persisted.clear();
   useConfigStore.setState({ llmProvider: "codex_cli", _loaded: true, liveAgentPreferences: {} });
-  useStreamStore.setState(useStreamStore.getInitialState());
+  useStreamStore.getState().resetForMeeting();
   useTranscriptStore.setState({ segments: [] });
   calls.length = 0;
 });
@@ -61,7 +65,7 @@ describe("live access in the overlay", () => {
     const view = render(<LiveAgentButton meetingId="m" online remember />);
     await runYourAction("AskQuestion", "interview");
     expect(calls[0]).not.toHaveProperty("agent");
-    useStreamStore.setState(useStreamStore.getInitialState());
+    useStreamStore.getState().resetForMeeting();
     await choose("Autonomous");
     expect(screen.getByText(/without prompting/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Enable full access" }));

@@ -79,6 +79,7 @@ import type {
   TrayState,
   UpdateInfo,
   AgentSessionStatus,
+  SessionUsage,
   ClaudeCliConfig,
   ClaudeCliStatus,
   ClaudeModelInfo,
@@ -103,17 +104,19 @@ export async function listAudioDevices(): Promise<AudioDeviceList> {
 
 export async function startCapture(
   micDeviceId: string,
-  systemDeviceId: string
+  systemDeviceId: string,
+  meetingId: string,
 ): Promise<void> {
   return invoke("start_capture", {
+    meetingId,
     micDeviceId,
     systemDeviceId,
   });
 }
 
 /** `keepRecording`: a device change mid-meeting; the recording continues after the restart. */
-export async function stopCapture(keepRecording = false): Promise<void> {
-  return invoke("stop_capture", { keepRecording });
+export async function stopCapture(meetingId: string, keepRecording = false): Promise<void> {
+  return invoke("stop_capture", { meetingId, keepRecording });
 }
 
 export async function getAudioLevel(): Promise<string> {
@@ -182,11 +185,12 @@ export async function getAudioSessions(): Promise<AudioSessionInfo[]> {
 export async function startCapturePerParty(
   youConfig: PartyAudioConfig,
   themConfig: PartyAudioConfig,
-  options: { skipYouStt?: boolean } = {}
+  options: { meetingId: string; skipYouStt?: boolean }
 ): Promise<void> {
   return invoke("start_capture_per_party", {
     youConfig: JSON.stringify(youConfig),
     themConfig: JSON.stringify(themConfig),
+    meetingId: options.meetingId,
     skipYouStt: options.skipYouStt ?? false,
   });
 }
@@ -201,11 +205,12 @@ export async function startCapturePerParty(
 export async function setPartyLanguage(
   party: "you" | "them",
   config: PartyAudioConfig,
-  options: { skipYouStt?: boolean } = {}
+  options: { meetingId: string; skipYouStt?: boolean }
 ): Promise<boolean> {
   return invoke<boolean>("set_party_language", {
     party,
     config: JSON.stringify(config),
+    meetingId: options.meetingId,
     skipYouStt: options.skipYouStt ?? false,
   });
 }
@@ -519,13 +524,15 @@ export async function setContextWindowSeconds(seconds: number): Promise<void> {
 }
 
 export async function pushTranscript(
+  meetingId: string,
+  segmentId: string,
   text: string,
   speaker: string,
   timestampMs: number,
   isFinal: boolean,
   speakerTag?: string
 ): Promise<void> {
-  return invoke("push_transcript", { text, speaker, timestampMs, isFinal, ...(speakerTag ? { speakerTag } : {}) });
+  return invoke("push_transcript", { meetingId, segmentId, text, speaker, timestampMs, isFinal, ...(speakerTag ? { speakerTag } : {}) });
 }
 
 // == IPC: Action Configs ==
@@ -596,8 +603,9 @@ export async function hasApiKey(provider: string): Promise<boolean> {
 export async function startMeeting(
   title?: string,
   workspaceId?: string,
+  scenario?: { systemPrompt: string; standardTeamMeeting: boolean },
 ): Promise<Meeting> {
-  const result = await invoke<string>("start_meeting", { title, ...(workspaceId ? { workspaceId } : {}) });
+  const result = await invoke<string>("start_meeting", { title, ...(workspaceId ? { workspaceId } : {}), ...scenario });
   return JSON.parse(result);
 }
 
@@ -752,16 +760,12 @@ export async function updateMeetingMode(meetingId: string, audioMode: string, ai
 
 // == IPC: Scenario-Aware Intelligence ==
 
-/**
- * `standardTeamMeeting`: the unedited built-in Team Meeting. Its prompt is still stored (a Claude session uses it),
- * but a stateless answer does not put it above the action's prompt.
- */
-export async function setActiveScenario(systemPrompt: string, standardTeamMeeting = false): Promise<void> {
-  return invoke("set_active_scenario", { systemPrompt, standardTeamMeeting });
+export async function getLiveMeetingId(): Promise<string | null> {
+  return invoke("get_live_meeting_id");
 }
 
-export async function updateSpeakerContext(speakerContext: string): Promise<void> {
-  return invoke("update_speaker_context", { speakerContext });
+export async function updateSpeakerContext(meetingId: string, speakerContext: string): Promise<void> {
+  return invoke("update_speaker_context", { meetingId, speakerContext });
 }
 
 // == IPC: Whisper Dual-Pass Config ==
@@ -1572,6 +1576,10 @@ export async function openCliLoginTerminal(kind: CliAgentKind): Promise<void> {
 /** Status of every open CLI agent session. */
 export async function getAgentSessions(): Promise<AgentSessionStatus[]> {
   return invoke<AgentSessionStatus[]>("get_agent_sessions");
+}
+
+export async function getLiveAgentUsage(meetingId: string): Promise<SessionUsage> {
+  return invoke<SessionUsage>("get_live_agent_usage", { meetingId });
 }
 
 /** Open a visible terminal running `claude` so the user can log in. */

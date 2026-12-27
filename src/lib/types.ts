@@ -361,8 +361,9 @@ export interface StreamSource {
  * Never spread this object into IPC, logs, saved interactions or the text dialogue. */
 export interface LiveTurnOrigin {
   meetingId: string;
-  /** Immutable request ID of the turn being continued, independent of the visible tab. */
+  /** Preceding context. It becomes a dependency only for actions on that subject. */
   parentId?: string;
+  dependsOnParent?: boolean;
   /** A tentative turn and any derivations only become part of the live conversation on confirmation. */
   previewId?: string;
   withSources?: boolean;
@@ -1156,7 +1157,13 @@ export interface StreamState {
 
 // == IPC EVENT PAYLOAD TYPES ==
 
-export interface TranscriptUpdateEvent {
+export interface SpeechOwner {
+  meeting_id: string;
+  /** Native generation. Web Speech has its own recognizer lifetime. */
+  capture_id?: number;
+}
+
+export interface TranscriptUpdateEvent extends SpeechOwner {
   segment: TranscriptSegment;
 }
 
@@ -1378,7 +1385,7 @@ export interface ResolvedScope {
   label: string;
 }
 
-export type QuestionDetectedEvent = DetectedQuestion;
+export type QuestionDetectedEvent = DetectedQuestion & SpeechOwner & { segment_id?: string };
 
 export interface AudioLevelEvent {
   source: AudioSource;

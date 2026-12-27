@@ -36,7 +36,7 @@ use crate::sources::config::SourceToggles;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 /// Context documents up to this many tokens are preloaded into a live
@@ -475,26 +475,86 @@ impl SessionRecord {
     }
 }
 
+/// Publication of a generation and revocation of its outstanding requests
+/// happen under the same lock. Temporary CLI processes have no pooled record
+/// to remove, but are governed by exactly the same scope.
+#[derive(Default)]
+struct ScopeLifetime {
+    closed: u64,
+    sources: u64,
+    active: Vec<(bool, Weak<CancelToken>)>,
+}
+
+impl ScopeLifetime {
+    fn revoke(&mut self, sources_only: bool) {
+        self.active.retain(|(uses_sources, weak)| {
+            let Some(token) = weak.upgrade() else { return false };
+            if sources_only && !uses_sources {
+                return true;
+            }
+            token.cancel();
+            false
+        });
+    }
+}
+
 /// [`SessionRecord`]s of the open meeting sessions, plus a per-scope epoch
 /// bumped on every close so background work started before a close can tell
 /// it is stale.
 #[derive(Default)]
 pub struct MeetingSessions {
     /// Lock order: `epochs`, then `records`.
-    epochs: Mutex<HashMap<SessionScope, u64>>,
+    epochs: Mutex<HashMap<SessionScope, ScopeLifetime>>,
     records: Mutex<HashMap<SessionKey, SessionRecord>>,
     /// Whether the latest answer of each scope came from a with-sources
     /// session: Shorten and FollowUp follow it.
     last_answer_sources: Mutex<HashMap<SessionScope, bool>>,
-    /// Bumped by `clear_sources`; a with-sources record built before it is
-    /// refused by `insert_if_current`.
-    sources_epochs: Mutex<HashMap<SessionScope, u64>>,
 }
 
 impl MeetingSessions {
-    /// How many times the sources of `scope` were cleared.
     pub fn sources_epoch(&self, scope: &SessionScope) -> u64 {
-        self.sources_epochs.lock().unwrap().get(scope).copied().unwrap_or(0)
+        self.epochs.lock().unwrap().get(scope).map_or(0, |s| s.sources)
+    }
+
+    /// Bind the token before retrieval, including for transient processes
+    /// that own no entry in the warm pool. On a concurrent close, either the
+    /// registration fails or that close will wake the token.
+    pub(crate) fn bind_turn(
+        &self, scope: &SessionScope, epoch: u64, sources: Option<u64>, cancel: &Arc<CancelToken>,
+    ) -> bool {
+        let mut epochs = self.epochs.lock().unwrap();
+        let entry = epochs.entry(scope.clone()).or_default();
+        let wrong_owner = cancel.owner().is_some_and(|id| !matches!(scope, SessionScope::Live(m) if id == m));
+        if wrong_owner || cancel.is_cancelled() || entry.closed != epoch || sources.is_some_and(|version| version != entry.sources) {
+            return false;
+        }
+        entry.active.retain(|(_, token)| token.strong_count() > 0);
+        entry.active.push((sources.is_some(), Arc::downgrade(cancel)));
+        true
+    }
+
+    /// Serialize an accepted live completion with revocation. No awaiting,
+    /// IPC or provider code runs here, just the accounting write.
+    pub(crate) fn finish_turn(
+        &self, scope: &SessionScope, epoch: u64, cancel: &CancelToken, credit: impl FnOnce(),
+    ) -> bool {
+        let mut epochs = self.epochs.lock().unwrap();
+        let Some(owner) = epochs.get_mut(scope) else { return false };
+        let Some(index) = owner.active.iter().position(|(_, weak)| std::ptr::eq(weak.as_ptr(), cancel)) else {
+            return false;
+        };
+        if owner.closed != epoch || !cancel.try_finish() {
+            return false;
+        }
+        owner.active.swap_remove(index);
+        credit();
+        true
+    }
+
+    /// Retry one failed warm session. Its failure is not a change of access
+    /// to the meeting's sources, and cannot revoke another ongoing task.
+    pub(crate) fn forget_record(&self, key: &SessionKey) {
+        self.records.lock().unwrap().remove(key);
     }
 
     /// The generation `key`'s record was built under.
@@ -525,7 +585,7 @@ impl MeetingSessions {
 
     /// How many times `scope` was closed.
     pub fn epoch(&self, scope: &SessionScope) -> u64 {
-        self.epochs.lock().unwrap().get(scope).copied().unwrap_or(0)
+        self.epochs.lock().unwrap().get(scope).map_or(0, |s| s.closed)
     }
 
     /// For background starts: if `scope` was not closed since `epoch`, record
@@ -540,13 +600,14 @@ impl MeetingSessions {
     /// a with-sources record built before the sources were last cleared.
     pub fn insert_checked(&self, key: SessionKey, record: SessionRecord, epoch: u64, current: Option<u64>) -> bool {
         let epochs = self.epochs.lock().unwrap();
-        if epochs.get(&key.scope).copied().unwrap_or(0) != epoch {
+        let owner = epochs.get(&key.scope);
+        if owner.map_or(0, |s| s.closed) != epoch {
             return false;
         }
         if current.is_some_and(|g| g != record.generation) {
             return false;
         }
-        if key.with_sources && record.sources_epoch != self.sources_epoch(&key.scope) {
+        if key.with_sources && record.sources_epoch != owner.map_or(0, |s| s.sources) {
             return false;
         }
         self.records.lock().unwrap().entry(key).or_insert(record);
@@ -612,7 +673,9 @@ impl MeetingSessions {
     /// Forget every tier of `scope` (meeting ended / meeting view left).
     pub fn remove_scope(&self, scope: &SessionScope) {
         let mut epochs = self.epochs.lock().unwrap();
-        *epochs.entry(scope.clone()).or_insert(0) += 1;
+        let entry = epochs.entry(scope.clone()).or_default();
+        entry.closed += 1;
+        entry.revoke(false);
         self.records.lock().unwrap().retain(|key, _| key.scope != *scope);
         self.last_answer_sources.lock().unwrap().remove(scope);
     }
@@ -621,7 +684,10 @@ impl MeetingSessions {
     /// settings): the next request builds them again from the new settings.
     /// Plain records and the scope's epoch stay.
     pub fn clear_sources(&self, scope: &SessionScope) {
-        *self.sources_epochs.lock().unwrap().entry(scope.clone()).or_insert(0) += 1;
+        let mut epochs = self.epochs.lock().unwrap();
+        let entry = epochs.entry(scope.clone()).or_default();
+        entry.sources += 1;
+        entry.revoke(true);
         self.records
             .lock()
             .unwrap()
@@ -636,7 +702,7 @@ impl MeetingSessions {
         scopes
     }
 
-    /// Every scope that has a with-sources record.
+    /// Scopes with either a pooled source record or an isolated source turn.
     pub fn scopes_with_sources(&self) -> Vec<SessionScope> {
         let mut scopes: Vec<SessionScope> = self
             .records
@@ -646,6 +712,12 @@ impl MeetingSessions {
             .filter(|key| key.with_sources)
             .map(|key| key.scope.clone())
             .collect();
+        let epochs = self.epochs.lock().unwrap();
+        for (scope, entry) in epochs.iter() {
+            if entry.active.iter().any(|(sources, token)| *sources && token.strong_count() > 0) {
+                scopes.push(scope.clone());
+            }
+        }
         scopes.sort();
         scopes.dedup();
         scopes
@@ -934,6 +1006,12 @@ pub async fn ask_meeting_session(
                     inner(token)
                 })
             };
+            // The report callback and the cursor await may both have invalidated
+            // the request. Don't rely on every adapter to check before its first write.
+            if cancel.is_cancelled() || generation != manager.generation_for(key) {
+                *cursor = before;
+                return Err(AgentError::CancelledBeforeSend);
+            }
             let result = manager
                 .ask_with_images(key, &text, images, on_delta, cancel.clone())
                 .await;
@@ -973,6 +1051,13 @@ pub async fn ask_meeting_session(
             return Err(AskFailure::Closed);
         }
         if err.is_cancel() || cancel.is_cancelled() {
+            // A restart or an adapter can reject a handoff after stream_start
+            // without a cancel_generation command. Settle the same live token
+            // so every window gets the end, including the one not doing IPC.
+            // A background token may be shared by several independent turns.
+            if cancel.owner().is_some() {
+                cancel.cancel();
+            }
             return Err(AskFailure::Cancelled);
         }
         // Before the overflow case: text already on screen is never re-answered.
@@ -1630,6 +1715,9 @@ mod tests {
     /// Scripted session: queued steps make the next asks fail.
     #[derive(Default)]
     struct Script {
+        // Pause between process creation and preload to exercise revocation
+        // without wall-clock sleeps or real commands.
+        spawn_gate: Mutex<Option<Arc<tokio::sync::Barrier>>>,
         spawned_kinds: Mutex<Vec<CliAgentKind>>,
         appended: Mutex<Vec<Vec<String>>>,
         prompts: Mutex<Vec<String>>,
@@ -1727,6 +1815,11 @@ mod tests {
     impl SessionSpawner for FakeSpawner {
         async fn spawn(&self, cfg: SessionConfig) -> Result<Arc<dyn SessionHandle>, AgentError> {
             self.0.spawned_kinds.lock().unwrap().push(cfg.kind);
+            let gate = self.0.spawn_gate.lock().unwrap().take();
+            if let Some(gate) = gate {
+                gate.wait().await;
+                gate.wait().await;
+            }
             if cfg.sources.is_some() {
                 self.0.sources_spawns.fetch_add(1, Ordering::SeqCst);
                 if self.0.fail_sources.load(Ordering::SeqCst) {
@@ -1801,11 +1894,154 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_revoked_live_turn_cannot_preload_or_send_after_spawn() {
+        for revoke in ["sources", "meeting", "generation", "unrelated", "plain"] {
+            let (owner, sessions, script, _) = setup(&[]);
+            let with_sources = revoke != "plain";
+            let key = if with_sources { SessionKey::sources(live(), Tier::Fast) }
+                else { SessionKey::plain(live(), Tier::Fast) };
+            // Start with nonzero stamps. A new process is not a new authority.
+            sessions.clear_sources(&live());
+            owner.close_sources(&live()).await;
+            let cancel = Arc::new(CancelToken::new());
+            let epoch = sessions.sources_epoch(&live());
+            assert!(sessions.bind_turn(&live(), 0, with_sources.then_some(epoch), &cancel));
+            let target = super::super::manager::LiveTarget::resolve(owner.settings(), owner.settings().active(), key.tier);
+            let generation = owner.generation_for(&key);
+            let turn = owner.isolated_turn(target, cancel.clone(), generation);
+            let records = MeetingSessions::default();
+            records.insert_if_absent(key.clone(), SessionRecord {
+                generation, sources_epoch: epoch, preload: vec!["private".to_owned()],
+                sources: with_sources.then(SourcesLaunch::default), ..Default::default()
+            });
+            let gate = Arc::new(tokio::sync::Barrier::new(2));
+            *script.spawn_gate.lock().unwrap() = Some(gate.clone());
+            let ask = ask_meeting_session(
+                &turn, &records, &key, &[], |_| "question".into(), |_, _, _| {},
+                || Box::new(|_: &str| {}), cancel, &[],
+            );
+            let update = async {
+                gate.wait().await;
+                match revoke {
+                    "meeting" => sessions.remove_scope(&live()),
+                    "generation" => owner.close_sources(&live()).await,
+                    "unrelated" => sessions.clear_sources(&SessionScope::Live("elsewhere".into())),
+                    _ => sessions.clear_sources(&live()),
+                }
+                gate.wait().await;
+            };
+            let (result, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+                tokio::join!(ask, update)
+            }).await.expect("spawn did not reach the test barrier");
+            let allowed = matches!(revoke, "plain" | "unrelated");
+            assert_eq!(result.is_ok(), allowed, "{revoke}");
+            assert_eq!(script.appended.lock().unwrap()[0].len(), usize::from(allowed), "{revoke}");
+            assert_eq!(script.prompts.lock().unwrap().len(), usize::from(allowed), "{revoke}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_restart_at_the_transport_boundary_ends_a_live_stream_exactly_once() {
+        let (owner, records, script, key) = setup(&[]);
+        let target = super::super::manager::LiveTarget::resolve(
+            owner.settings(), owner.settings().active(), key.tier,
+        );
+        let token = Arc::new(CancelToken::for_owner(Some("m1")));
+        let manager = owner.isolated_turn(target, token.clone(), owner.generation_for(&key));
+        let result = ask_meeting_session(
+            &manager, &records, &key, &[], |_| "question".into(),
+            |_, _, _| {
+                // Start has already been reported. The owning pool changes
+                // generation before the private transport gets the prompt.
+                owner.detach_scope(&key.scope);
+            },
+            || Box::new(|_: &str| {}), token.clone(), &[],
+        ).await;
+        assert!(matches!(result, Err(AskFailure::Cancelled)));
+        assert!(script.prompts.lock().unwrap().is_empty());
+        assert!(token.report_cancel(), "all listeners need a terminal event");
+        assert!(!token.report_cancel() && !token.report_finish());
+        assert_eq!(owner.usage(&key.scope).requests, 0);
+    }
+
+    #[test]
+    fn registration_and_revocation_have_one_linearization_point() {
+        for i in 0..64 {
+            let registry = MeetingSessions::default();
+            let gate = std::sync::Barrier::new(2);
+            let token = Arc::new(CancelToken::new());
+            let registered = std::thread::scope(|threads| {
+                let registering = threads.spawn(|| {
+                    gate.wait();
+                    registry.bind_turn(&live(), 0, Some(0), &token)
+                });
+                gate.wait();
+                if i % 2 == 0 { registry.clear_sources(&live()); }
+                else { registry.remove_scope(&live()); }
+                registering.join().unwrap()
+            });
+            assert!(!registered || token.is_cancelled());
+            let next = Arc::new(CancelToken::new());
+            assert!(registry.bind_turn(&live(), registry.epoch(&live()), Some(registry.sources_epoch(&live())), &next));
+            assert!(!next.is_cancelled());
+            assert!(registry.scopes_with_sources().contains(&live()));
+        }
+    }
+
+    #[test]
+    fn completion_and_revocation_have_one_outcome_and_at_most_one_usage_credit() {
+        let (manager, sessions, _, key) = setup(&[]);
+        let other = SessionScope::Live("other".into());
+        let result = TurnResult { input_tokens: 13, output_tokens: 2, ..Default::default() };
+        let mut accepted = 0u64;
+        for i in 0..128 {
+            let token = Arc::new(CancelToken::for_owner(Some("m1")));
+            let epoch = sessions.epoch(&live());
+            let source_epoch = sessions.sources_epoch(&live());
+            assert!(!sessions.bind_turn(&other, 0, None, &token));
+            assert!(sessions.bind_turn(&live(), epoch, Some(source_epoch), &token));
+            assert!(!sessions.finish_turn(&other, epoch, &token, || unreachable!()));
+            let gate = std::sync::Barrier::new(2);
+            let complete = || sessions.finish_turn(&live(), epoch, &token, || {
+                manager.record_usage(&live(), &result, i);
+            });
+            let committed = std::thread::scope(|threads| {
+                let finishing = threads.spawn(|| {
+                    gate.wait();
+                    complete()
+                });
+                gate.wait();
+                match i % 5 {
+                    0 => sessions.clear_sources(&live()),
+                    1 => sessions.remove_scope(&live()),
+                    2 => token.cancel(),
+                    3 => sessions.clear_sources(&other),
+                    _ => sessions.forget_record(&key),
+                }
+                finishing.join().unwrap()
+            });
+            if i % 5 >= 3 {
+                assert!(committed);
+            }
+            assert!(!complete());
+            assert_eq!(token.report_finish(), committed);
+            assert_eq!(token.report_cancel(), !committed);
+            assert!(!token.report_cancel() && !token.report_finish());
+            accepted += u64::from(committed);
+            let usage = manager.usage(&live());
+            assert_eq!(usage.requests, accepted);
+            assert_eq!(usage.input_tokens, accepted * 13);
+            assert_eq!(usage.output_tokens, accepted * 2);
+            assert_eq!(manager.usage(&other).requests, 0);
+        }
+    }
+
+    #[tokio::test]
     async fn speculative_turn_cannot_advance_the_meeting_cursor_or_replay() {
         let (manager, sessions, _, key) = setup(&["docs"]);
         let before = sessions.get(&key);
         let target = super::super::manager::LiveTarget::resolve(manager.settings(), manager.settings().active(), key.tier);
-        let isolated = manager.isolated_turn(target);
+        let isolated = manager.isolated_turn(target, Arc::new(CancelToken::new()), manager.generation_for(&key));
         let one = MeetingSessions::default();
         one.insert_if_absent(key.clone(), before.clone().unwrap());
         ask(&isolated, &one, &key, &[]).await.unwrap();
@@ -1822,7 +2058,7 @@ mod tests {
         let (manager, sessions, script, key) = setup(&[]);
         let original = manager.settings().active();
         let target = super::super::manager::LiveTarget::resolve(manager.settings(), original, key.tier);
-        let manager = manager.isolated_turn(target);
+        let manager = manager.isolated_turn(target, Arc::new(CancelToken::new()), manager.generation_for(&key));
         let images = [ImageAttachment { media_type: "image/png".into(), data: "AAAA".into() }];
         // Model the barrier between accepting the image and completing RAG.
         assert_ne!(original, CliAgentKind::Codex);
@@ -1841,7 +2077,7 @@ mod tests {
         let (manager, sessions, script, key) = setup(&[]);
         let kind = manager.settings().active();
         let target = super::super::manager::LiveTarget::resolve(manager.settings(), kind, key.tier);
-        let manager = manager.isolated_turn(target);
+        let manager = manager.isolated_turn(target, Arc::new(CancelToken::new()), manager.generation_for(&key));
         let mut cfg = manager.settings().config(kind);
         cfg.fast_model = "replacement".into();
         manager.settings().set_config(kind, cfg);

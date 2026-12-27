@@ -271,13 +271,6 @@ impl LiveRuntimes {
         }
     }
 
-    /// A final line of the running meeting, whoever the caller is.
-    pub fn feed_current(&self, speaker: &str, text: &str, ms: u64) {
-        if let Some(id) = (self.deps.live_meeting)() {
-            self.feed(&id, speaker, text, ms);
-        }
-    }
-
     /// The meeting's scope changed. Synchronous and never blocks on the
     /// database: before this returns the brief's sheet is gone, its running
     /// call is cancelled and its answer will be dropped; answers never see the

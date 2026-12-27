@@ -25,6 +25,7 @@ vi.mock("./lib/windows", async (importOriginal) => ({
 }));
 
 import App from "./App";
+import { useStreamStore } from "./stores/streamStore";
 import { useMeetingStore } from "./stores/meetingStore";
 import { useScenarioStore } from "./stores/scenarioStore";
 import { useAIActionsStore } from "./stores/aiActionsStore";
@@ -32,6 +33,7 @@ import { useToastStore } from "./stores/toastStore";
 import type { AIScenario, AudioCaptureStatus } from "./lib/types";
 
 /** config.json, which both windows read and the launcher writes. */
+let liveMeetingId = "meeting-1";
 let savedConfig: Record<string, unknown> = {};
 
 const defaultAIConfigs = useAIActionsStore.getState().configs;
@@ -64,6 +66,7 @@ beforeAll(() => {
       const { key } = args as { key: string };
       return key in savedConfig ? [savedConfig[key], true] : [null, false];
     }
+    if (cmd === "get_live_meeting_id") return liveMeetingId;
     if (cmd === "list_meetings") return "[]"; // Sent as a JSON string, like the two below
     if (cmd === "get_rag_status" || cmd === "get_token_budget") return "null";
     return [];
@@ -78,6 +81,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  liveMeetingId = "meeting-1";
   windowCalls.showLauncherWindow.mockClear();
   windowCalls.showOverlayWindow.mockClear();
   cleanup();
@@ -153,6 +157,31 @@ describe("the overlay window when a meeting starts in the launcher", () => {
     payload: { meeting: { id: "meeting-1", title: "Standup" }, audioMode: "online", aiScenario: "team_meeting" },
   };
   const showRequest = { payload: { meetingId: "meeting-1" } };
+
+  it("a superseded window activation and a duplicate cannot replace the newer meeting's state", async () => {
+    await launchOverlayOn("team_meeting");
+    let finishFirst!: () => void;
+    let entered!: () => void;
+    const waiting = new Promise<void>(resolve => { entered = resolve; });
+    const slow = new Promise<void>(resolve => { finishFirst = resolve; });
+    useScenarioStore.setState({ loadScenarioConfig: () => { entered(); return slow; } });
+    const start = listeners.get("nexq:meeting_started")!;
+    await act(async () => {
+      const old = start(meetingStarted);
+      await waiting;
+      useScenarioStore.setState({ loadScenarioConfig: realLoadScenarioConfig });
+      liveMeetingId = "next";
+      const next = { payload: { ...meetingStarted.payload, meeting: { id: "next", title: "Next" } } };
+      await start(next);
+      useStreamStore.getState().setPending("AskQuestion", "next-job");
+      finishFirst();
+      await old;
+      await start(meetingStarted);
+      await start(next);
+    });
+    expect(useMeetingStore.getState().activeMeeting?.id).toBe("next");
+    expect(useStreamStore.getState().pendingRequestId).toBe("next-job");
+  });
 
   it("shows the overlay when the show request lands while the meeting is still being set up", async () => {
     await launchOverlayOn("team_meeting");

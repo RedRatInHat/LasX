@@ -246,7 +246,7 @@ export function CallLogPanel({ embedded = false, onClose }: { embedded?: boolean
             </div>
 
             {/* CLI agent session usage for this meeting (an estimate, not quota) */}
-            {claudeSessions.length > 0 && (
+            {(claudeSessions.length > 0 || claudeUsage.requests > 0) && (
               <div className="mt-2 text-meta text-muted-foreground" data-testid="claude-usage">
                 <span className="font-medium text-foreground/80">{agentLabel}</span>{" "}
                 <span className="tabular-nums">{formatUsageSummary(claudeUsage)}</span>

@@ -14,6 +14,31 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+/// Canonicalize as far as an existing ancestor, even before first launch
+/// creates a home. Keep native path bytes for identity checks.
+pub(crate) fn resolved_path(path: &Path) -> PathBuf {
+    let mut rest: Vec<std::ffi::OsString> = Vec::new();
+    let mut cur = path.to_path_buf();
+    let mut full = loop {
+        match std::fs::canonicalize(&cur) {
+            Ok(real) => break real,
+            Err(_) => match (cur.parent().map(Path::to_path_buf), cur.file_name()) {
+                (Some(parent), Some(name)) => {
+                    rest.push(name.to_os_string());
+                    cur = parent;
+                }
+                // No ancestor exists: what is left of the path (a root, or a
+                // `..`) is the base, and `rest` goes back on top of it.
+                _ => break cur,
+            },
+        }
+    };
+    for name in rest.iter().rev() {
+        full.push(name);
+    }
+    full
+}
+
 /// The identifier of the real app (`tauri.conf.json`).
 pub const DEFAULT_IDENTIFIER: &str = "com.nexq.app";
 

@@ -1,5 +1,7 @@
 
 import { emit as fireNative } from "@tauri-apps/api/event";
+import * as ipc from "../lib/ipc";
+import { useTranscript } from "../hooks/useTranscript";
 import { useStreamBuffer } from "../hooks/useStreamBuffer";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { QuestionDetector } from "./QuestionDetector";
@@ -25,6 +27,7 @@ import { ModeButtons } from "./ModeButtons";
 const frame = { media_type: "image/png", data: "AQ==" };
 const changed = { media_type: "image/png", data: "Ag==" };
 const capture = vi.fn(() => [frame]);
+const cancellations: string[] = [];
 const sent: { scope?: { since_ms: number | null }; mode: IntelligenceMode; requestId: string; agent?: { mode: string }; dialogue?: LiveDialogue; images?: typeof frame[] }[] = [];
 const stream = useStreamStore.getState;
 const oldProvider = useConfigStore.getState().llmProvider;
@@ -34,6 +37,7 @@ beforeEach(() => {
   mockIPC((cmd, args) => {
     if (cmd === "get_agent_sessions" || cmd === "list_assist_windows" || cmd === "list_assist_screens") return [];
     if (cmd === "capture_assist_source") return capture();
+    if (cmd === "cancel_generation") cancellations.push((args as { requestId: string }).requestId);
     if (cmd === "generate_assist") sent.push(args as typeof sent[number]);
   }, { shouldMockEvents: true });
   useMeetingStore.getState().setActiveMeeting({ id: "m1" } as Meeting);
@@ -54,6 +58,8 @@ afterEach(() => {
   useConfigStore.setState({ llmProvider: oldProvider });
   capture.mockReset();
   sent.length = 0;
+  cancellations.length = 0;
+  useMeetingStore.setState({ speechCapture: null });
   clearMocks();
 });
 
@@ -63,6 +69,22 @@ function finish(text: string) {
   stream().appendToken(text);
   stream().endStream(20);
 }
+
+it("a selected derivative resumes its own branch and image at the same depth as Current", async () => {
+  await runYourAction("AskQuestion", "A?", [frame]);
+  finish("original A");
+  await runYourAction("Shorten");
+  finish("short A");
+  const id = stream().currentId!;
+  const current = selectLiveHistory("AskQuestion");
+  await runYourAction("AskQuestion", "B?", [changed]);
+  finish("other answer");
+  stream().setResponseTab(`resp-${id}`);
+  await runYourAction("AskQuestion", "What else is here?");
+  expect(sent[3].dialogue?.turns).toEqual(current.turns);
+  expect(current.turns.map(t => t.answer)).toEqual(["short A", "original A"]);
+  expect(sent[3].images).toEqual([frame]);
+});
 
 it("shortens the open Assist screenshot answer, not a newer answer or a fresh capture", async () => {
   useMeetingStore.setState({ assistSource: {
@@ -113,6 +135,32 @@ function holdQueue() {
   const pending = inTurn(() => gate);
   return async () => { release(); await pending; };
 }
+
+it("reserves a decision before an observer can reenter, even on synchronous failure", async () => {
+  const trace: string[] = [];
+  let nested!: Promise<void>;
+  const outer = inTurn(() => {
+    trace.push("outer");
+    nested = inTurn(() => { trace.push("observer"); });
+    trace.push("release");
+    throw new Error("refused");
+  });
+  await expect(outer).rejects.toThrow("refused");
+  await nested;
+  expect(trace).toEqual(["outer", "release", "observer"]);
+});
+
+it("resetting an overlay releases its queue even if it reopens on the same meeting id", async () => {
+  const release = holdQueue();
+  const trace: string[] = [];
+  try {
+    stream().resetForMeeting();
+    void inTurn(() => { trace.push("current"); });
+    expect(trace).toEqual(["current"]);
+  } finally {
+    await release();
+  }
+});
 
 function startAutomatic() {
   useLiveAgent.setState({ access: null });
@@ -633,7 +681,8 @@ describe("Overlay event lifecycle", () => {
   });
   async function fire(event: string, data: unknown) {
     await act(async () => {
-      await fireNative(event, data);
+      const speech = event.startsWith("transcript_") || event === "question_detected";
+      await fireNative(event, speech ? { meeting_id: "m1", ...(data as object) } : data);
       await inTurn(() => {});
     });
   }
@@ -646,6 +695,192 @@ describe("Overlay event lifecycle", () => {
   async function endAnswer(id: string, cancelled = false) {
     await fire("llm_stream_end", { meeting_id: "m1", request_id: id, cancelled, latency_ms: 50 });
   }
+  const quietLine = { id: "quiet", speaker: "Them", text: "Which file?", timestamp_ms: 120, is_final: true, confidence: 1 } as const;
+  const previewLine = { ...quietLine, id: "voice", is_final: false, turn: "eager_end" };
+
+  async function settleQuiet() {
+    await act(async () => { await vi.advanceTimersByTimeAsync(1800); await inTurn(() => {}); });
+  }
+  async function quiet(text: string) {
+    await act(async () => { useTranscriptStore.setState({ segments: [{ ...quietLine, text }] }); });
+    await settleQuiet();
+  }
+  async function answerAt(i: number, label: string) {
+    await startAnswer(sent[i].requestId, sent[i].mode, label);
+    await endAnswer(sent[i].requestId);
+  }
+  function autonomous(meetingId: string) {
+    useLiveAgent.setState({ access: { voice: false, request: {
+      provider: "codex_cli", meetingId, mode: "autonomous", permission: "inherit", folder: null,
+    } } });
+  }
+
+  it.each(["pinned", "running"] as const)("a revised line preserves a separate %s Autonomous task and its image", async (status) => {
+    useLiveAgent.setState({ access: null });
+    vi.useFakeTimers();
+    await mountOverlay(true);
+    await quiet(quietLine.text);
+    await answerAt(0, "earlier auto");
+    act(() => autonomous("m1"));
+    await act(async () => { await runYourAction("AskQuestion", "Separate task", [changed]); });
+    const id = sent[1].requestId;
+    expect(sent[1].agent?.mode).toBe("autonomous");
+    await startAnswer(id, "AskQuestion", "my independent task");
+    if (status === "pinned") {
+      await endAnswer(id);
+      act(() => stream().pinResponse(stream().currentId!));
+    }
+    await quiet("Which file? Which library?");
+    expect(stream().isDiscarded(sent[0].requestId)).toBe(true);
+    expect(stream().isDiscarded(id)).toBe(false);
+    expect(cancellations).not.toContain(id);
+    if (status === "running") {
+      expect(stream().isRunning(id)).toBe(true);
+      expect(sent).toHaveLength(2);
+      await endAnswer(id);
+    } else {
+      expect(stream().pinnedResponses.map(r => r.requestId)).toEqual([id]);
+      expect(sent[2].dialogue?.turns.map(t => t.answer)).toEqual(["my independent task"]);
+      expect(sent[2].images).toBeUndefined();
+    }
+    expect(stream().responseHistory.map(r => r.requestId)).toEqual([id]);
+  });
+
+  it("a failed stop of a dependent turn cannot publish it or replay the corrected task", async () => {
+    vi.useFakeTimers();
+    await mountOverlay(true);
+    await quiet(quietLine.text);
+    await answerAt(0, "withdrawn");
+    await act(async () => { await runYourAction("Shorten"); });
+    const id = sent[1].requestId;
+    await startAnswer(id, "Shorten", "stale derivative");
+    const stop = vi.spyOn(ipc, "cancelGeneration").mockRejectedValueOnce(new Error("stop refused"));
+    try {
+      await quiet("Which file? Which library?");
+      expect(stop).toHaveBeenCalledWith(id, "m1");
+      expect(stream().isDiscarded(id)).toBe(true);
+      expect(stream().isRunning(id)).toBe(true);
+      expect(stream().stopping).toBe(false);
+      await endAnswer(id);
+      await settleQuiet();
+      expect(stream().responseHistory).toEqual([]);
+      expect(sent).toHaveLength(2);
+    } finally {
+      stop.mockRestore();
+    }
+  });
+
+  it("a quiet Assistant correction excludes the superseded answer even without a turn signal", async () => {
+    vi.useFakeTimers();
+    await mountOverlay(true);
+    await quiet(quietLine.text);
+    await answerAt(0, "obsolete result");
+    await quiet("Which file? Which library?");
+    expect(sent[0].agent?.mode).toBe("assistant");
+    expect(sent[1].dialogue?.turns).toEqual([]);
+    expect(stream().responseHistory).toEqual([]);
+    await answerAt(1, "corrected");
+    await quiet(quietLine.text);
+    expect(sent).toHaveLength(2);
+    expect(stream().responseHistory.map(r => r.content)).toEqual(["corrected"]);
+  });
+
+  it("Say takes the visible preview and never takes a hidden image", async () => {
+    useLiveAgent.setState({ access: null });
+    await mountOverlay(true);
+    await act(async () => { await runYourAction("AskQuestion", "Old?", [frame]); });
+    await answerAt(0, "previous topic");
+    await fire("transcript_update", { segment: previewLine });
+    await answerAt(1, "visible preview");
+    expect(stream().currentContent).toBe("visible preview");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Say/ })); });
+    expect(sent[2].dialogue?.turns[0].answer).toBe("visible preview");
+    expect(sent[2].images).toBeUndefined();
+    await answerAt(2, "derived from draft");
+    await fire("transcript_update", { segment: { ...previewLine, turn: "resumed" } });
+    expect(stream().responseHistory.map(r => r.content)).toEqual(["previous topic"]);
+  });
+
+  it.each(["mode", "next line", "disabled"])("resumed targets its own preview after a change of %s", async (change) => {
+    const access = useLiveAgent.getState().access;
+    useLiveAgent.setState({ access: null });
+    await mountOverlay(true);
+    await fire("transcript_update", { segment: previewLine });
+    await answerAt(0, "wrong draft");
+    if (change === "mode") act(() => useLiveAgent.setState({ access }));
+    if (change === "disabled") act(() => {
+      const { configs } = useAIActionsStore.getState();
+      useAIActionsStore.setState({ configs: { ...configs, globalDefaults: { ...configs.globalDefaults, autoTrigger: false } } });
+    });
+    if (change === "next line") {
+      await fire("transcript_final", { segment: { ...quietLine, text: "How does this work?", turn: "end" } });
+      await answerAt(1, "second");
+    }
+    await fire("transcript_update", { segment: { ...previewLine, turn: "resumed" } });
+    expect(stream().responseHistory.map(r => r.content)).toEqual(change === "next line" ? ["second"] : []);
+    expect(stream().currentContent).not.toBe("wrong draft");
+  });
+
+  function TranscriptListener() {
+    useTranscript();
+    return null;
+  }
+  async function switchMeeting() {
+    await act(async () => {
+      useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting);
+      useQuestionStore.getState().clear();
+      useTranscriptStore.getState().clearSegments();
+      stream().resetForMeeting();
+      autonomous("m2");
+    });
+  }
+
+  it("delayed speech, unowned events and old generations cannot trigger Autonomous in B", async () => {
+    vi.useFakeTimers();
+    await mountOverlay(true);
+    render(<TranscriptListener />);
+    await act(async () => {});
+    await switchMeeting();
+    const segment = { ...quietLine, turn: "end" };
+    for (const meeting_id of ["m1", undefined]) {
+      await fire("transcript_update", { meeting_id, segment: previewLine });
+      await fire("transcript_final", { meeting_id, segment });
+      await fire("question_detected", { meeting_id, source: "Them", text: quietLine.text, timestamp_ms: 120 });
+    }
+    const current = { meeting_id: "m2", capture_id: 11 };
+    await fire("transcript_update", { ...current, segment: { ...quietLine, text: "", is_final: false } });
+    await fire("transcript_final", { ...current, capture_id: 10, segment });
+    await settleQuiet();
+    expect(useTranscriptStore.getState().segments).toEqual([]);
+    expect(useQuestionStore.getState().questions).toEqual([]);
+    expect(sent).toHaveLength(0);
+    await fire("transcript_final", { ...current, segment: quietLine });
+    await settleQuiet();
+    expect(useTranscriptStore.getState().segments.map(s => s.text)).toEqual([quietLine.text]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ dialogue: { meetingId: "m2", turns: [] }, agent: { mode: "autonomous" } });
+  });
+
+  it("a delayed model result cannot become a turn of B or interrupt its current answer", async () => {
+    await mountOverlay();
+    await act(async () => { await runYourAction("Assist", "Old?"); });
+    await switchMeeting();
+    await act(async () => { await runYourAction("Assist", "New?"); });
+    const old = { meeting_id: "m1", request_id: sent[0].requestId };
+    const now = { meeting_id: "m2", request_id: sent[1].requestId };
+    await fire("llm_stream_start", { ...now, mode: "Assist", provider: "codex_cli", model: "m" });
+    for (const tags of [old, { ...old, request_id: now.request_id }]) {
+      await fire("llm_stream_start", { ...tags, mode: "Assist", provider: "codex_cli", model: "m" });
+      await fire("llm_stream_token", { ...tags, token: "old" });
+      await fire("llm_stream_end", { ...tags, cancelled: false, latency_ms: 90 });
+    }
+    expect(stream().responseHistory).toHaveLength(0);
+    expect(stream().isRunning(now.request_id)).toBe(true);
+    await fire("llm_stream_token", { ...now, token: "new" });
+    await fire("llm_stream_end", { ...now, cancelled: false, latency_ms: 90 });
+    expect(stream().responseHistory.map(t => t.content)).toEqual(["new"]);
+  });
+
   it("an automatic question follows the latest dialogue even when browsing an older screenshot", async () => {
     await mountOverlay(true);
     await act(async () => { await runYourAction("AskQuestion", "Old?", [frame]); });
@@ -689,7 +924,7 @@ describe("Overlay event lifecycle", () => {
     await endAnswer(sent[0].requestId);
     const release = holdQueue();
     await act(async () => {
-      await fireNative("transcript_update", { segment: { ...line, turn: "resumed" } });
+      await fireNative("transcript_update", { meeting_id: "m1", segment: { ...line, turn: "resumed" } });
       fireEvent.click(screen.getByRole("button", { name: /^Short/ }));
       await release();
       await inTurn(() => {});
@@ -747,7 +982,7 @@ describe("Overlay event lifecycle", () => {
     expect(sent[2].dialogue?.turns[0].answer).toBe("I use a variant.");
   });
 
-  it.each(["Shorten", "FollowUp"] as const)("actual events %s after stopped answer", async (mode) => {
+  it.each(["Shorten", "FollowUp", "WhatToSay"] as const)("actual events %s after stopped answer", async (mode) => {
     await runYourAction("AskQuestion", "First", [frame]);
     finish("Old context");
     await mountOverlay();
@@ -767,12 +1002,9 @@ describe("Overlay event lifecycle", () => {
       await act(async () => {
         await runYourAction(mode).catch(() => {});
       });
-    expect(
-      sent
-        .slice(2)
-        .filter((x) => !x.dialogue?.turns?.length)
-        .map((x) => x.mode),
-    ).toEqual([]);
+    expect(sent).toHaveLength(3);
+    expect(sent[2].dialogue?.turns.map(t => t.answer)).toEqual(["Old context"]);
+    expect(sent[2].images).toEqual([frame]);
   });
   it("repeated final does not relaunch Autonomous on provider error", async () => {
     useLiveAgent.setState({

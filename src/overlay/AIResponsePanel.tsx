@@ -39,6 +39,7 @@ const PREVIOUS_TABS = 4;
 // Sub-PRD 6: Streaming markdown, response history tabs, pin/copy
 export function AIResponsePanel() {
   const t = useT("overlay");
+  const backend = useT("backend");
   const actions = useAIActionsStore((s) => s.configs.actions);
   const isStreaming = useStreamStore((s) => s.isStreaming);
   const phase = useStreamStore((s) => s.phase);
@@ -247,6 +248,19 @@ export function AIResponsePanel() {
             <SourcesList sources={currentSources} />
             <SourceChips chips={currentResponse?.source_chips ?? []} />
           </div>
+        )}
+
+        {/* After a manual stop, keep the partial readable without making
+            it the subject of an action on the restored answer. */}
+        {activeTab !== "current" && displayResponse && !inFlight && !currentId && !error && currentContent && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("current")}
+            className="mb-2 flex w-full min-w-0 items-baseline gap-2 text-left text-xs text-muted-foreground hover:text-foreground"
+          >
+            <span className="shrink-0">{backend("ai.cancelled")}</span>
+            <TruncatedText text={currentContent} className="min-w-0" />
+          </button>
         )}
 
         {/* History / pinned tab content */}

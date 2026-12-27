@@ -137,9 +137,9 @@ pub struct IntelligenceEngine {
     /// Request id + cancel token of the generation in flight (for the cancelled end event).
     in_flight: Arc<Mutex<InFlight>>,
     background: Background,
-    /// A targeted stop can overtake generate_assist on the asynchronous IPC queue.
-    /// The engine lock serializes these withdrawals with foreground admission.
-    withdrawn: std::collections::HashSet<(String, String)>,
+    /// A live request ID is consumed on admission or a stop that overtakes
+    /// admission. No retry, duplicate IPC or late event can run it twice.
+    consumed_requests: std::collections::HashSet<(String, String)>,
     last_detected_question: Option<DetectedQuestion>,
     /// Start time of the paragraph from Them whose questions Assist stopped
     /// using because a newer question started. A final that re-sends that
@@ -165,7 +165,7 @@ impl IntelligenceEngine {
             languages: Default::default(),
             auto_trigger: AtomicBool::new(true),
             in_flight: Arc::new(Mutex::new(None)),
-            withdrawn: Default::default(),
+            consumed_requests: Default::default(),
             background: Arc::new(Mutex::new(std::collections::HashMap::new())),
             last_detected_question: None,
             dismissed_paragraph: None,
@@ -422,15 +422,18 @@ impl IntelligenceEngine {
     }
 
     pub(crate) fn begin_owned_generation(
-        &self, request_id: &str, meeting_id: Option<&str>,
+        &mut self, request_id: &str, meeting_id: Option<&str>,
     ) -> Result<GenerationGuard, crate::user_error::UserError> {
-        if let Some(owner) = meeting_id {
-            if self.withdrawn.contains(&(owner.to_owned(), request_id.to_owned())) {
-                return Err(crate::user_error::UserError::new("ai.cancelled"));
-            }
+        let key = meeting_id.map(|owner| (owner.to_owned(), request_id.to_owned()));
+        if key.as_ref().is_some_and(|k| self.consumed_requests.contains(k)) {
+            return Err(crate::user_error::UserError::new("ai.cancelled"));
         }
-        self.claim(request_id, meeting_id)
-            .ok_or_else(|| crate::user_error::UserError::new("ai.generationRunning"))
+        let guard = self.claim(request_id, meeting_id)
+            .ok_or_else(|| crate::user_error::UserError::new("ai.generationRunning"))?;
+        if let Some(key) = key {
+            self.consumed_requests.insert(key);
+        }
+        Ok(guard)
     }
 
     fn claim(&self, request_id: &str, meeting_id: Option<&str>) -> Option<GenerationGuard> {
@@ -463,7 +466,7 @@ impl IntelligenceEngine {
         &mut self, request_id: Option<&str>, meeting_id: Option<&str>,
     ) -> Option<(String, Option<String>)> {
         if let (Some(id), Some(owner)) = (request_id, meeting_id) {
-            self.withdrawn.insert((owner.to_owned(), id.to_owned()));
+            self.consumed_requests.insert((owner.to_owned(), id.to_owned()));
         }
         self.stop_matching(request_id, meeting_id)
     }
@@ -476,7 +479,7 @@ impl IntelligenceEngine {
             {
                 let (id, token) = slot.take()?;
                 token.cancel();
-                return Some((id, token.owner().map(str::to_owned)));
+                return token.report_cancel().then(|| (id, token.owner().map(str::to_owned)));
             }
         }
         if meeting_id.is_some() { return None; }
@@ -560,7 +563,7 @@ impl IntelligenceEngine {
                 }
             }
         }
-        self.withdrawn.clear();
+        self.consumed_requests.clear();
         self.transcript_buffer.clear();
         self.last_detected_question = None;
         self.dismissed_paragraph = None;
@@ -572,6 +575,25 @@ impl IntelligenceEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_successful_task_cannot_be_dispatched_twice_or_retroactively_cancelled() {
+        let mut engine = IntelligenceEngine::new();
+        let first = engine.begin_owned_generation("id", Some("A")).unwrap();
+        let token = first.cancel_token();
+        assert!(token.try_finish());
+        assert_eq!(engine.stop_generation(Some("id"), Some("A")), None);
+        assert!(token.report_finish());
+        assert!(!token.report_finish());
+        assert!(!token.is_cancelled());
+        drop(first);
+        assert!(engine.begin_owned_generation("id", Some("A")).is_err());
+        let second = engine.begin_owned_generation("new", Some("A")).unwrap();
+        drop(second);
+        assert!(engine.begin_owned_generation("new", Some("A")).is_err());
+        engine.clear_session();
+        assert!(engine.begin_owned_generation("id", Some("B")).is_ok());
+    }
 
     #[test]
     fn foreground_admission_and_stop_share_the_meeting_and_request() {
@@ -592,7 +614,7 @@ mod tests {
         drop(running);
         assert!(engine.begin_owned_generation("A", Some("second")).is_err());
         engine.clear_session();
-        assert!(engine.withdrawn.is_empty());
+        assert!(engine.consumed_requests.is_empty());
         assert!(engine.begin_owned_generation("B", Some("third")).is_ok());
     }
 

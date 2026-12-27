@@ -7,7 +7,7 @@ use tauri::{command, State};
 use crate::commands::cli_agent_commands::{
     cli_agent_models_impl, cli_agent_status_impl, open_cli_login_terminal, set_cli_agent_config_impl,
 };
-use crate::llm::cli_agent::manager::{AgentSessionStatus, ClaudeCliConfig};
+use crate::llm::cli_agent::manager::{AgentSessionStatus, ClaudeCliConfig, SessionScope, SessionUsage};
 use crate::llm::cli_agent::models::ClaudeModelInfo;
 use crate::llm::cli_agent::status::CliAgentStatus;
 use crate::llm::cli_agent::CliAgentKind;
@@ -48,6 +48,12 @@ pub async fn set_claude_cli_config(
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
     set_cli_agent_config_impl(CliAgentKind::Claude, config, &state)
+}
+
+/// Usage belongs to the meeting even when it has no warm process.
+#[command]
+pub fn get_live_agent_usage(meeting_id: String, state: State<'_, AppState>) -> SessionUsage {
+    state.agent_sessions.usage(&SessionScope::Live(meeting_id))
 }
 
 /// Status of every open CLI agent session.

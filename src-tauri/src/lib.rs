@@ -935,7 +935,6 @@ pub fn run() {
             intelligence_commands::push_transcript,
             intelligence_commands::update_action_configs,
             intelligence_commands::get_action_configs,
-            intelligence_commands::set_active_scenario,
             intelligence_commands::update_speaker_context,
             // == COMMANDS: context ==
             context_commands::load_context_file,
@@ -949,6 +948,7 @@ pub fn run() {
             credential_commands::delete_api_key,
             credential_commands::has_api_key,
             // == COMMANDS: meetings ==
+            meeting_commands::get_live_meeting_id,
             meeting_commands::start_meeting,
             meeting_commands::end_meeting,
             meeting_commands::retry_sources_session,
@@ -1125,6 +1125,7 @@ pub fn run() {
             claude_cli_commands::claude_cli_models,
             claude_cli_commands::seed_claude_cli_models,
             claude_cli_commands::get_agent_sessions,
+            claude_cli_commands::get_live_agent_usage,
             claude_cli_commands::answer_workspace_approval,
             // == COMMANDS: cli agents (Claude / Antigravity / Codex) ==
             cli_agent_commands::cli_agent_status,

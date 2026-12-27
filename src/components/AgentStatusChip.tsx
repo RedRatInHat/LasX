@@ -182,7 +182,7 @@ function HoverCard({
     return () => window.clearInterval(timer);
   }, []);
 
-  const inSession = sessions.length > 0;
+  const showUsage = sessions.length > 0 || usage.requests > 0;
   const login = loginLine(status);
   // A Claude that is too old fails every session the same way: the update note says more.
   const detail = isOutdated(status) ? undefined : sessions.find((s) => s.state === "error" && s.detail)?.detail;
@@ -216,7 +216,7 @@ function HoverCard({
         ))}
       </dl>
 
-      {inSession && (
+      {showUsage && (
         <dl className="mt-2.5 space-y-1 border-t border-border/30 pt-2.5">
           <Row label={t("agentChip.row.requests")}>{usage.requests}</Row>
           {usage.requests > 0 && usage.last_request_at_ms > 0 && (

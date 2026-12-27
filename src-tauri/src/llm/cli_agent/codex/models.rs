@@ -247,14 +247,7 @@ pub async fn login_status(program: &Path, prefix_args: &[String]) -> CodexLogin 
 
 /// `CODEX_HOME`, else `~/.codex`.
 pub fn codex_home() -> PathBuf {
-    if let Some(home) = profile::directory(CliAgentKind::Codex) {
-        return home;
-    }
-    if let Some(dir) = std::env::var_os("CODEX_HOME").filter(|d| !d.is_empty()) {
-        return PathBuf::from(dir);
-    }
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
-    PathBuf::from(home).join(".codex")
+    profile::directory(CliAgentKind::Codex).expect("Codex declares a home")
 }
 
 /// `(email, plan)` from `<home>/auth.json`'s `id_token` claims. Only those two

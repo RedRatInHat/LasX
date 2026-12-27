@@ -23,6 +23,8 @@ export function settleLiveRequest(id: string, outcome: Outcome) {
       stream.endStream(outcome.latencyMs, outcome.kind === "cancelled", outcome.firstTokenMs);
       answered = outcome.kind === "complete" && useStreamStore.getState().currentId !== null;
     }
+  } else {
+    stream.turns.reject(id);
   }
   useQuestionStore.getState().settleRequest(id, answered);
 }

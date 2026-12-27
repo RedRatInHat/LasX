@@ -252,7 +252,7 @@ pub(crate) mod tests {
         dual_cuda_transcripts();
     }
 
-    pub(crate) fn dual_cuda_transcripts() -> Vec<String> {
+    pub(crate) fn dual_cuda_transcripts() -> Vec<crate::stt::segment_accumulator::AccumulatorOutput> {
         use std::sync::{
             atomic::{AtomicUsize, Ordering},
             Arc,
@@ -351,9 +351,6 @@ pub(crate) mod tests {
                         assert!(!result.text.is_empty());
                         if result.is_final {
                             assert!(interim > 0);
-                            if finals == 0 {
-                                first.push(result.text.clone());
-                            }
                             finals += 1;
                             interim = 0;
                         } else {
@@ -361,6 +358,9 @@ pub(crate) mod tests {
                         }
                         for row in paragraphs.feed_result(result) {
                             if row.is_final {
+                                if rows.is_empty() {
+                                    first.push(row.clone());
+                                }
                                 rows.insert(row.id, row.timestamp_ms);
                             }
                         }
@@ -371,7 +371,8 @@ pub(crate) mod tests {
                     println!("NexQ-E2E paragraphs (ms): {times:?}");
                     assert_eq!((finals, interim), (2, 0));
                 }
-                assert_ne!(first[0], first[1], "different speech on the two channels");
+                assert_eq!(first.len(), 2);
+                assert_ne!(first[0].text, first[1].text, "different speech on the two channels");
                 first
             })
     }

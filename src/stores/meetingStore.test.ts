@@ -13,6 +13,9 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 import { BUILT_IN_SCENARIOS } from "../lib/scenarios";
 import { endedMeetingState, useMeetingStore } from "./meetingStore";
 import { useScenarioStore } from "./scenarioStore";
+import { useStreamStore } from "./streamStore";
+import { useBookmarkStore } from "./bookmarkStore";
+import { useTranscriptStore } from "./transcriptStore";
 import { useConfigStore } from "./configStore";
 
 const boardReview = {
@@ -29,6 +32,8 @@ let stopError: unknown;
 /** The id the next start_meeting answers with, and a stop_capture held back until released. */
 let nextMeetingId = "meeting-1";
 let heldStop: Promise<unknown> | null = null;
+let holdEnd: (() => Promise<void>) | undefined;
+let rejectStart = false;
 /** What `check_meeting_ai` does: never answers by default, so a start that waited for it would hang. */
 let aiCheck: () => Promise<unknown> = () => new Promise(() => {});
 
@@ -36,6 +41,8 @@ beforeAll(() => {
   mockWindows("launcher");
   mockIPC((cmd, args) => {
     calls.set(cmd, args as Record<string, unknown>);
+    if (cmd === "end_meeting" && holdEnd) return holdEnd();
+    if (cmd === "start_meeting" && rejectStart) throw new Error("busy");
     if (cmd === "stop_capture" && stopError) throw stopError;
     if (cmd === "stop_capture" && heldStop) return heldStop;
     if (cmd === "check_meeting_ai") return aiCheck();
@@ -49,6 +56,8 @@ beforeEach(() => {
   stopError = undefined;
   nextMeetingId = "meeting-1";
   heldStop = null;
+  holdEnd = undefined;
+  rejectStart = false;
   aiCheck = () => new Promise(() => {});
   useConfigStore.setState({ llmProvider: "ollama", llmModel: "" });
 });
@@ -116,6 +125,56 @@ describe("a meeting started while the one before is still being saved", () => {
     useMeetingStore.getState().stopTimer();
   });
 
+  it("a late write for A uses its frozen bookmarks, leaving B's turns, pins and pending request intact", async () => {
+    nextMeetingId = "A";
+    await useMeetingStore.getState().startMeetingFlow("First", "online", "team_meeting");
+    useBookmarkStore.getState().addBookmark(1, "only A");
+    let release!: () => void;
+    let entered!: () => void;
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    const ready = new Promise<void>(resolve => { entered = resolve; });
+    holdEnd = () => { entered(); return blocked; };
+    const ending = useMeetingStore.getState().endMeetingFlow();
+    await ready;
+    nextMeetingId = "B";
+    await useMeetingStore.getState().startMeetingFlow("Second", "in_person", "interview");
+    const stream = useStreamStore.getState;
+    stream().setPending("Assist", "b", undefined, undefined, { meetingId: "B" });
+    stream().startStream("Assist", "test", "test", { requestId: "b" });
+    stream().appendToken("B");
+    stream().endStream(5);
+    stream().pinResponse(stream().currentId!);
+    stream().setPending("Assist", "pending-b");
+    useBookmarkStore.getState().addBookmark(2, "only B");
+    const ledger = stream().turns;
+    release();
+    await ending;
+    expect(calls.get("save_meeting_bookmarks")).toMatchObject({ meetingId: "A" });
+    const saved = String(calls.get("save_meeting_bookmarks")?.bookmarksJson);
+    expect(saved).toContain("only A");
+    expect(saved).not.toContain("only B");
+    expect(useBookmarkStore.getState().bookmarks[0]?.note).toBe("only B");
+    expect(stream().turns).toBe(ledger);
+    expect(stream().responseHistory.map(r => r.content)).toEqual(["B"]);
+    expect(stream().pinnedResponses.map(r => r.content)).toEqual(["B"]);
+    expect(stream().pendingRequestId).toBe("pending-b");
+  });
+
+  it("a rejected competing start cannot clear the active meeting", async () => {
+    nextMeetingId = "A";
+    await useMeetingStore.getState().startMeetingFlow("First", "online", "team_meeting");
+    const ledger = useStreamStore.getState().turns;
+    useTranscriptStore.getState().appendSegment({
+      id: "1", is_final: true, text: "only A", confidence: 1, timestamp_ms: 10, speaker: "Them",
+    });
+    rejectStart = true;
+    await expect(useMeetingStore.getState().startMeetingFlow("Second", "online", "interview")).rejects.toThrow();
+    expect(useStreamStore.getState().turns).toBe(ledger);
+    expect(useMeetingStore.getState().activeMeeting?.id).toBe("A");
+    expect(useTranscriptStore.getState().segments[0]?.text).toBe("only A");
+    expect(calls.has("set_active_scenario")).toBe(false);
+  });
+
   it("an end with nothing started after it still resets everything", async () => {
     nextMeetingId = "A";
     await useMeetingStore.getState().startMeetingFlow("First", "in_person", "interview");
@@ -151,7 +210,7 @@ describe("startMeetingFlow's scenario", () => {
     saved.config.customScenarios = [boardReview];
     await useMeetingStore.getState().startMeetingFlow("Standup", "online", "custom_1");
 
-    expect(calls.get("set_active_scenario")).toEqual({
+    expect(calls.get("start_meeting")).toMatchObject({
       systemPrompt: "Board system prompt",
       standardTeamMeeting: false,
     });
@@ -173,7 +232,7 @@ describe("startMeetingFlow's scenario", () => {
   it("runs as Team Meeting when its custom scenario was deleted", async () => {
     await useMeetingStore.getState().startMeetingFlow("Standup", "online", "custom_1");
 
-    expect(calls.get("set_active_scenario")).toMatchObject({ systemPrompt: BUILT_IN_SCENARIOS[0].system_prompt, standardTeamMeeting: true });
+    expect(calls.get("start_meeting")).toMatchObject({ systemPrompt: BUILT_IN_SCENARIOS[0].system_prompt, standardTeamMeeting: true });
     expect(calls.get("update_meeting_mode")).toMatchObject({ aiScenario: "team_meeting" });
     expect(useMeetingStore.getState().aiScenario).toBe("team_meeting");
   });

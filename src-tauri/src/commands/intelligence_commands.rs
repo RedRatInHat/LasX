@@ -249,11 +249,8 @@ async fn run_live_agent(
     model: &ResolvedModel, prompt: &str, on_delta: OnDelta,
 ) -> Result<TurnResult, AskFailure> {
     let reject = |why: String| AskFailure::Error(AgentError::Spawn(why));
-    let current = || {
-        let (scope, epoch) = request_scope(state, None);
-        scope == req.key.scope && epoch == req.epoch && active_harness(state) == Some(agent.provider)
-    };
-    if !current() || req.cancel.is_cancelled() { return Err(AskFailure::Closed); }
+    let current = || req.current(state);
+    if !current() { return Err(AskFailure::Closed); }
     let adapter = live_agent::harness(agent.provider).ok_or_else(|| reject("Unsupported agent.".into()))?;
     let cwd = live_agent::folder(agent.folder.as_deref()).map_err(reject)?;
     let ask = ask_in_overlay(app, agent.meeting_id.clone(), req.cancel.clone());
@@ -263,7 +260,7 @@ async fn run_live_agent(
         opened = adapter.open(cwd, model.clone(), agent.mode, agent.permission, ask.clone()) =>
             opened.map_err(AskFailure::Error)?,
     };
-    if !current() || req.cancel.is_cancelled() { return Err(AskFailure::Closed); }
+    if !current() { return Err(AskFailure::Closed); }
     // Assistant never approves escaping the read-only sandbox. Under explicit
     // Ask the user instead authorizes a single read task before any model call.
     let turn = async {
@@ -271,7 +268,7 @@ async fn run_live_agent(
             let (tx, rx) = tokio::sync::oneshot::channel();
             let text = req.custom_question.or(req.detected_question.as_deref()).unwrap_or_default();
             ask(text.chars().take(2000).collect(), Box::new(move |yes| { let _ = tx.send(yes); }));
-            if !rx.await.unwrap_or(false) || !current() || req.cancel.is_cancelled() {
+            if !rx.await.unwrap_or(false) || !current() {
                 return Err(AgentError::Cli(AgentErrorKind::Other, "Read access was not granted.".into()));
             }
         }
@@ -822,6 +819,14 @@ pub(crate) struct SessionAssist<'a> {
     pub workspace: Option<&'a crate::workspace::runtime::ScopedContext>,
 }
 
+impl SessionAssist<'_> {
+    fn current(&self, state: &AppState) -> bool {
+        !self.cancel.is_cancelled() && live_scope_current(state, &self.key.scope, self.epoch)
+            && self.target.is_none_or(|t| active_harness(state) == Some(t.kind)
+                && t.current(&state.cli_settings, self.key.tier))
+    }
+}
+
 /// A request a Claude session answered: what was sent, which model
 /// answered, and the turn's result (text and tokens).
 pub(crate) struct SessionAnswer {
@@ -887,8 +892,7 @@ pub(crate) async fn run_session_assist<'a>(
 async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_>, agent: Option<(&live_agent::Request, &ResolvedModel)>) -> SessionOutcome {
     let start = std::time::Instant::now();
     let SessionAssist { key, mode, params, cancel, .. } = &req;
-    let current = || !cancel.is_cancelled() && live_scope_current(state, &key.scope, req.epoch)
-        && req.target.is_none_or(|t| active_harness(state) == Some(t.kind) && t.current(&state.cli_settings, key.tier));
+    let current = || req.current(state);
     if !current() {
         return end_closed(app, params, start);
     }
@@ -1127,11 +1131,8 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
     } else {
         let transient = req.target.map(|target| {
             let records = routing::MeetingSessions::default();
-            let mut fresh = record.clone();
-            fresh.generation = 0;
-            fresh.sources_epoch = 0;
-            records.insert_if_absent(key.clone(), fresh);
-            (state.agent_sessions.isolated_turn(target.clone()), records)
+            records.insert_if_absent(key.clone(), record.clone());
+            (state.agent_sessions.isolated_turn(target.clone(), cancel.clone(), record.generation), records)
         });
         let (manager, records) = transient.as_ref().map(|(m, r)| (m, r))
             .unwrap_or((&*state.agent_sessions, &*state.meeting_sessions));
@@ -1157,7 +1158,20 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
     match result {
         // A stopped stream already got its end from `cancel_generation`.
         _ if cancel.is_cancelled() => SessionOutcome::Done(Ok(None)),
-        Ok(turn) => {
+        _ if !current() => end_closed(app, params, start),
+        Ok(mut turn) => {
+            if !pooled {
+                // Live agent and private CLI sessions have the same completion
+                // point. Never count a speculative start or a failed retry.
+                turn.latency_ms = start.elapsed().as_millis() as u64;
+                turn.first_text_ms = timing.first_token_ms();
+                let started_ms = crate::llm::cli_agent::manager::epoch_ms().saturating_sub(turn.latency_ms);
+                if !state.meeting_sessions.finish_turn(&key.scope, req.epoch, cancel, || {
+                    state.agent_sessions.record_usage(&key.scope, &turn, started_ms);
+                }) {
+                    return end_closed(app, params, start);
+                }
+            }
             if let (Some(extras), Some(rt)) = (&extras_sent, crate::live_runtime::global()) {
                 rt.mark_session_sent(extras);
             }
@@ -1214,23 +1228,38 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
     }
 }
 
+/// External revocation (settings, workspace or shutdown) has no originating
+/// stop command. Close every subscriber even if a provider returns early.
+/// An explicit stop claims this same notification immediately in the engine.
+struct CancelledEnd {
+    app: AppHandle,
+    request_id: String,
+    token: Arc<CancelToken>,
+}
+
+impl Drop for CancelledEnd {
+    fn drop(&mut self) {
+        if self.token.report_cancel() {
+            emit_cancelled(&self.app, Some(self.request_id.clone()), self.token.owner().map(str::to_owned), 0);
+        }
+    }
+}
+
+fn emit_cancelled(app: &AppHandle, request_id: Option<String>, meeting_id: Option<String>, latency_ms: u64) {
+    let _ = app.emit(
+        "llm_stream_end",
+        StreamEndPayload { meeting_id, total_tokens: 0, latency_ms, request_id, cancelled: true, usage: None },
+    );
+}
+
 /// A session request whose meeting closed: just end the stream (no outage,
 /// no fallback).
 fn end_closed(app: &AppHandle, params: &GenerationParams, start: std::time::Instant) -> SessionOutcome {
-    if is_cancelled(params) {
-        return SessionOutcome::Done(Ok(None));
+    if let Some(token) = params.cancel.as_ref().filter(|t| t.owner().is_some()) {
+        token.cancel();
+    } else if !is_cancelled(params) {
+        emit_cancelled(app, params.request_id.clone(), params.meeting_id(), start.elapsed().as_millis() as u64);
     }
-    let _ = app.emit(
-        "llm_stream_end",
-        StreamEndPayload {
-            meeting_id: params.meeting_id(),
-            total_tokens: 0,
-            latency_ms: start.elapsed().as_millis() as u64,
-            request_id: params.request_id.clone(),
-            cancelled: true,
-            usage: None,
-        },
-    );
     SessionOutcome::Done(Ok(None))
 }
 
@@ -1432,6 +1461,7 @@ pub async fn generate_assist(
     let request_id = request_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
     let (scope, epoch) = request_scope(&state, past_meeting_id.as_deref());
+    let sources_epoch = state.meeting_sessions.sources_epoch(&scope);
     // Even a first turn or a selection carries the initiating meeting. Check
     // ownership before discarding any history unrelated to the selected lines.
     let overlay = dialogue.is_some();
@@ -1454,13 +1484,18 @@ pub async fn generate_assist(
             .intelligence
             .as_ref()
             .ok_or_else(UserError::not_ready)?;
-        let engine = intel
+        let mut engine = intel
             .lock()
             .map_err(|_| UserError::busy())?;
 
         // The guard releases the engine on every exit path (early returns included),
         // and only once this function, and so `stream_completion`, has finished.
         // It covers the Claude session path and the fallback alike.
+        // Identity and model input must be read from the same live session.
+        // A meeting may have changed while the frontend request was in transit.
+        if !live_scope_current(&state, &scope, epoch) {
+            return Err(UserError::new("ai.cancelled"));
+        }
         let guard = if background {
             crate::intelligence::Claim::Background(engine.begin_background_generation(&request_id))
         } else {
@@ -1490,6 +1525,9 @@ pub async fn generate_assist(
         (guard, question, cancel, (action_cfg, global_defaults), composed, task)
     };
 
+    let _cancel_end = cancel_token.owner().map(|_| CancelledEnd {
+        app: app_handle.clone(), request_id: request_id.clone(), token: cancel_token.clone(),
+    });
     let (action_cfg, global_defaults) = action_config_snapshot;
 
     // Compute include_question early for effective_question logic
@@ -1532,6 +1570,12 @@ pub async fn generate_assist(
     // automatic: Auto-Answer, summaries, background tasks).
     let plan = request_plan(&state, &mode, &scope, sources, &scoped, subject_sources);
     let with_sources = plan.with_sources();
+    if matches!(scope, SessionScope::Live(_)) {
+        let using_sources = with_sources || (plan.library && !scoped.scope.folder_ids.is_empty());
+        if !state.meeting_sessions.bind_turn(&scope, epoch, using_sources.then_some(sources_epoch), &cancel_token) {
+            return Err(UserError::new("ai.cancelled"));
+        }
+    }
     let (no_library, no_tools) = plan.key_flags();
     let mut route = if let Some(agent) = &agent {
         agent.validate(&scope, chosen_harness, &mode)?;
@@ -1937,17 +1981,7 @@ pub async fn cancel_generation(
     drop(engine);
 
     if let Some((request_id, meeting_id)) = in_flight {
-        let _ = app_handle.emit(
-            "llm_stream_end",
-            StreamEndPayload {
-                meeting_id,
-                total_tokens: 0,
-                latency_ms: 0,
-                request_id: Some(request_id),
-                cancelled: true,
-                usage: None,
-            },
-        );
+        emit_cancelled(&app_handle, Some(request_id), meeting_id, 0);
     }
     log::debug!("Generation stop handled");
     Ok(())
@@ -1995,6 +2029,8 @@ pub async fn set_context_window_seconds(
 /// Called from the frontend when Web Speech API produces results.
 #[command]
 pub async fn push_transcript(
+    meeting_id: String,
+    segment_id: String,
     text: String,
     speaker: String,
     timestamp_ms: u64,
@@ -2003,24 +2039,14 @@ pub async fn push_transcript(
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
-    let intel = state
-        .intelligence
-        .as_ref()
-        .ok_or_else(UserError::not_ready)?;
-
-    let mut engine = intel
-        .lock()
-        .map_err(|_| UserError::busy())?;
-
-    // Clone text and speaker before they are moved into push_transcript
-    let text_clone = text.clone();
-    let speaker_clone = speaker.clone();
-
-    let questions = engine.push_tagged_transcript(text, speaker, timestamp_ms, is_final, speaker_tag.as_deref());
-
-    // Emit question detected events (with `speaker_tag` when the line had one)
+    let owner = crate::state::SpeechOwner::browser(meeting_id);
+    let questions = owner.with_engine(&state, |engine| {
+        engine.push_tagged_transcript(text.clone(), speaker.clone(), timestamp_ms, is_final, speaker_tag.as_deref())
+    })?;
     for q in questions {
-        let _ = app_handle.emit("question_detected", &q);
+        let mut event = serde_json::json!(q);
+        event["segment_id"] = serde_json::json!(segment_id);
+        let _ = app_handle.emit("question_detected", owner.event(event));
     }
 
     // Feed transcript to RAG indexer if enabled
@@ -2029,14 +2055,16 @@ pub async fn push_transcript(
             if let Ok(mut rag_mgr) = rag_arc.lock() {
                 if rag_mgr.config().enabled && rag_mgr.config().include_transcript {
                     if let Some(indexer) = rag_mgr.transcript_indexer_mut() {
-                        indexer.push_segment(&text_clone, &speaker_clone, timestamp_ms);
+                        if indexer.owner() == Some(owner.meeting_id.as_str()) && owner.current(&state) {
+                            indexer.push_segment(&text, &speaker, timestamp_ms);
+                        }
                     }
                 }
             }
         }
         // Live notes and the brief take the same final line (two channel sends, never blocking).
         if let Some(rt) = crate::live_runtime::global() {
-            rt.feed_current(&speaker_clone, &text_clone, timestamp_ms);
+            rt.feed(&owner.meeting_id, &speaker, &text, timestamp_ms);
         }
     }
 
@@ -2072,33 +2100,17 @@ pub async fn update_action_configs(
     Ok(())
 }
 
-/// Set the active scenario prompts from the frontend (called at meeting start).
-/// The intelligence pipeline reads these for scenario-aware prompt assembly.
-#[command]
-pub async fn set_active_scenario(
-    system_prompt: String,
-    standard_team_meeting: Option<bool>,
-    state: State<'_, AppState>,
-) -> Result<(), UserError> {
-    let mut scenario = state.active_scenario.write()
-        .map_err(|_| UserError::busy())?;
-    scenario.system_prompt = system_prompt;
-    // Decided by the frontend, which knows the built-in text and the person's edits: the unedited built-in Team
-    // Meeting is not put above the action's prompt in a stateless answer. Anything else is.
-    scenario.standard_team_meeting = standard_team_meeting.unwrap_or(false);
-    log::info!("Active scenario updated (system_prompt len={})", scenario.system_prompt.len());
-    Ok(())
-}
-
 /// Update the speaker context within the active scenario.
 /// Called by the frontend when speaker information changes during a meeting.
 #[command]
 pub async fn update_speaker_context(
+    meeting_id: String,
     speaker_context: String,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
     let mut scenario = state.active_scenario.write()
         .map_err(|_| UserError::busy())?;
+    state.require_meeting(&meeting_id)?;
     scenario.speaker_context = speaker_context;
     log::info!("Speaker context updated (len={})", scenario.speaker_context.len());
     Ok(())

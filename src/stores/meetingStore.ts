@@ -12,6 +12,7 @@ import {
   stopCapture,
 } from "../lib/ipc";
 import { useConfigStore } from "./configStore";
+import { useStreamStore } from "./streamStore";
 import { useTranscriptStore } from "./transcriptStore";
 import { initMeetingSpeakers, resetMeetingScopedStores } from "./resetMeeting";
 import { showToast, useToastStore } from "./toastStore";
@@ -45,6 +46,8 @@ interface MeetingState {
 
   // Active meeting
   activeMeeting: Meeting | null;
+  /** Highest native generation observed in this window for the live meeting. */
+  speechCapture: { meetingId: string; generation: number } | null;
   assistSource: AssistSource | null;
   isRecording: boolean;
   meetingStartTime: number | null;
@@ -143,6 +146,7 @@ let startingFlows = 0;
 export function endedMeetingState() {
   return {
     activeMeeting: null,
+    speechCapture: null,
     assistSource: null,
     activeBorrowed: [] as string[],
     isRecording: false,
@@ -169,12 +173,43 @@ async function checkAiInBackground(meetingId: string, isOpen: () => boolean): Pr
   } catch { /* a check that cannot run says nothing */ }
 }
 
+/** The meeting owns the request ledger and all side effects in this window.
+ * Both the public ID and this particular lifetime must still match. */
+export function meetingGuard(history?: { meetingId?: string }) {
+  const id = history ? history.meetingId : useMeetingStore.getState().activeMeeting?.id;
+  const turns = useStreamStore.getState().turns;
+  return () => useMeetingStore.getState().activeMeeting?.id === id && useStreamStore.getState().turns === turns;
+}
+
+/** Read all mutable meeting stores exactly once after the recognizers drain.
+ * Persist this snapshot even if a different meeting opens during a write. */
+async function closingSnapshot(current: () => boolean) {
+  const [{ useCallLogStore }, { useSpeakerStore }, { useBookmarkStore }, { useActionItemStore },
+    { useTopicSectionStore }, { speakersToSave }] = await Promise.all([
+    import("./callLogStore"), import("./speakerStore"), import("./bookmarkStore"), import("./actionItemStore"),
+    import("./topicSectionStore"), import("../lib/lineSpeaker"),
+  ]);
+  if (!current()) return null;
+  const { segments } = useTranscriptStore.getState();
+  const speakerState = useSpeakerStore.getState();
+  return {
+    segments,
+    entries: useCallLogStore.getState().entries,
+    speakers: speakersToSave([...speakerState.getAllSpeakers(), ...speakerState.getRemoteSpeakers()], segments),
+    bookmarks: useBookmarkStore.getState().bookmarks,
+    items: useActionItemStore.getState().items,
+    // Live chapters carry a meeting_id and the backend owns their final pass.
+    sections: useTopicSectionStore.getState().sections.filter(sec => !sec.meeting_id),
+  };
+}
+
 export const useMeetingStore = create<MeetingState>((set, get) => ({
   currentView: "launcher",
   previousView: null,
   settingsOpen: false,
   settingsTab: null,
   activeMeeting: null,
+  speechCapture: null,
   assistSource: null,
   isRecording: false,
   meetingStartTime: null,
@@ -219,6 +254,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
   },
   setActiveMeeting: (meeting) => set((s) => ({
     activeMeeting: meeting,
+    speechCapture: meeting && s.activeMeeting?.id === meeting.id ? s.speechCapture : null,
     assistSource: meeting && s.activeMeeting?.id === meeting.id ? s.assistSource : null,
   })),
   setIsRecording: (recording) => set({ isRecording: recording }),
@@ -302,33 +338,18 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
           }),
         );
 
-        let scenarioName: string | null = null;
-        // 0. Push the meeting's scenario prompt to the Rust backend for scenario-aware intelligence.
-        // Before start_meeting: a Claude CLI live session starts there with the scenario prompt as its system
-        // prompt. The meeting's scenario is looked up by its own id: starting never changes (or saves) the
-        // Active Scenario of Settings, so one Interview start is not the default of every later start.
-        try {
-          const { customScenarios, scenarioOverrides } = useScenarioStore.getState();
-          const template = scenarioTemplateById(resolvedScenario, customScenarios, scenarioOverrides);
-          scenarioName = template.name;
-          const { setActiveScenario } = await import("../lib/ipc");
-          // The unedited built-in Team Meeting changes no answer: its prompt is not put above the action's own.
-          const standard = resolvedScenario === "team_meeting" && template.system_prompt.trim() === getScenarioById("team_meeting")?.system_prompt.trim();
-          await setActiveScenario(template.system_prompt, standard);
-        } catch { /* non-critical */ }
-
-        // 0b. Flush ALL meeting-scoped state up-front, before the speaker store is
-        // initialized below, so nothing from the previous meeting leaks in.
-        // The overlay window does the same when it receives nexq:meeting_started.
-        try {
-          await resetMeetingScopedStores();
-        } catch (e) {
-          console.warn("[meetingStore] Failed to reset meeting-scoped stores:", e);
-        }
-
-        // 1. Create meeting record in SQLite
-        const meeting = await ipcStartMeeting(title, options?.workspaceId);
-
+        // Bind the chosen prompt atomically to this start. A rejected start
+        // must neither overwrite the live scenario nor reset the old stores.
+        const { customScenarios, scenarioOverrides } = useScenarioStore.getState();
+        const template = scenarioTemplateById(resolvedScenario, customScenarios, scenarioOverrides);
+        const scenarioName = template.name;
+        const meeting = await ipcStartMeeting(title, options?.workspaceId, {
+          systemPrompt: template.system_prompt,
+          standardTeamMeeting: resolvedScenario === "team_meeting" &&
+            template.system_prompt.trim() === getScenarioById("team_meeting")?.system_prompt.trim(),
+        });
+        set({ activeMeeting: null, speechCapture: null });
+        await resetMeetingScopedStores();
         // 1-. A request the backend could not honour: the meeting runs filed nowhere, and the person is told how to file it.
         if (options?.workspaceId && meeting.workspace_notice) {
           showToast(
@@ -386,7 +407,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
             await startCapturePerParty(
               live.you,
               live.them,
-              { skipYouStt: skipYouStt(resolvedMode) }
+              { meetingId: meeting.id, skipYouStt: skipYouStt(resolvedMode) }
             );
             // In-person mode: mute "you" source — room mic captures everyone,
             // separate mic capture is redundant and creates duplicate "You" transcripts.
@@ -402,7 +423,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
             // Legacy fallback: use old mic + system device IDs
             const micId = config.micDeviceId || "default";
             const sysId = config.systemDeviceId || "default";
-            await startCapture(micId, sysId);
+            await startCapture(micId, sysId, meeting.id);
           }
         } catch (err) {
           console.warn("[meetingStore] Audio capture failed to start:", err);
@@ -415,7 +436,6 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
 
         // 4. Set meeting state
         const now = Date.now();
-        (await import("../lib/transcriptPersistence")).resetSavedSegments();
         set({
           activeMeeting: meeting,
           assistSource: null,
@@ -463,6 +483,9 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
   },
 
   endMeetingFlow: async (opts) => {
+    const state = get();
+    const meeting = state.activeMeeting;
+    const current = meetingGuard();
     // A demo's meeting is fake: never stop capture or save it. Ending it just leaves the demo.
     try {
       const { useDemoStore } = await import("../demo/demoStore");
@@ -481,15 +504,14 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
         return;
       }
     } catch { /* non-critical */ }
-    const state = get();
-    const meeting = state.activeMeeting;
+    if (!current()) return;
 
     // 1. Stop timer
     state.stopTimer();
 
     // 2. Stop audio capture
     try {
-      await stopCapture();
+      if (meeting) await stopCapture(meeting.id);
     } catch (err) {
       if (isBackendCode(err, "stt.maiDrainStopped") || isBackendCode(err, "stt.maiDrainTimeout")) {
         // Do not snapshot the transcript while a final may still reach the
@@ -500,8 +522,10 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       console.warn("[meetingStore] Audio capture failed to stop:", err);
     }
 
+    const snapshot = await closingSnapshot(current);
+    if (!snapshot || !current()) return;
     // 2b. Reset mute state — unmute both sources for next meeting
-    const configStore = (await import("./configStore")).useConfigStore;
+    const configStore = useConfigStore;
     const { mutedYou, mutedThem } = configStore.getState();
     if (mutedYou) configStore.getState().toggleMuteYou();
     if (mutedThem) configStore.getState().toggleMuteThem();
@@ -509,7 +533,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     // 3. Flush all remaining transcript segments to DB before ending
     // (and lines that grew since they were saved)
     if (meeting) {
-      const segments = useTranscriptStore.getState().segments;
+      const { segments } = snapshot;
       const lastIdx = get().lastPersistedIndex;
       const { segmentsToSave, segmentForSave, markSegmentSaved } = await import("../lib/transcriptPersistence");
       const { toSave: unpersisted } = segmentsToSave(segments, lastIdx, { all: true });
@@ -519,7 +543,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       const failed = await saveSegmentsWithRetry(
         unpersisted,
         (seg) => appendTranscriptSegment(meeting.id, segmentForSave(seg)),
-        markSegmentSaved
+        seg => { if (current()) markSegmentSaved(seg); }
       );
       // Keep the meeting and its transcript: End can be pressed again.
       if (failed > 0) throw unsavedTranscriptError(failed);
@@ -528,8 +552,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     // 4. Persist AI call log entries as AI interactions before ending
     if (meeting) {
       try {
-        const { useCallLogStore } = await import("./callLogStore");
-        const entries = useCallLogStore.getState().entries;
+        const { entries } = snapshot;
         if (entries.length > 0) {
           const interactions = entries
             .filter((e) => e.status === "complete")
@@ -572,31 +595,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       }
     }
 
-    // 6. Clear call log and close sidebar
-    try {
-      const { useCallLogStore } = await import("./callLogStore");
-      useCallLogStore.getState().clearAll();
-      useCallLogStore.getState().setOpen(false);
-    } catch {
-      // Non-critical
-    }
-
-    // 7. Clear AI response history and dev log for fresh next meeting
-    try {
-      const { useStreamStore } = await import("./streamStore");
-      useStreamStore.getState().clearCurrent();
-      useStreamStore.setState({ responseHistory: [], pinnedResponses: [] });
-    } catch {
-      // Non-critical
-    }
-    try {
-      const { useDevLogStore } = await import("./devLogStore");
-      useDevLogStore.getState().clear();
-    } catch {
-      // Non-critical
-    }
-
-    // 7b. Persist overlay-edited stores — from exactly one window
+    // 6. Persist the overlay snapshot from exactly one window.
     let windowLabel = "";
     try {
       const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
@@ -605,15 +604,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     const overlayActive = !!meeting && state.overlayMeetingId === meeting.id;
     if (meeting && shouldPersistOverlayData(windowLabel, overlayActive)) {
       try {
-        const { useSpeakerStore } = await import("./speakerStore");
-        // Remote speaker tags too, so their names (e.g. "Erin") persist.
-        const speakerState = useSpeakerStore.getState();
-        const { speakersToSave } = await import("../lib/lineSpeaker");
-        // A person made for single lines that no line has any more is left out.
-        const speakers = speakersToSave(
-          [...speakerState.getAllSpeakers(), ...speakerState.getRemoteSpeakers()],
-          useTranscriptStore.getState().segments,
-        );
+        const { speakers } = snapshot;
         if (speakers.length > 0) {
           const { saveMeetingSpeakers } = await import("../lib/ipc");
           const transformed = speakers.map((s) => {
@@ -640,8 +631,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       }
 
       try {
-        const { useBookmarkStore } = await import("./bookmarkStore");
-        const bookmarks = useBookmarkStore.getState().bookmarks;
+        const { bookmarks } = snapshot;
         if (bookmarks.length > 0) {
           const { saveMeetingBookmarks } = await import("../lib/ipc");
           const transformed = bookmarks.map((b) => ({ ...b, meeting_id: meeting.id }));
@@ -653,8 +643,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       }
 
       try {
-        const { useActionItemStore } = await import("./actionItemStore");
-        const items = useActionItemStore.getState().items;
+        const { items } = snapshot;
         if (items.length > 0) {
           const { saveMeetingActionItems } = await import("../lib/ipc");
           const transformed = items.map((item) => ({ ...item, meeting_id: meeting.id }));
@@ -666,10 +655,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       }
 
       try {
-        const { useTopicSectionStore } = await import("./topicSectionStore");
-        // Chapters of the live notes (they carry the meeting id) are saved by the backend when the
-        // notes finish, final pass included; saving the live copy here could overwrite that with less.
-        const sections = useTopicSectionStore.getState().sections.filter((sec) => !sec.meeting_id);
+        const { sections } = snapshot;
         if (sections.length > 0) {
           const { saveMeetingTopicSections } = await import("../lib/ipc");
           const transformed = sections.map((s) => ({ ...s, meeting_id: meeting.id }));
@@ -681,46 +667,12 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       }
     }
 
-    // A meeting started while this one was still being saved (a tray Stop, then a start) owns the screen and the
-    // stores now: its end resets nothing of the new one.
-    const startedAnother = () => {
-      const current = get().activeMeeting;
-      return !!meeting && !!current && current.id !== meeting.id;
-    };
-
-    // 7c. Reset new feature stores
-    if (!startedAnother()) {
-      try {
-        const { useSpeakerStore } = await import("./speakerStore");
-        useSpeakerStore.getState().reset();
-      } catch { /* non-critical */ }
-      try {
-        const { useBookmarkStore } = await import("./bookmarkStore");
-        useBookmarkStore.getState().clearBookmarks();
-      } catch { /* non-critical */ }
-      try {
-        const { useActionItemStore } = await import("./actionItemStore");
-        useActionItemStore.getState().clearItems();
-      } catch { /* non-critical */ }
-      try {
-        const { useTopicSectionStore } = await import("./topicSectionStore");
-        useTopicSectionStore.getState().clearSections();
-      } catch { /* non-critical */ }
-      try {
-        const { useTranslationStore } = await import("./translationStore");
-        useTranslationStore.getState().clearTranslations();
-      } catch { /* non-critical */ }
-
-    }
-
-    // 8. Clear active state
-    if (!startedAnother()) set(endedMeetingState());
-
-    // 9. Reload recent meetings
+    // The old end may finish after a later start. Never clear that meeting's
+    // history, in-flight work or transcript, or navigate away from it.
+    const closedHere = await resetMeetingScopedStores(current);
+    if (closedHere && get().activeMeeting?.id === meeting?.id) set(endedMeetingState());
     await get().loadRecentMeetings();
-
-    // 10. Switch to launcher
-    if (!startedAnother()) set({ currentView: "launcher", previousView: null });
+    if (closedHere && !get().activeMeeting) set({ currentView: "launcher", previousView: null });
 
     // Notify the other window that this window finished ending the meeting
     // (the updater waits for both windows before restarting)

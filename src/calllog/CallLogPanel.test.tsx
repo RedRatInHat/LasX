@@ -4,7 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => null }));
+const usage = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: async (name: string) => name === "get_live_agent_usage" ? usage() : null,
+}));
 vi.mock("@tauri-apps/plugin-store", () => ({
   load: async () => ({ set: async () => {}, get: async () => undefined, onKeyChange: async () => () => {} }),
 }));
@@ -59,6 +62,14 @@ describe("CallLogPanel agent usage line", () => {
     useAgentStore.setState({ sessions: { k: SESSION }, statuses: { claude_cli: API_BILLED_CLAUDE } });
   });
   afterEach(() => cleanup());
+
+  it("includes the native request count without a pooled process", async () => {
+    useAgentStore.setState({ sessions: {} });
+    useConfigStore.setState({ llmProvider: "codex_cli" });
+    usage.mockReturnValueOnce({ ...EMPTY_USAGE, requests: 7 });
+    render(<CallLogPanel />);
+    expect(await screen.findByTestId("claude-usage")).toHaveTextContent("7 requests");
+  });
 
   it("names the active CLI agent", () => {
     useConfigStore.setState({ llmProvider: "codex_cli" });

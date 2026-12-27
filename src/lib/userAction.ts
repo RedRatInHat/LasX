@@ -63,18 +63,27 @@ export async function runUserAction(
   // Send the owner even for a first turn. A selection starts a new subject.
   const turns = opts.about ? [] : history.turns;
   const parentId = turns[0]?.requestId;
+  const derived = !opts.about && mode !== "AskQuestion" && usesDisplayedContext(mode);
+  const dependsOnParent = !!parentId && (derived || !!opts.fromHistory ||
+    (!!history.selected && usesDisplayedContext(mode) && !opts.images?.length));
+  const dialogue: LiveDialogue | undefined = meetingId ? { meetingId, turns } : undefined;
   const ensureContext = () => {
-    if (turns.some((t) => t.requestId && stream.isDiscarded(t.requestId))) {
+    if (dependsOnParent && parentId && stream.isDiscarded(parentId)) {
       throw new LiveRequestError(i18n.t("backend:ai.chooseAnswer"));
+    }
+    // Remove revoked quotations up to the first broken edge. Losing a soft
+    // reference must not cancel an unrelated pending question.
+    if (dialogue) {
+      const missing = turns.findIndex((t) => !!t.requestId && stream.isDiscarded(t.requestId));
+      dialogue.turns = missing < 0 ? turns : turns.slice(0, missing);
+      if (dialogue.turns[0]?.requestId) dialogue.subjectId = dialogue.turns[0].requestId;
+      else delete dialogue.subjectId;
     }
     if (scope?.since_ms != null && resolveScope(setting, mode, actionLabel(mode), clock(), at)?.since_ms !== scope.since_ms) {
       throw new LiveRequestError(i18n.t("backend:ai.cancelled"));
     }
   };
   ensureContext();
-  const dialogue: LiveDialogue | undefined = meetingId
-    ? { meetingId, turns, ...(parentId ? { subjectId: parentId } : {}) }
-    : undefined;
   if (opts.fromHistory) {
     if (!dialogue?.turns[0]?.hadImages || history.snapshot?.provider !== provider || !opts.images?.length) {
       throw new LiveRequestError(i18n.t("images:assist.changed"));
@@ -82,12 +91,11 @@ export async function runUserAction(
     dialogue.imageProvider = provider;
   }
   // A text-only continuation retains the original binding for a later question.
-  const derived = !opts.about && mode !== "AskQuestion" && usesDisplayedContext(mode);
   const snapshot = opts.images?.length
     ? { provider, images: opts.images }
     : derived ? history.snapshot : undefined;
   stream.setPending(mode, requestId, opts.sources, opts.about, meetingId
-    ? { meetingId, question: customQuestion, parentId, snapshot, ...(opts.preview ? { previewId: requestId } : {}) }
+    ? { meetingId, question: customQuestion, parentId, dependsOnParent, snapshot, ...(opts.preview ? { previewId: requestId } : {}) }
     : undefined);
   // A one-off scope is used up by this action (not by a click the running
   // stream will refuse).

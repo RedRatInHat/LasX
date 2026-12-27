@@ -248,6 +248,9 @@ describe("streamStore", () => {
       expect(s().currentNotices).toEqual(["Mira did not start, so its tools are not available"]);
       expect(s().currentActivity.map((a) => a.label)).toEqual(["Reading Dana.md"]);
       s().startStream("Assist", "m", "p", { requestId: "r2" });
+      expect(s().streamRequestId).toBe("r1");
+      s().endStream(5);
+      s().startStream("Assist", "m", "p", { requestId: "r2" });
       expect(s().currentActivity.map((a) => a.label)).toEqual(["Mira: person_brief"]);
     });
 

@@ -40,6 +40,7 @@ function themSpeakerMethodKind(cfg: MeetingAudioConfig): string {
 
 export function useAudioConfigSync() {
   const isRecording = useMeetingStore((s) => s.isRecording);
+  const meetingId = useMeetingStore((s) => s.activeMeeting?.id);
   // The live setup: in person, Them is the meeting's room microphone (a change of it restarts the capture).
   const meetingAudioConfig = useLiveAudioConfig();
   // The shared language decides which sides are on Auto-detect, so it can call for a restart too.
@@ -63,7 +64,8 @@ export function useAudioConfigSync() {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!isRecording || !meetingAudioConfig) return;
+    if (!meetingId || !isRecording || !meetingAudioConfig) return;
+    const current = () => useMeetingStore.getState().activeMeeting?.id === meetingId;
 
     const configKey = captureKey(meetingAudioConfig, sttLanguage);
     const settle = (cfg: typeof meetingAudioConfig, shared: string) =>
@@ -106,6 +108,7 @@ export function useAudioConfigSync() {
 
     debounceRef.current = setTimeout(async () => {
       debounceRef.current = null;
+      if (!current()) return;
 
       // If already restarting, clear pending and retry as soon as the current swap ends
       // (the effect only re-runs when the config changes, so it has to be nudged).
@@ -147,7 +150,7 @@ export function useAudioConfigSync() {
         if (side) {
           try {
             log("info", "config", `Language change: restarting only the ${side} side's STT...`);
-            swapped = await setPartyLanguage(side, latestConfig[side], { skipYouStt: youSkipped });
+            swapped = await setPartyLanguage(side, latestConfig[side], { meetingId, skipYouStt: youSkipped });
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             // A refusal would be the same for a full swap, and nothing was stopped.
@@ -164,8 +167,9 @@ export function useAudioConfigSync() {
             applied?.cfg[segment.speaker === "User" ? "you" : "them"].stt_provider !== "azure_mai_streaming",
           );
           log("info", "config", "Hot-swap: starting new capture pipeline...");
-          await startCapturePerParty(latestConfig.you, latestConfig.them, { skipYouStt: youSkipped });
+          await startCapturePerParty(latestConfig.you, latestConfig.them, { meetingId, skipYouStt: youSkipped });
         }
+        if (!current()) return;
         appliedConfigRef.current = latestKey;
         appliedSnapshotRef.current = { cfg: latestConfig, shared: latestShared };
         pendingConfigRef.current = latestKey;
@@ -204,7 +208,7 @@ export function useAudioConfigSync() {
           .catch(() => {});
       } finally {
         // Web Speech may start again now, whether or not the swap went through.
-        settle(latestConfig, latestShared);
+        if (current()) settle(latestConfig, latestShared);
         restartingRef.current = false;
         if (retryQueuedRef.current) {
           retryQueuedRef.current = false;
@@ -212,7 +216,7 @@ export function useAudioConfigSync() {
         }
       }
     }, 300);
-  }, [isRecording, meetingAudioConfig, sttLanguage, retryTick]);
+  }, [meetingId, isRecording, meetingAudioConfig, sttLanguage, retryTick]);
 
   // An engine that tells voices apart itself also starts its numbers again when it reconnects on its own (the network
   // dropped): the first lines of the new connection must not be caught by a join made on the old one.
