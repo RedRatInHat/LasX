@@ -1,4 +1,6 @@
-# Developing NexQ
+# Developing LasX
+
+LasX is RedRatInHat’s technical fork for preparing pull requests to [NexQ](https://github.com/naxhq/NexQ). The commands here build the integrated fork. The executable and data directory still use the NexQ name.
 
 Everything you need to build, run, test and debug NexQ locally. For how the code is organized, read [ARCHITECTURE.md](ARCHITECTURE.md); for the contribution workflow, read [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -52,8 +54,8 @@ See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) if some
 ## First run
 
 ```bash
-git clone https://github.com/naxhq/NexQ.git
-cd NexQ
+git clone https://github.com/RedRatInHat/LasX.git
+cd LasX
 npm install
 npx tauri dev
 ```

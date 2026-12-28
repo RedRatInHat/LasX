@@ -1,5 +1,7 @@
 # Getting Support
 
+If you use a [LasX preview](docs/fork/README.md), include the RedRatInHat release tag or commit when reporting a problem. Check whether the same issue occurs in an official NexQ build before filing an upstream bug. The channels below belong to upstream NexQ.
+
 Thanks for using NexQ. Here is where to go for help.
 
 ## Start with the docs

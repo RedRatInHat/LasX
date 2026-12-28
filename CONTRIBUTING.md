@@ -1,3 +1,11 @@
+# Contributing to LasX
+
+[LasX](https://github.com/RedRatInHat/LasX) is RedRatInHat’s technical fork of [NexQ](https://github.com/naxhq/NexQ). We use `main` to integrate changes and test them together. The guide below describes how to contribute upstream.
+
+- Start a focused branch from the latest upstream `main`. If a change needs another branch, document the dependency and rebase after the prerequisite lands.
+- Check the diff against the intended base and run the relevant checks on the branch. In the PR, distinguish those results from tests of the complete LasX build.
+- Discuss major changes with NexQ maintainers first. Keep fork branding, packaging and unrelated features out of upstream PRs.
+
 # Contributing to NexQ
 
 Thank you for considering a contribution. NexQ is a community project, and every bug report, docs fix, translation, test and pull request makes it better for the people who rely on it in their most important meetings.

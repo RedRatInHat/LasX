@@ -1,4 +1,6 @@
-# Building a community preview
+# Building a LasX community preview
+
+RedRatInHat publishes previews of the integrated [LasX fork](https://github.com/RedRatInHat/LasX) for testing. The upstream project publishes [official NexQ releases](https://github.com/naxhq/NexQ/releases) separately.
 
 Start with the [development prerequisites](../../CONTRIBUTING.md) and the exact release commit. Use a fresh Cargo target directory. Run `npm ci` and stage the matching ONNX Runtime with `node scripts/fetch-onnxruntime.mjs`. The CUDA backend is an optional local install. Keep models, account data and runtime profiles outside the package.
 

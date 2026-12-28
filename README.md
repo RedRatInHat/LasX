@@ -4,9 +4,13 @@
   <img src="docs/images/banner.png" alt="NexQ: one call, two voices. One sound wave splits into Them and You." width="100%">
 </a>
 
-# NexQ
+# LasX
 
-**[RedRatInHat community builds](https://github.com/RedRatInHat/NexQ/releases)** · [Meeting controls and agent modes](docs/fork/README.md) · [Обзор на русском](docs/fork/README.ru.md)
+**LasX is [RedRatInHat](https://github.com/RedRatInHat)'s technical fork of [NexQ](https://github.com/naxhq/NexQ).** We integrate and test changes on `main`, then submit focused pull requests to NexQ from separate branches. The desktop app keeps the NexQ name and shares its data directory.
+
+**[LasX preview builds](https://github.com/RedRatInHat/LasX/releases)** · [Meeting controls and agent modes](docs/fork/README.md) · [Обзор на русском](docs/fork/README.ru.md)
+
+The badges and project links below refer to upstream NexQ.
 
 **Free, open-source AI meeting assistant, with a workspace for every client, class and project.**
 It transcribes both sides of a call live and answers from your own notes, with local models or the AI you already use. No bot joins.
@@ -93,6 +97,8 @@ Earlier releases:
 - **v2.38 and v2.39 Language per side.** Transcribe each side in its own language, switch it from the overlay without ending the meeting, or let NexQ detect it.
 
 ## Quick start
+
+The instructions below install upstream NexQ. For LasX, use the [preview guide](docs/fork/README.md). Back up your NexQ data before switching builds.
 
 **Windows 10 / 11**
 
@@ -329,8 +335,8 @@ NexQ is a [Tauri 2](https://v2.tauri.app/) app: a Rust backend and a React 18 + 
 | Native build tools | CMake, Ninja, LLVM: `winget install Kitware.CMake Ninja-build.Ninja LLVM.LLVM` | CMake: `brew install cmake` | CMake and clang from your package manager |
 
 ```bash
-git clone https://github.com/naxhq/NexQ.git
-cd NexQ
+git clone https://github.com/RedRatInHat/LasX.git
+cd LasX
 npm install
 npx tauri dev          # run the full app with hot reload
 ```
@@ -350,6 +356,8 @@ On macOS, run `source scripts/macos-env.sh` in that shell first (`./build-mac.sh
 Setup details, debugging and logs are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). How the pieces fit together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Contributing
+
+See the [LasX contribution workflow](CONTRIBUTING.md#contributing-to-lasx) for branch bases and testing. The links below are for changes and issues that also apply to upstream NexQ.
 
 Bug reports, docs, [translations](docs/contributing-translations.md), new providers and macOS testing are all welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and look for [`good first issue`](https://github.com/naxhq/NexQ/labels/good%20first%20issue) and [`help wanted`](https://github.com/naxhq/NexQ/labels/help%20wanted). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Ideas and priorities live in [feature requests](https://github.com/naxhq/NexQ/issues/new?template=feature_request.yml) and [Discussions](https://github.com/naxhq/NexQ/discussions).
 

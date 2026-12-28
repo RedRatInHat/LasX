@@ -1,8 +1,10 @@
-# Working with live Assist
+# LasX meeting controls
+
+LasX is the technical fork RedRatInHat uses to test changes and prepare pull requests for [NexQ](https://github.com/naxhq/NexQ). Features described here can appear in the fork before they reach an upstream release.
 
 [Русский](README.ru.md) · [Provider setup](../user-guide/ai-providers.md#live-agent-modes) · [Keyboard shortcuts](../user-guide/keyboard-shortcuts.md)
 
-This fork adds agent permissions, screen sources, live model controls and optional two-pass GigaAM recognition. Install a [community build](https://github.com/RedRatInHat/NexQ/releases) or [build from source](DISTRIBUTION.md). The preview uses the same application data as upstream NexQ. Back up your data before switching. Updates are manual.
+This fork adds agent permissions, screen sources, live model controls and optional two-pass GigaAM recognition. Install a [community build](https://github.com/RedRatInHat/LasX/releases) or [build from source](DISTRIBUTION.md). The preview uses the same application data as upstream NexQ. Back up your data before switching. Updates are manual.
 
 ## 1. Choose what the agent may do
 
