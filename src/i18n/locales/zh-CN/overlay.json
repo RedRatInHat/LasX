@@ -1,6 +1,7 @@
 {
   "textSettings": "文字设置 · {{panel}}",
   "agent": {
+    "readContext": "未输入问题，将根据当前会议内容提供帮助。",
     "read": "允许本次请求读取此电脑上的文件吗？",
     "confirm": "允许执行此操作吗？",
     "decline": "拒绝",

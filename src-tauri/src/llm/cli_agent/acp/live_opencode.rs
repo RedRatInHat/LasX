@@ -37,6 +37,7 @@ pub(super) const TINY_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 
 pub(super) fn config(model: &str) -> SessionConfig {
     SessionConfig {
+        service_tier: None,
         kind: CliAgentKind::OpenCode,
         model: model.to_string(),
         effort: None,

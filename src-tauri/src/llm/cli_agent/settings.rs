@@ -33,6 +33,8 @@ pub struct ResolvedModel {
     pub model: String,
     /// `None` when the model (or the CLI) takes no effort.
     pub effort: Option<String>,
+    /// Set only on an explicit, catalog-validated live selection.
+    pub service_tier: Option<String>,
 }
 
 pub struct CliSettings {
@@ -119,17 +121,18 @@ impl Default for CliSettings {
 pub fn resolve_model(kind: CliAgentKind, saved_model: &str, saved_effort: &str, catalog: &ModelCatalog) -> ResolvedModel {
     match kind {
         CliAgentKind::Claude => ResolvedModel {
+            service_tier: None,
             model: saved_model.to_string(),
             effort: effective_effort(catalog.find(saved_model).as_ref(), saved_effort),
         },
         // The effort is part of the model id: there is nothing to pass.
-        CliAgentKind::Antigravity => ResolvedModel { model: usable_model(saved_model, catalog), effort: None },
+        CliAgentKind::Antigravity => ResolvedModel { service_tier: None, model: usable_model(saved_model, catalog), effort: None },
         CliAgentKind::Codex => {
             let model = usable_model(saved_model, catalog);
             let effort = effective_effort_in(catalog.find(&model).as_ref(), saved_effort, &CODEX_EFFORTS);
-            ResolvedModel { model, effort }
+            ResolvedModel { service_tier: None, model, effort }
         }
-        CliAgentKind::OpenCode => ResolvedModel { model: usable_opencode_model(saved_model, catalog), effort: None },
+        CliAgentKind::OpenCode => ResolvedModel { service_tier: None, model: usable_opencode_model(saved_model, catalog), effort: None },
     }
 }
 
@@ -210,6 +213,7 @@ mod tests {
             effort_levels: levels.iter().map(|s| s.to_string()).collect(),
             default_effort: None,
             takes_images: None,
+            service_tiers: Vec::new(),
         }
     }
 
@@ -295,7 +299,7 @@ mod tests {
         catalog.set(vec![info("gemini-4-neon-high", &[]), info("gemini-3.8-flash-low", &[])]);
         // Listed: kept.
         let kept = resolve_model(CliAgentKind::Antigravity, "gemini-3.8-flash-low", "low", &catalog);
-        assert_eq!(kept, ResolvedModel { model: "gemini-3.8-flash-low".into(), effort: None });
+        assert_eq!(kept, ResolvedModel { service_tier: None, model: "gemini-3.8-flash-low".into(), effort: None });
         // The deep default is not listed: the first listed model.
         let fell = resolve_model(CliAgentKind::Antigravity, "gemini-4-neon-medium", "medium", &catalog);
         assert_eq!(fell.model, "gemini-4-neon-high");
@@ -303,12 +307,12 @@ mod tests {
         let codex = ModelCatalog::default();
         codex.set(vec![info("gpt-6.2-sol", &["low", "medium", "high", "xhigh", "max", "ultra"]), info("gpt-6-luna", &["low"])]);
         let fast = resolve_model(CliAgentKind::Codex, "", "low", &codex);
-        assert_eq!(fast, ResolvedModel { model: "gpt-6.2-sol".into(), effort: Some("low".into()) });
+        assert_eq!(fast, ResolvedModel { service_tier: None, model: "gpt-6.2-sol".into(), effort: Some("low".into()) });
         let deep = resolve_model(CliAgentKind::Codex, "", "medium", &codex);
-        assert_eq!(deep, ResolvedModel { model: "gpt-6.2-sol".into(), effort: Some("medium".into()) });
+        assert_eq!(deep, ResolvedModel { service_tier: None, model: "gpt-6.2-sol".into(), effort: Some("medium".into()) });
         // A retired Codex model: first listed, effort kept when it takes it.
         let gone = resolve_model(CliAgentKind::Codex, "gpt-old", "ultra", &codex);
-        assert_eq!(gone, ResolvedModel { model: "gpt-6.2-sol".into(), effort: Some("ultra".into()) });
+        assert_eq!(gone, ResolvedModel { service_tier: None, model: "gpt-6.2-sol".into(), effort: Some("ultra".into()) });
     }
 
     #[test]
@@ -318,7 +322,7 @@ mod tests {
         assert_eq!(agy.model, "gemini-4-neon-medium");
         // Codex: empty = the account's own default model; effort passed on.
         let codex = resolve_model(CliAgentKind::Codex, "", "low", &catalog);
-        assert_eq!(codex, ResolvedModel { model: String::new(), effort: Some("low".into()) });
+        assert_eq!(codex, ResolvedModel { service_tier: None, model: String::new(), effort: Some("low".into()) });
         // An empty list is no catalog either.
         catalog.set(vec![]);
         assert_eq!(resolve_model(CliAgentKind::Codex, "x", "low", &catalog).model, "x");

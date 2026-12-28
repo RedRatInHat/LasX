@@ -12,7 +12,6 @@ import {
 import { useStreamStore } from "../stores/streamStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
-import { useMeetingStore } from "../stores/meetingStore";
 import { useQuestionStore } from "../stores/questionStore";
 import { showToast } from "../stores/toastStore";
 import type { DetectedQuestion, TranscriptSegment, TranscriptUpdateEvent } from "../lib/types";
@@ -216,7 +215,6 @@ export function QuestionDetector() {
   const segments = useTranscriptStore((s) => s.segments);
   const autoTrigger = useAIActionsStore((s) => s.configs.globalDefaults.autoTrigger);
   const autoAnswerDelayMs = useAIActionsStore((s) => s.configs.globalDefaults.autoAnswerDelayMs);
-  const assistModel = useMeetingStore((s) => s.assistModel);
   // Changes whenever the other party says more (a new line, or a line growing).
   const otherPartyActivity = useTranscriptStore((s) => {
     for (let i = s.segments.length - 1; i >= 0; i--) {
@@ -319,16 +317,23 @@ export function QuestionDetector() {
       const line = useTranscriptStore.getState().segments.find(s => s.id === latest.segmentId);
       return !!line && line.is_final && !line.pending_text && sameQuestion(questionOf(line), latest.text);
     };
-    const request = beginLiveRequest("Assist", { eligible });
+    // This is a waiting question, not an admitted turn. Resolve the latest model
+    // and capture selection at dispatch without transferring it to a new grant.
+    const waitingRequest = beginLiveRequest("Assist", { eligible });
     // The timer may have fired but still be waiting in the decision queue.
     // More speech cancels that decision too, even within the same meeting.
     let cancelled = false;
     const timer = setTimeout(() => queueReaction(() => {
-      if (cancelled || !request.isCurrent()) return;
+      if (cancelled || !waitingRequest.sameMeeting() || !eligible()) return;
       const store = useQuestionStore.getState();
       const q = store.questions[0];
       if (!q || q.segmentId !== latest.segmentId || q.text !== latest.text || q.assisted ||
           q.pendingId || q.heldBack || store.isTurnLine(q.segmentId)) return;
+      if (!waitingRequest.sameAccess()) {
+        store.holdBack(q.segmentId, q.text);
+        return;
+      }
+      const request = beginLiveRequest("Assist", { eligible, allowed: waitingRequest.sources });
       if (q.segmentId && !store.claimFinal(q.segmentId, questionRevision(q.text))) return;
       startAutoAnswer(request, q, q.segmentId, false, "after the quiet wait");
     }), autoAnswerDelayMs);
@@ -336,7 +341,7 @@ export function QuestionDetector() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [waiting, autoAnswerDelayMs, assistModel, latest?.text, latest?.segmentId, otherPartyActivity?.id, otherPartyActivity?.text, otherPartyActivity?.pending_text]);
+  }, [waiting, autoAnswerDelayMs, latest?.text, latest?.segmentId, otherPartyActivity?.id, otherPartyActivity?.text, otherPartyActivity?.pending_text]);
 
   // A narrow card (a narrow dock column) puts the Assist button on its own line.
   const [cardRef, card] = useElementSize<HTMLDivElement>();

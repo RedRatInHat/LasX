@@ -249,7 +249,7 @@ impl CodexSession {
 
     /// This probe starts no thread or turn. The live request re-reads the
     /// effective settings on its own connection before it can run tools.
-    pub(super) async fn access_options(launch: CodexLaunch, deep: &str) -> Result<Capabilities, AgentError> {
+    pub(super) async fn access_options(launch: CodexLaunch, deep: &str, assist: Option<&str>) -> Result<Capabilities, AgentError> {
         let timeouts = default_timeouts();
         let (session, _) = Self::connect(&launch, timeouts, true).await?;
         let probe = async {
@@ -265,6 +265,9 @@ impl CodexSession {
                 let deeper = capabilities(deep)?;
                 options.autonomous = deeper.autonomous;
                 if options.inherited != deeper.inherited { options.inherited = None; }
+            }
+            if let Some(model) = assist {
+                options.restrict_to(&capabilities(model)?);
             }
             Ok::<_, AgentError>(options)
         };
@@ -354,6 +357,7 @@ impl CodexSession {
             cwd: launch.cwd.to_string_lossy().into_owned(),
             model: launch.model.clone(),
             base_instructions: launch.system_prompt.clone(),
+            service_tier: launch.service_tier.clone(),
             developer_instructions: match &launch.access {
                 Some(_) => access::INSTRUCTIONS.to_owned(),
                 None => developer_instructions(launch.has_notes),
@@ -384,6 +388,11 @@ impl CodexSession {
             self.send_line(protocol::thread_start_request(id, &start))?;
             self.await_response(rx).await?
         };
+        if let Some(tier) = &launch.service_tier {
+            if result["serviceTier"].as_str() != Some(tier.as_str()) {
+                return Err(AgentError::Spawn("Codex did not confirm the selected speed. Refresh models or use the default speed.".into()));
+            }
+        }
         let (thread_id, model) = protocol::parse_thread_start(&result)
             .ok_or_else(|| AgentError::Spawn("Codex answered thread/start without a thread".into()))?;
         self.thread_id = thread_id;
@@ -1261,6 +1270,8 @@ mod tests {
         let ordinary = CodexSession::thread_start(&launch, &[]);
         assert_eq!(ordinary.base_instructions, launch.system_prompt);
         assert_ne!(ordinary.developer_instructions, access::INSTRUCTIONS);
+        assert!(ordinary.service_tier.is_none());
+        launch.service_tier = Some("priority".into());
         for mode in [Mode::Assistant, Mode::Autonomous] {
             launch.access = Some(Access {
                 mode, permission: Permission::Inherit, ask: Arc::new(|_, reply| reply(false)),
@@ -1273,6 +1284,7 @@ mod tests {
                 let message: Value = serde_json::from_str(&cmd).unwrap();
                 let params = &message["params"];
                 assert_eq!(params["baseInstructions"], launch.system_prompt);
+                assert_eq!(params["serviceTier"], "priority");
                 assert_eq!(params["developerInstructions"], access::INSTRUCTIONS);
                 assert_eq!(params.get("dynamicTools").is_some(), search.is_some());
             }

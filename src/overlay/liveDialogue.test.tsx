@@ -15,6 +15,7 @@ import { describe, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { autoAnswerRunning, inTurn, runYourAction, stopActiveAction, stopAutoAnswer } from "../lib/autoAnswer";
 import { ASK_TOGGLE_EVENT } from "../lib/hotkeys";
 import { deliverScreenshot } from "../lib/screenCapture";
+import { useAssistSourcesStore } from "../stores/assistSourcesStore";
 import { useQuestionStore } from "../stores/questionStore";
 import { beginLiveRequest, selectLiveHistory } from "../lib/liveRequest";
 import { sendAsk } from "./sendAsk";
@@ -1285,6 +1286,38 @@ describe("Overlay event lifecycle", () => {
       expect(useConfigStore.getState().cliAgentConfigs).toBe(saved);
     });
 
+    it("binds speed independently of effort to Assist only and rejects revoked tiers", async () => {
+      const accelerated = { ...models[0], service_tiers: [
+        { id: "priority", name: "Fast", description: "2x speed" },
+        { id: "ultrafast", name: "Ultrafast", description: "" },
+      ] };
+      useConfigStore.setState({ cliAgentModels: { codex_cli: [accelerated, models[1]] } });
+      await mountOverlay();
+      fireEvent.click(picker());
+      choose("Fast");
+      choose("Low");
+      expect(beginLiveRequest("Assist").agentTarget).toMatchObject({ serviceTier: "priority", effort: "low" });
+      expect(beginLiveRequest("AskQuestion").agentTarget).not.toHaveProperty("serviceTier");
+      choose("Ultrafast");
+      fireEvent.keyDown(window, { key: "Escape" });
+      await act(async () => { await runYourAction("Assist"); });
+      expect(sent[0]).toMatchObject({ agentTarget: { selected: "Normal", serviceTier: "ultrafast", effort: "low" } });
+      await answerAt(0, "ok");
+      fireEvent.click(picker());
+      choose("Standard");
+      expect(beginLiveRequest("Assist").agentTarget).not.toHaveProperty("serviceTier");
+      choose("Fast");
+      choose("Expert");
+      expect(screen.queryByRole("group", { name: "Speed" })).toBeNull();
+      expect(beginLiveRequest("Assist").agentTarget).not.toHaveProperty("serviceTier");
+      choose("Normal");
+      choose("Fast");
+      act(() => useConfigStore.setState({ cliAgentModels: { codex_cli: models } }));
+      expect(() => beginLiveRequest("Assist").validate()).toThrow(/no longer available/);
+      choose("Default");
+      expect(beginLiveRequest("Assist").agentTarget).not.toHaveProperty("serviceTier");
+    });
+
     it("uses the latest pick and the existing screenshot for a waiting automatic answer", async () => {
       vi.useFakeTimers();
       useMeetingStore.setState({ assistSource: selectedArea });
@@ -1339,6 +1372,78 @@ describe("Overlay event lifecycle", () => {
       expect(() => beginLiveRequest("Assist").validate()).not.toThrow();
       expect(beginLiveRequest("Assist").agentTarget?.pinnedRevision).toBeUndefined();
     });
+  });
+
+  it("resolves capture, default effort and speed when the quiet wait ends", async () => {
+    vi.useFakeTimers();
+    const cfg = useConfigStore.getState();
+    try {
+      const model = {
+        value: "normal", resolved_model: "normal", display_name: "Normal", description: "",
+        supports_effort: true, effort_levels: ["low", "medium"], takes_images: true,
+        service_tiers: [{ id: "priority", name: "Fast" }],
+      };
+      useConfigStore.setState({
+        cliAgentModels: { codex_cli: [model] },
+        cliAgentConfigs: { ...cfg.cliAgentConfigs, codex_cli: { ...cfg.cliAgentConfigs.codex_cli, fast_model: "normal", fast_effort: "low" } },
+      });
+      await mountOverlay(true);
+      await act(async () => { useTranscriptStore.setState({ segments: [quietLine] }); });
+      act(() => {
+        useMeetingStore.setState({ assistSource: selectedArea });
+        useConfigStore.setState({ cliAgentConfigs: { ...cfg.cliAgentConfigs, codex_cli: {
+          ...cfg.cliAgentConfigs.codex_cli, fast_model: "normal", fast_effort: "medium",
+        } } });
+      });
+      await settleQuiet();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ agentTarget: { selected: "normal", effort: "medium" }, images: [frame] });
+      await answerAt(0, "done");
+      await act(async () => { useTranscriptStore.setState({ segments: [{ ...quietLine, id: "next", text: "Where?" }] }); });
+      fireEvent.click(screen.getByRole("button", { name: /^Model for Assist/ }));
+      fireEvent.click(within(screen.getByRole("group", { name: "Speed" })).getByRole("button", { name: "Fast" }));
+      act(() => useMeetingStore.setState({ assistSource: null }));
+      await settleQuiet();
+      expect(sent[1]).toMatchObject({ agentTarget: { serviceTier: "priority" } });
+      expect(sent[1].images).toBeUndefined();
+      expect(capture).toHaveBeenCalledOnce();
+    } finally {
+      useConfigStore.setState({ cliAgentModels: cfg.cliAgentModels, cliAgentConfigs: cfg.cliAgentConfigs });
+    }
+  });
+
+  it.each(["quiet wait", "capture"])("respects a Knowledge revocation during %s", async (when) => {
+    const old = useAssistSourcesStore.getState();
+    try {
+      useAssistSourcesStore.setState({
+        info: { m1: { workspace_id: "w", documents: 2, notes: 0, folders: [], servers: [] } },
+        pills: { m1: { library: true, tools: false } },
+      });
+      if (when === "quiet wait") vi.useFakeTimers();
+      else useMeetingStore.setState({ assistSource: selectedArea });
+      await mountOverlay(true);
+      let resolve!: (images: typeof frame[]) => void;
+      let answer: Promise<void> | undefined;
+      if (when === "quiet wait") {
+        await act(async () => { useTranscriptStore.setState({ segments: [quietLine] }); });
+      } else {
+        capture.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+        await act(async () => { answer = runYourAction("Assist", "Which document?"); await inTurn(() => {}); });
+        expect(capture).toHaveBeenCalledOnce();
+      }
+      expect(sent).toHaveLength(0);
+      const pill = screen.getByRole("switch", { name: /Knowledge/i });
+      fireEvent.click(pill);
+      expect(pill.getAttribute("aria-checked")).toBe("false");
+      if (when === "quiet wait") await settleQuiet();
+      else await act(async () => { resolve([frame]); await answer; });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ sources: { library: false, tools: false } });
+      expect(stream().requestSources).toEqual({ library: false, tools: false });
+      await answerAt(0, "ok");
+    } finally {
+      useAssistSourcesStore.setState(old);
+    }
   });
 
   it("the Assist menu controls the next automatic screenshot without replacing the selected area", async () => {

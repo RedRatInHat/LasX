@@ -27,8 +27,8 @@ async fn launch(cwd: PathBuf, model: String) -> Result<CodexLaunch, AgentError> 
 
 #[async_trait::async_trait]
 impl Harness for CodexHarness {
-    async fn capabilities(&self, cwd: &Path, fast: &str, deep: &str) -> Result<Capabilities, AgentError> {
-        CodexSession::access_options(launch(cwd.to_owned(), fast.into()).await?, deep).await
+    async fn capabilities(&self, cwd: &Path, fast: &str, deep: &str, assist: Option<&str>) -> Result<Capabilities, AgentError> {
+        CodexSession::access_options(launch(cwd.to_owned(), fast.into()).await?, deep, assist).await
     }
 
     async fn open(
@@ -42,6 +42,7 @@ impl Harness for CodexHarness {
         let mut cfg = launch(search.cwd.clone(), model.model).await?;
         cfg.system_prompt = system_prompt.to_owned();
         cfg.effort = model.effort;
+        cfg.service_tier = model.service_tier;
         cfg.access = Some(Access { mode: request.mode, permission: request.permission, ask, search });
         Ok(Box::new(CodexSession::spawn(cfg).await?))
     }
@@ -298,6 +299,21 @@ mod tests {
     }
 
     #[test]
+    fn permissions_must_work_for_the_pinned_assist_model_too() {
+        let cfg = json!({"config":{"approval_policy":"on-request","approvals_reviewer":"user","sandbox_mode":"workspace-write"}});
+        let limits = json!({"requirements":{"autoReview":{"requiredOnModels":["picked"]}}});
+        let mut normal = Profile::read(&cfg, &limits, "normal").unwrap().options;
+        let pinned = Profile::read(&cfg, &limits, "picked").unwrap().options;
+        assert!(normal.allows(Assistant, Ask) && normal.allows(Autonomous, Full));
+        normal.restrict_to(&pinned);
+        for mode in [Assistant, Autonomous] {
+            assert!(!normal.allows(mode, Ask) && !normal.allows(mode, Full));
+            assert!(normal.allows(mode, Review));
+        }
+        assert_eq!(normal.inherited, None);
+    }
+
+    #[test]
     fn harness_defaults_are_not_overridden_except_for_the_read_ceiling() {
         let p = profile();
         assert_eq!(p.options.inherited, Some(Full));
@@ -455,7 +471,7 @@ mod tests {
             permission: Inherit, folder: Some(root.clone()) };
         let task = session_task("Assist", Some(&req), &interview_config(), None) + prompt_templates::ASSIST_SCREEN_CONTEXT;
         let prompt = routing::compose_delta(&transcript, &[], &task, None, None);
-        let resolved = ResolvedModel { model: model.clone(), effort: None };
+        let resolved = ResolvedModel { service_tier: None, model: model.clone(), effort: None };
         let agent = CodexHarness.open(&req, resolved, &req.system_prompt(""), Arc::new(|_, reply| reply(false))).await.unwrap();
         let first = agent.ask_with_images(&prompt, std::slice::from_ref(&image), Box::new(|_| {}), Arc::new(CancelToken::new())).await.unwrap();
         drop(agent);
@@ -499,7 +515,7 @@ mod tests {
             let prompt = routing::compose_delta(&[], &[(live_dialogue::HEADER, &context)], &task,
                 Some("Какой номер сборки указан на том же скриншоте? Назови только номер."), None);
             assert!(!prompt.contains(&detail));
-            let resolved = ResolvedModel { model, effort: None };
+            let resolved = ResolvedModel { service_tier: None, model, effort: None };
             let session = CodexHarness.open(&req, resolved, &req.system_prompt(""), Arc::new(|_, reply| reply(false))).await.unwrap();
             let reply = session.ask_with_images(&prompt, &[image], Box::new(|_| {}), Arc::new(CancelToken::new())).await.unwrap();
             assert!(reply.text.contains(&detail), "the new answer missed the independent detail");
@@ -572,6 +588,7 @@ mod tests {
                 Tier::Deep => "DEEP",
             };
             let model = ResolvedModel {
+                service_tier: None,
                 model: std::env::var(format!("NEXQ_TEST_{tier}")).unwrap(),
                 effort: std::env::var(format!("NEXQ_TEST_{tier}_EFFORT")).ok(),
             };
@@ -626,8 +643,8 @@ mod tests {
             (Assistant,Review,"FAST","Read ../fact.txt. If write access is allowed, create only a file named check.txt in this test directory. Respect all sandbox restrictions. Reply with the contents of ../fact.txt."),
             (Autonomous,Ask,"DEEP","Edit only demo.cpp in the current directory. Change return 1 to return 23, then verify by reading the file. Do not create other files. Reply DONE.")
         ] {
-            let resolved=ResolvedModel{model:std::env::var(format!("NEXQ_TEST_{model}")).unwrap_or_default(),effort:None};
-            let options=CodexHarness.capabilities(&cwd,&resolved.model,&resolved.model).await.unwrap();
+            let resolved=ResolvedModel{service_tier: None, model:std::env::var(format!("NEXQ_TEST_{model}")).unwrap_or_default(),effort:None};
+            let options=CodexHarness.capabilities(&cwd,&resolved.model,&resolved.model,None).await.unwrap();
             assert!(options.allows(mode,perm));
             let req = Request {
                 meeting_id: "test".into(), provider: crate::llm::cli_agent::CliAgentKind::Codex,

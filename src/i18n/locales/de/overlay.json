@@ -1,6 +1,7 @@
 {
   "textSettings": "Texteinstellungen · {{panel}}",
   "agent": {
+    "readContext": "Hilfe zum aktuellen Meeting ohne eingegebene Frage.",
     "read": "Für diese Anfrage Lesezugriff auf Dateien dieses Computers erlauben?",
     "confirm": "Diese Aktion zulassen?",
     "decline": "Ablehnen",

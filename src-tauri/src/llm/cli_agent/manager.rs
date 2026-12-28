@@ -574,7 +574,7 @@ impl LiveTarget {
     /// model or silently lower effort if the catalog changed after selection.
     pub(crate) fn pinned(
         settings: &CliSettings, kind: CliAgentKind, tier: Tier,
-        selected: &str, effort: &str, revision: &str, images: bool,
+        (selected, revision): (&str, &str), effort: &str, service_tier: Option<&str>, images: bool,
     ) -> Option<Self> {
         let entry = settings.catalog(kind).find(selected)?;
         if entry.value != selected || entry.resolved_model != revision
@@ -582,7 +582,13 @@ impl LiveTarget {
         {
             return None;
         }
-        let model = settings.resolve(kind, selected, effort);
+        let mut model = settings.resolve(kind, selected, effort);
+        if let Some(id) = service_tier {
+            if kind != CliAgentKind::Codex || id.trim().is_empty() || !entry.service_tiers.iter().any(|t| t.id == id) {
+                return None;
+            }
+            model.service_tier = Some(id.to_owned());
+        }
         if model.model != selected || model.effort.as_deref().unwrap_or_default() != effort {
             return None;
         }
@@ -599,8 +605,8 @@ impl LiveTarget {
         match &self.pin {
             None => *self == Self::resolve(settings, self.kind, tier),
             Some((revision, images)) => Self::pinned(
-                settings, self.kind, tier, &self.model.model,
-                self.model.effort.as_deref().unwrap_or_default(), revision, *images,
+                settings, self.kind, tier, (&self.model.model, revision),
+                self.model.effort.as_deref().unwrap_or_default(), self.model.service_tier.as_deref(), *images,
             ).as_ref() == Some(self),
         }
     }
@@ -891,6 +897,7 @@ impl AgentSessionManager {
                 kind,
                 model: model.clone(),
                 effort,
+                service_tier: self.live.as_ref().and_then(|turn| turn.target.model.service_tier.clone()),
                 system_prompt: init.system_prompt.clone(),
                 thinking,
                 sources: if key.with_sources { init.sources.clone() } else { None },
@@ -1899,6 +1906,7 @@ mod tests {
             effort_levels: levels.iter().map(|s| s.to_string()).collect(),
             default_effort: None,
             takes_images: None,
+            service_tiers: Vec::new(),
         };
         let cfg = ClaudeCliConfig {
             deep_model: "claude-opus-4-6".into(),
@@ -1930,6 +1938,7 @@ mod tests {
             effort_levels: levels.iter().map(|s| s.to_string()).collect(),
             default_effort: None,
             takes_images: None,
+            service_tiers: Vec::new(),
         }
     }
 

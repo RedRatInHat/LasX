@@ -15,6 +15,7 @@ import {
 } from "../lib/liveAgent";
 import type { LLMProviderType } from "../lib/types";
 import { useConfigStore } from "../stores/configStore";
+import { useMeetingStore } from "../stores/meetingStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { showToast } from "../stores/toastStore";
@@ -137,7 +138,9 @@ function ApprovalDialog({ meetingId, readOnly }: { meetingId: string; readOnly: 
       <Button onClick={() => decide(false)}>{t("agent.decline")}</Button>
       <Button variant="primary" onClick={() => decide(true)}>{t("agent.allow")}</Button>
     </>}>
-    <pre className="select-text break-all whitespace-pre-wrap rounded-md bg-muted p-2 text-xs">{pending.details}</pre>
+    <pre className="select-text break-all whitespace-pre-wrap rounded-md bg-muted p-2 text-xs">
+      {pending.details || t("agent.readContext")}
+    </pre>
   </Dialog>;
 }
 
@@ -145,6 +148,7 @@ function AccessDialog({ meetingId, online, remember, provider, access, onClose }
   provider: LLMProviderType; access: LiveAccess | null; onClose: () => void;
 }) {
   const t = useT("overlay");
+  const assist = useMeetingStore((s) => s.assistModel?.provider === provider ? s.assistModel.selected : undefined);
   const busy = useStreamStore((s) => s.isStreaming || s.phase === "sending");
   const [mode, setMode] = useState<Mode>(access?.request.mode ?? "interview");
   const [permission, setPermission] = useState<AgentPermission>(access?.request.permission ?? "inherit");
@@ -158,12 +162,12 @@ function AccessDialog({ meetingId, online, remember, provider, access, onClose }
     let stale = false;
     setFailed(false);
     setCaps(undefined);
-    liveAgentCapabilities(provider, folder).then(
+    liveAgentCapabilities(provider, folder, assist).then(
       (value) => { if (!stale) setCaps(value); },
       () => { if (!stale) { setFailed(true); setCaps(null); } },
     );
     return () => { stale = true; };
-  }, [provider, folder, attempt]);
+  }, [provider, folder, assist, attempt]);
 
   const options = mode === "interview" ? [] : caps?.[mode] ?? [];
   const valid = mode === "interview" || options.includes(permission);
@@ -179,7 +183,9 @@ function AccessDialog({ meetingId, online, remember, provider, access, onClose }
     if (busy || !valid) return;
     const preference = mode === "interview" ? null : { mode, permission, folder };
     useLiveAgent.setState({ access: preference && {
-      request: { ...preference, provider, meetingId },
+      // Applying unchanged rights or changing the voice switch must not invalidate a waiting question.
+      request: access && access.request.mode === mode && access.request.permission === permission
+        && access.request.folder === folder ? access.request : { ...preference, provider, meetingId },
       voice: online && voice,
     } });
     if (remember && isCliAgent(provider)) {

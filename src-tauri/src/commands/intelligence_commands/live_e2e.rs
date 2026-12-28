@@ -257,6 +257,7 @@ fn cuda_to_codex_live_meeting() {
                 thinking: cfg.thinking_for(tier),
                 listed: None,
                 pinned_revision: None,
+                service_tier: None,
             };
             if let Some(entry) = choice.as_ref().filter(|_| id == "a") {
                 target.selected = entry.value.clone();

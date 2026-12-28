@@ -193,6 +193,7 @@ pub fn opencode_launch(program: std::path::PathBuf, cfg: &SessionConfig) -> AcpL
 /// (no model, no servers, nothing allowed), under the same lock-down.
 pub fn opencode_probe_launch(program: std::path::PathBuf) -> AcpLaunch {
     let cfg = SessionConfig {
+        service_tier: None,
         kind: CliAgentKind::OpenCode,
         model: String::new(),
         effort: None,
@@ -272,6 +273,7 @@ pub fn codex_launch(program: std::path::PathBuf, prefix_args: Vec<String>, cfg: 
     let sources = codex_sources(effective.as_ref());
     let mut launch = CodexLaunch::new(program, prefix_args, sandbox_dir(), cfg.model.clone());
     launch.effort = cfg.effort.clone();
+    launch.service_tier = cfg.service_tier.clone();
     launch.system_prompt = adapt_system_prompt(&cfg.system_prompt, sources.has_notes);
     launch.mcp_servers = sources.mcp_servers;
     launch.has_notes = sources.has_notes;
@@ -297,6 +299,7 @@ mod tests {
 
     fn cfg(kind: CliAgentKind, sources: Option<SourcesLaunch>) -> SessionConfig {
         SessionConfig {
+            service_tier: None,
             kind,
             model: "some-model".into(),
             effort: Some("medium".into()),

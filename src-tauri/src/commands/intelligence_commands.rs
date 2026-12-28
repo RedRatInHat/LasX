@@ -158,6 +158,7 @@ pub struct AgentTarget {
     listed: Option<String>,
     /// Present only for an explicit choice made in the meeting overlay.
     pinned_revision: Option<String>,
+    service_tier: Option<String>,
 }
 
 impl AgentTarget {
@@ -172,7 +173,7 @@ impl AgentTarget {
             return None;
         }
         LiveTarget::pinned(
-            settings, self.provider, tier, &self.selected, &self.effort, revision, images,
+            settings, self.provider, tier, (&self.selected, revision), &self.effort, self.service_tier.as_deref(), images,
         ).filter(|target| self.thinking == target.thinking)
     }
 
@@ -192,6 +193,7 @@ fn agent_model(state: &AppState, kind: CliAgentKind, tier: Tier) -> ResolvedMode
 pub async fn live_agent_capabilities(
     provider: String,
     folder: Option<std::path::PathBuf>,
+    assist_model: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Option<live_agent::Capabilities>, String> {
     let Some(kind) = CliAgentKind::from_provider_id(&provider) else { return Ok(None) };
@@ -200,7 +202,11 @@ pub async fn live_agent_capabilities(
     let cwd = live_agent::folder(folder.as_deref())?;
     let fast = agent_model(&state, kind, Tier::Fast);
     let deep = agent_model(&state, kind, Tier::Deep);
-    let options = adapter.capabilities(&cwd, &fast.model, &deep.model).await.map_err(|e| e.to_string())?;
+    let assist = assist_model.as_deref();
+    if assist.is_some_and(|id| !state.cli_settings.catalog(kind).find(id).is_some_and(|m| m.value == id)) {
+        return Err("The selected Assist model is unavailable.".into());
+    }
+    let options = adapter.capabilities(&cwd, &fast.model, &deep.model, assist).await.map_err(|e| e.to_string())?;
     Ok((!options.assistant.is_empty() || !options.autonomous.is_empty()).then_some(options))
 }
 
@@ -258,6 +264,15 @@ pub(crate) fn session_task(
     task
 }
 
+fn read_approval_details(question: Option<&str>, detected: Option<&str>, transcript: Option<&str>) -> String {
+    if let Some(text) = [question, detected].into_iter().flatten().map(str::trim).find(|s| !s.is_empty()) {
+        return text.chars().take(2000).collect();
+    }
+    let lines = routing::segments_from_json(transcript.unwrap_or("[]"), 0);
+    let latest = lines.iter().rev().map(|s| s.text.trim()).find(|s| !s.is_empty()).unwrap_or_default();
+    tail_chars(latest, 2000)
+}
+
 /// Bypass the session pool for live host access. Its retry, replay, sibling
 /// sharing and fallback are designed for side-effect-free answers.
 async fn run_live_agent(
@@ -281,8 +296,8 @@ async fn run_live_agent(
     let turn = async {
         if agent.mode == live_agent::Mode::Assistant && agent.permission == live_agent::Permission::Ask {
             let (tx, rx) = tokio::sync::oneshot::channel();
-            let text = req.custom_question.or(req.detected_question.as_deref()).unwrap_or_default();
-            ask(text.chars().take(2000).collect(), Box::new(move |yes| { let _ = tx.send(yes); }));
+            let text = read_approval_details(req.custom_question, req.detected_question.as_deref(), req.transcript_segments);
+            ask(text, Box::new(move |yes| { let _ = tx.send(yes); }));
             if !rx.await.unwrap_or(false) || !current() {
                 return Err(AgentError::Cli(AgentErrorKind::Other, "Read access was not granted.".into()));
             }
@@ -1486,6 +1501,9 @@ pub async fn generate_assist(
     if agent_target.as_ref().is_some_and(|t| Some(t.provider) != chosen_harness) {
         return Err("The agent changed. Please ask again.".into());
     }
+    if agent_target.as_ref().is_some_and(|t| t.service_tier.is_some() && t.pinned_revision.is_none()) {
+        return Err("Select a listed Assist model before choosing its speed.".into());
+    }
     let pinned = agent_target.as_ref().filter(|target| target.pinned_revision.is_some());
     if pinned.is_some() && (!overlay || mode != "Assist" || !matches!(scope, SessionScope::Live(_))) {
         return Err("A meeting model can only be used for live Assist.".into());
@@ -2517,6 +2535,14 @@ mod tests {
     }
 
     #[test]
+    fn read_approval_uses_the_current_request_or_last_spoken_line() {
+        let transcript = r#"[{"id":"s1","speaker":"User","text":"Проверь файл","timestamp_ms":0,"is_final":true}]"#;
+        assert_eq!(read_approval_details(None, None, Some(transcript)), "Проверь файл");
+        assert_eq!(read_approval_details(Some("вопрос"), Some("прошлый"), Some(transcript)), "вопрос");
+        assert_eq!(read_approval_details(None, None, None), "");
+    }
+
+    #[test]
     fn the_live_speaker_context_is_only_for_a_live_request() {
         assert_eq!(live_speaker_context(None, "Speakers: Ann"), Some("Speakers: Ann"));
         assert_eq!(live_speaker_context(Some(""), "Speakers: Ann"), Some("Speakers: Ann"));
@@ -2545,6 +2571,7 @@ mod tests {
             value: id.into(), resolved_model: id.into(), display_name: id.into(), description: String::new(),
             supports_effort: true, effort_levels: vec!["low".into(), "high".into()],
             default_effort: None, takes_images: Some(true),
+            service_tiers: Vec::new(),
         };
         let mut choice = model("picked");
         catalog.set(vec![model("normal"), choice.clone()]);
@@ -2562,6 +2589,19 @@ mod tests {
         }
         assert_eq!(settings.config(kind), saved);
         input.thinking = saved.thinking_for(Tier::Fast);
+        input.service_tier = Some("priority".into());
+        assert!(input.pin(&settings, Tier::Fast, false).is_none());
+        choice.service_tiers = vec![crate::llm::cli_agent::models::ServiceTier {
+            id: "priority".into(), name: "Fast".into(), description: String::new(),
+        }];
+        catalog.set(vec![model("normal"), choice.clone()]);
+        let fast = input.pin(&settings, Tier::Fast, false).unwrap();
+        assert_eq!(fast.model.service_tier.as_deref(), Some("priority"));
+        assert!(fast.current(&settings, Tier::Fast));
+        choice.service_tiers.clear();
+        catalog.set(vec![model("normal"), choice.clone()]);
+        assert!(!fast.current(&settings, Tier::Fast));
+        input.service_tier = None;
         let turn = input.pin(&settings, Tier::Fast, true).unwrap();
         input.effort = "ultra".into();
         assert!(input.pin(&settings, Tier::Fast, false).is_none());
@@ -2587,9 +2627,10 @@ mod tests {
         let target = AgentTarget {
             provider: CliAgentKind::Codex,
             pinned_revision: None,
+            service_tier: None,
             selected: "".into(), effort: "low".into(), thinking: true, listed: Some("first".into()),
         };
-        let mut model = ResolvedModel { model: "first".into(), effort: Some("low".into()) };
+        let mut model = ResolvedModel { service_tier: None, model: "first".into(), effort: Some("low".into()) };
         assert!(target.matches("", "low", true, &model));
         assert!(!target.matches("second", "low", true, &model));
         assert!(!target.matches("", "high", true, &model));

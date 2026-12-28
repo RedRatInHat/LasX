@@ -3,7 +3,12 @@
     "title": "Modèle d’aide",
     "reasoning": "Niveau de raisonnement",
     "hint": "Pour les prochaines demandes d’aide et réponses automatiques de cette réunion.",
-    "unavailable": "Le modèle ou le niveau est indisponible. Modifiez votre choix ou rétablissez les valeurs par défaut.",
+    "speed": "Vitesse",
+    "normal": "Standard",
+    "fast": "Rapide",
+    "ultrafast": "Ultrarapide",
+    "usage": "L’accélération peut consommer davantage de votre quota.",
+    "unavailable": "Modèle, niveau ou vitesse indisponible. Actualisez la liste ou réinitialisez votre choix.",
     "refresh": "Actualiser les modèles",
     "empty": "Aucun modèle. Actualisez la liste."
   },

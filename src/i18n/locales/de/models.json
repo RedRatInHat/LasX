@@ -3,7 +3,12 @@
     "title": "Modell für die Hilfe",
     "reasoning": "Denkaufwand",
     "hint": "Gilt für die nächste Hilfe und automatische Antworten in diesem Meeting.",
-    "unavailable": "Das Modell oder die Stufe ist nicht verfügbar. Bitte neu wählen oder zurücksetzen.",
+    "speed": "Geschwindigkeit",
+    "normal": "Standard",
+    "fast": "Schnell",
+    "ultrafast": "Ultraschnell",
+    "usage": "Die Beschleunigung kann das Abo-Kontingent schneller aufbrauchen.",
+    "unavailable": "Modell, Stufe oder Geschwindigkeit nicht verfügbar. Liste aktualisieren oder Auswahl zurücksetzen.",
     "refresh": "Modelle aktualisieren",
     "empty": "Keine Modelle. Bitte die Liste aktualisieren."
   },

@@ -434,8 +434,10 @@ export async function listOpenRouterModels(
 
 // == IPC: Intelligence (Sub-PRD 6) ==
 
-export function liveAgentCapabilities(provider: string, folder: string | null) {
-  return invoke<import("./liveAgent").AgentCapabilities | null>("live_agent_capabilities", { provider, folder });
+export function liveAgentCapabilities(provider: string, folder: string | null, assistModel?: string) {
+  return invoke<import("./liveAgent").AgentCapabilities | null>("live_agent_capabilities", {
+    provider, folder, ...(assistModel && { assistModel }),
+  });
 }
 
 export async function generateAssist(
@@ -487,7 +489,7 @@ export async function generateAssist(
     );
   }
 
-  opts.beforeInvoke?.();
+  const sources = opts.beforeInvoke?.() ?? opts.sources;
   return invoke("generate_assist", {
     mode,
     ...(opts.dialogue && !opts.pastMeetingId ? { dialogue: opts.dialogue } : {}),
@@ -498,7 +500,7 @@ export async function generateAssist(
     requestId,
     ...(opts.pastMeetingId ? { pastMeetingId: opts.pastMeetingId } : {}),
     // Live Assist includes the meeting's explicit choices on both trigger paths.
-    ...(opts.sources ? { sources: opts.sources } : {}),
+    ...(sources ? { sources } : {}),
     // No scope (or `default`): the backend keeps the action's own window.
     ...(opts.scope && opts.scope.kind !== "default" ? { scope: opts.scope } : {}),
     ...(opts.images && opts.images.length > 0 ? { images: opts.images } : {}),

@@ -12,7 +12,8 @@ import { actionNameForMode } from "./actionNames";
 import i18n from "../i18n";
 import type { ImageAttachment, LiveDialogue, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
-import { beginLiveRequest, LiveRequestError, selectLiveHistory, type LiveRequest } from "./liveRequest";
+import { requestToggles } from "../stores/assistSourcesStore";
+import { beginLiveRequest, limitSources, LiveRequestError, selectLiveHistory, type LiveRequest } from "./liveRequest";
 import { usesDisplayedContext } from "./liveAgent";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
@@ -91,7 +92,8 @@ export async function runUserAction(
   const snapshot = opts.images?.length
     ? { provider, images: opts.images }
     : derived ? history.snapshot : undefined;
-  stream.setPending(mode, requestId, opts.sources, opts.about, meetingId
+  const sources = opts.sources && limitSources(opts.sources, requestToggles(meetingId));
+  stream.setPending(mode, requestId, sources, opts.about, meetingId
     ? { meetingId, question: customQuestion, parentId, dependsOnParent, snapshot, ...(opts.preview ? { previewId: requestId } : {}) }
     : undefined);
   // A one-off scope is used up by this action (not by a click the running
@@ -109,6 +111,15 @@ export async function runUserAction(
         if (!useStreamStore.getState().canDispatch(requestId)) {
           throw new LiveRequestError(i18n.t(busy ? "backend:ai.generationRunning" : "backend:ai.cancelled"));
         }
+        // Storage imports, screen capture and admission may all outlive a pill change.
+        if (!sources) return;
+        const allowed = limitSources(sources, requestToggles(meetingId));
+        const pending = useStreamStore.getState();
+        if (pending.pendingRequestId === requestId && (pending.requestSources?.library !== allowed.library
+          || pending.requestSources?.tools !== allowed.tools)) {
+          useStreamStore.setState({ requestSources: allowed });
+        }
+        return allowed;
       },
       ...(dialogue ? { dialogue } : {}),
       ...(request.agentTarget ? { agentTarget: request.agentTarget } : {}),
@@ -116,7 +127,7 @@ export async function runUserAction(
       ...(opts.request?.agent ? { agent: opts.request.agent } : {}),
       scope,
       images: opts.images,
-      ...(opts.sources ? { sources: opts.sources } : {}),
+      ...(sources ? { sources } : {}),
       ...(opts.about ? { selectedSegmentIds: opts.about.segmentIds } : {}),
     });
     if (request.sameMeeting() && useStreamStore.getState().isDiscarded(requestId)) {

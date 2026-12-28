@@ -23,6 +23,15 @@ pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 /// Reasoning efforts Codex models take, lowest first (Claude's list plus `ultra`).
 pub const CODEX_EFFORTS: [&str; 6] = ["low", "medium", "high", "xhigh", "max", "ultra"];
 
+/// An optional service level advertised by the provider, independent of reasoning.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceTier {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+}
+
 /// One model the CLI offers (any CLI agent).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClaudeModelInfo {
@@ -42,6 +51,8 @@ pub struct ClaudeModelInfo {
     /// `None` means the agent does not say, and an image is sent anyway.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub takes_images: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub service_tiers: Vec<ServiceTier>,
 }
 
 /// Request id of the probe's `initialize` control request.
@@ -114,6 +125,7 @@ fn parse_model(m: &Value) -> Option<ClaudeModelInfo> {
         effort_levels,
         default_effort: None,
         takes_images: None,
+        service_tiers: Vec::new(),
         value,
     })
 }
@@ -331,6 +343,7 @@ mod tests {
             effort_levels: levels.iter().map(|s| s.to_string()).collect(),
             default_effort: None,
             takes_images: None,
+            service_tiers: Vec::new(),
         }
     }
 

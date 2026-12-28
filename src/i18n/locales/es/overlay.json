@@ -1,6 +1,7 @@
 {
   "textSettings": "Ajustes de texto · {{panel}}",
   "agent": {
+    "readContext": "Ayuda con la reunión actual sin una pregunta escrita.",
     "read": "¿Permitir leer archivos del equipo para esta solicitud?",
     "confirm": "¿Permitir esta acción del agente?",
     "decline": "Rechazar",

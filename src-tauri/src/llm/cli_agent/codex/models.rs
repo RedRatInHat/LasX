@@ -1,5 +1,6 @@
 //! Codex's model list and sign-in state, read without a model call.
 
+use super::super::models::ServiceTier;
 use super::launch::{run_probe, DISABLED_FEATURES};
 use super::super::{profile, CliAgentKind};
 use super::protocol::{self, Account};
@@ -19,6 +20,18 @@ pub struct CodexModel {
     pub default_effort: String,
     /// Missing on older CLIs. Only an explicit list without "image" rules it out.
     pub takes_images: Option<bool>,
+    pub service_tiers: Vec<ServiceTier>,
+}
+
+fn service_tiers(entries: &Value) -> Vec<ServiceTier> {
+    let mut tiers = Vec::<ServiceTier>::new();
+    for item in entries.as_array().into_iter().flatten() {
+        let Ok(tier) = serde_json::from_value::<ServiceTier>(item.clone()) else { continue };
+        if !tier.id.trim().is_empty() && !tier.name.trim().is_empty() && !tiers.iter().any(|t| t.id == tier.id) {
+            tiers.push(tier);
+        }
+    }
+    tiers
 }
 
 fn takes_images(modalities: &Value) -> Option<bool> {
@@ -41,6 +54,7 @@ pub fn parse_debug_models(json: &str) -> Option<Vec<CodexModel>> {
                 let slug = m.get("slug")?.as_str()?.to_string();
                 Some(CodexModel {
                     takes_images: takes_images(&m["input_modalities"]),
+                    service_tiers: service_tiers(&m["service_tiers"]),
                     display_name: m.get("display_name").and_then(Value::as_str).unwrap_or(&slug).to_string(),
                     efforts: m
                         .get("supported_reasoning_levels")
@@ -75,6 +89,7 @@ pub fn parse_model_list(result: &Value) -> Vec<CodexModel> {
                     let slug = m.get("model").or_else(|| m.get("id"))?.as_str()?.to_string();
                     Some(CodexModel {
                         takes_images: takes_images(&m["inputModalities"]),
+                        service_tiers: service_tiers(&m["serviceTiers"]),
                         display_name: m.get("displayName").and_then(Value::as_str).unwrap_or(&slug).to_string(),
                         efforts: m
                             .get("supportedReasoningEfforts")
@@ -342,6 +357,24 @@ mod tests {
         assert_eq!(slugs, ["a", "b"]);
         assert!(parse_debug_models("{}").is_none());
         assert!(parse_debug_models("garbage").is_none());
+    }
+
+    #[test]
+    fn both_catalog_routes_read_offered_service_tiers_separately_from_effort() {
+        let tiers = serde_json::json!([
+            {"id":"priority", "name":"Fast", "description":"2x speed"},
+            {"id":"ultrafast", "name":"Ultrafast"}, {"id":"priority","name":"duplicate"}, {"id":""}
+        ]);
+        let list = parse_model_list(&serde_json::json!({"data":[{"model":"x", "serviceTiers":tiers}]}));
+        let debug = parse_debug_models(&serde_json::json!({"models":[
+            {"slug":"x", "visibility":"list", "service_tiers":tiers}
+        ]}).to_string()).unwrap();
+        for model in [&list[0], &debug[0]] {
+            let ids: Vec<_> = model.service_tiers.iter().map(|t| t.id.as_str()).collect();
+            assert_eq!(ids, ["priority","ultrafast"]);
+            assert_eq!(model.service_tiers[0].description, "2x speed");
+            assert!(model.efforts.is_empty());
+        }
     }
 
     #[test]

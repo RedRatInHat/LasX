@@ -8,7 +8,7 @@ import { isCliAgent, liveModel } from "./cliAgents";
 import { DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { imageRefusal } from "./imageAttachments";
 import { liveTier, requestForAction, targetsAnswer, usesDisplayedContext } from "./liveAgent";
-import type { LiveDialogue, LiveTurnOrigin } from "./types";
+import type { LiveDialogue, LiveTurnOrigin, SourceToggles } from "./types";
 
 /** A projection of streamStore, not a second history. Only the selected turn
  * can lend its frames. The text turns are safe to send separately from them. */
@@ -58,9 +58,14 @@ function recipient(mode: string, tier: ReturnType<typeof liveTier>) {
   };
 }
 
+/** A later decision may narrow the captured permissions, never widen them. */
+export function limitSources(allowed: SourceToggles, current: SourceToggles): SourceToggles {
+  return { library: allowed.library && current.library, tools: allowed.tools && current.tools };
+}
+
 /** Freeze the destination before queuing. Even Interview (no agent) is an
  * explicit choice. A new meeting or a new grant never inherits waiting work. */
-export function beginLiveRequest(mode: string, options: { history?: LiveHistory; manual?: boolean; eligible?: () => boolean } = {}) {
+export function beginLiveRequest(mode: string, options: { history?: LiveHistory; manual?: boolean; eligible?: () => boolean; allowed?: SourceToggles } = {}) {
   const automatic = !options.manual && mode === "Assist";
   const history = options.history ?? selectLiveHistory(mode, automatic);
   const { meetingId } = history;
@@ -74,15 +79,15 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
   };
   const tier = liveTier(mode, agent);
   const target = recipient(mode, tier);
-  const sources = requestToggles(meetingId);
+  const currentSources = requestToggles(meetingId);
+  const sources = options.allowed ? limitSources(options.allowed, currentSources) : currentSources;
   const source = mode === "Assist" ? useMeetingStore.getState().assistSource : null;
-  const isCurrent = () => {
-    const meeting = useMeetingStore.getState();
-    return sameMeeting() && !meetingClosing(meeting) && (options.eligible?.() ?? true)
-      && agent === requestForAction(mode)
-      && (!agent || (agent.meetingId === meetingId && agent.provider === provider))
-      && (mode !== "Assist" || source === meeting.assistSource) && recipient(mode, tier).key === target.key;
-  };
+  const sameAccess = () => sameMeeting() && !meetingClosing(useMeetingStore.getState())
+    && useConfigStore.getState().llmProvider === provider && agent === requestForAction(mode)
+    && (!agent || (agent.meetingId === meetingId && agent.provider === provider));
+  const isCurrent = () => sameAccess() && (options.eligible?.() ?? true)
+    && (mode !== "Assist" || source === useMeetingStore.getState().assistSource)
+    && recipient(mode, tier).key === target.key;
   const validate = (withImages = false) => {
     if (!isCurrent()) throw new LiveRequestError(i18n.t("images:assist.changed"));
     if (target.unavailable) throw new LiveRequestError(i18n.t("models:assist.unavailable"));
@@ -91,7 +96,7 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
       if (refusal) throw new LiveRequestError(refusal);
     }
   };
-  return { id: crypto.randomUUID(), automatic, agentTarget: target.agentTarget, mode, history, scope, provider, agent, source, sources, tier, sameMeeting, isCurrent, validate };
+  return { id: crypto.randomUUID(), automatic, agentTarget: target.agentTarget, mode, history, scope, provider, agent, source, sources, tier, sameMeeting, sameAccess, isCurrent, validate };
 }
 
 export type LiveRequest = ReturnType<typeof beginLiveRequest>;

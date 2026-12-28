@@ -84,6 +84,21 @@ describe("live access in the overlay", () => {
     expect(calls[5].agent).toMatchObject({ mode: "autonomous", permission: "inherit", meetingId: "next" });
   });
 
+  it("checks the picked Assist model and keeps waiting work when reapplying identical rights", async () => {
+    const probe = vi.fn((args: unknown) => caps);
+    mockIPC((cmd, args) => cmd === "live_agent_capabilities" ? probe(args) : null, { shouldMockEvents: true });
+    useMeetingStore.setState({ assistModel: { provider: "codex_cli", selected: "picked", pinnedRevision: "v1", effort: "low" } });
+    render(<LiveAgentButton meetingId="m" online remember={false} />);
+    await choose("Assistant");
+    expect(probe).toHaveBeenCalledWith(expect.objectContaining({ assistModel: "picked" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    const grant = useLiveAgent.getState().access?.request;
+    expect(grant?.mode).toBe("assistant");
+    await choose("Assistant");
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(useLiveAgent.getState().access?.request).toBe(grant);
+  });
+
   it("limits choices to the harness, resets access on provider changes and never invents fallback rights", async () => {
     render(<LiveAgentButton meetingId="m" online remember />);
     await choose("Assistant");

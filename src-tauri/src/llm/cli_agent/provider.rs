@@ -461,6 +461,7 @@ mod tests {
             effort_levels: vec!["low".into()],
             default_effort: None,
             takes_images: None,
+            service_tiers: Vec::new(),
         }]);
         let models = provider.list_models().await.unwrap();
         assert_eq!(models.len(), 1);
@@ -483,6 +484,7 @@ mod tests {
                 effort_levels: vec![],
                 default_effort: None,
                 takes_images: None,
+                service_tiers: Vec::new(),
             }]);
             let models = provider.list_models().await.unwrap();
             assert_eq!(models.len(), 1);

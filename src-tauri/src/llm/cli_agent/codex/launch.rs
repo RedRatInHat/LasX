@@ -50,6 +50,7 @@ pub struct CodexLaunch {
     pub model: String,
     /// Reasoning effort (`low` .. `max`). `None`: the model's default.
     pub effort: Option<String>,
+    pub service_tier: Option<String>,
     /// NexQ's system prompt; replaces Codex's own coding-agent prompt.
     pub system_prompt: String,
     /// Extra `key=value` pairs for `-c`. No secrets: the command line is
@@ -140,6 +141,7 @@ impl CodexLaunch {
             cwd,
             model,
             effort: None,
+            service_tier: None,
             system_prompt: String::new(),
             mcp_overrides: Vec::new(),
             mcp_servers: serde_json::Map::new(),

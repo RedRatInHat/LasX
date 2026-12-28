@@ -210,13 +210,16 @@ export function liveModel(
     ? models?.find((m) => m.value === selected)
     : kind === "claude_cli" ? findClaudeModel(models ?? [], selected) : resolveListedModel(models, selected, kind);
   const levels = model?.supports_effort && cliAgentInfo(kind).supportsEffort ? model.effort_levels : [];
+  const speeds = kind === "codex_cli" && Array.isArray(model?.service_tiers) ? model.service_tiers : [];
+  const speed = speeds.find((entry) => entry.id === pin?.serviceTier);
   const unavailable = !!pin && (!config || !model || pin.pinnedRevision !== model.resolved_model
+    || (pin.serviceTier !== undefined && !speed)
     || (levels.length ? !levels.includes(pin.effort) : pin.effort !== ""));
   const listed = kind === "claude_cli" ? selected : model?.value;
   const agentTarget = config && effort !== undefined && thinking !== undefined
-    ? { provider: kind, selected, effort, thinking, listed, ...(pin && { pinnedRevision: pin.pinnedRevision }) }
+    ? { provider: kind, selected, effort, thinking, listed, ...(pin && { pinnedRevision: pin.pinnedRevision }), ...(speed && { serviceTier: speed.id }) }
     : undefined;
-  return { pin, selected, effort, model, levels, unavailable, agentTarget };
+  return { pin, selected, effort, model, levels, speeds, speed, unavailable, agentTarget };
 }
 
 /** What the backend says under an OpenCode model that is on offer only because of a key in the environment. */

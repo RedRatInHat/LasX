@@ -1,6 +1,7 @@
 {
   "textSettings": "Text settings · {{panel}}",
   "agent": {
+    "readContext": "Assist with the current meeting context, without a typed question.",
     "read": "Allow reading files on this computer for this request?",
     "confirm": "Allow this agent action?",
     "decline": "Decline",

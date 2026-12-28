@@ -65,6 +65,7 @@ pub struct ThreadStart {
     pub cwd: String,
     /// Empty: the account's default model.
     pub model: String,
+    pub service_tier: Option<String>,
     /// Replaces Codex's own coding-agent system prompt. Empty: keep Codex's.
     pub base_instructions: String,
     /// Extra developer message (the notes folders the model may read).
@@ -86,6 +87,9 @@ pub(super) fn thread_with_policy(
     p.insert("cwd".into(), json!(t.cwd));
     if !t.model.is_empty() {
         p.insert("model".into(), json!(t.model));
+    }
+    if let Some(tier) = &t.service_tier {
+        p.insert("serviceTier".into(), json!(tier));
     }
     for field in ["approvalPolicy", "approvalsReviewer", "sandbox"] {
         if let Some(value) = policy.get(field) { p.insert(field.into(), value.clone()); }
@@ -692,6 +696,7 @@ mod tests {
         let t = ThreadStart {
             cwd: "C:\\sandbox".into(),
             model: "gpt-6.2-sol".into(),
+            service_tier: None,
             base_instructions: "Be brief.".into(),
             developer_instructions: "Notes: D:\\notes".into(),
             config: Some(json!({ "mcp_servers": { "mira": { "command": "x" } } })),
@@ -704,6 +709,11 @@ mod tests {
         assert!(p.get("dynamicTools").is_none());
         assert_eq!(p["ephemeral"], true);
         assert_eq!(p["model"], "gpt-6.2-sol");
+        assert!(p.get("serviceTier").is_none());
+        let accelerated = ThreadStart { service_tier: Some("ultrafast".into()), ..t.clone() };
+        let cmd: Value = serde_json::from_str(&thread_start_request(8, &accelerated)).unwrap();
+        assert_eq!(cmd["params"]["serviceTier"], "ultrafast");
+        assert_eq!(cmd["params"]["sandbox"], "read-only");
         assert_eq!(p["baseInstructions"], "Be brief.");
         assert_eq!(p["config"]["mcp_servers"]["mira"]["command"], "x");
         assert_eq!(p["developerInstructions"], "Notes: D:\\notes");

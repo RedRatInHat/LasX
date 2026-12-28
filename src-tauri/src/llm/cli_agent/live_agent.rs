@@ -68,6 +68,13 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
+    pub(super) fn restrict_to(&mut self, other: &Self) {
+        self.assistant.retain(|p| other.assistant.contains(p));
+        self.autonomous.retain(|p| other.autonomous.contains(p));
+        if self.inherited != other.inherited { self.inherited = None; }
+        self.sandbox_setup_required |= other.sandbox_setup_required;
+    }
+
     pub fn allows(&self, mode: Mode, permission: Permission) -> bool {
         match mode {
             Mode::Assistant => &self.assistant,
@@ -85,7 +92,7 @@ pub type Ask = Arc<dyn Fn(String, Respond) + Send + Sync>;
 /// context or retried on an outage, or survive a permission change.
 #[async_trait]
 pub trait Harness: Sync {
-    async fn capabilities(&self, cwd: &Path, fast: &str, deep: &str) -> Result<Capabilities, AgentError>;
+    async fn capabilities(&self, cwd: &Path, fast: &str, deep: &str, assist: Option<&str>) -> Result<Capabilities, AgentError>;
     async fn open(
         &self,
         request: &Request,
@@ -148,7 +155,7 @@ impl Request {
 
     pub fn instructions(&self) -> &'static str {
         match self.mode {
-            Mode::Assistant => "Inspect the computer and project to answer the user's question accurately. Read only. Never modify files or request elevated permissions. Cite relevant file paths and lines when possible.",
+            Mode::Assistant => "For questions about this computer or a specific project, inspect it to verify the facts. General interview questions do not require local inspection. Read only. Never modify files or request elevated permissions. Cite relevant file paths and lines when possible.",
             Mode::Autonomous => "You can work on this computer. When the user requests a specific edit, inspect the actual files, make the edit, verify it and report the result. Do not edit for informational questions. Do not guess which project to change. If the task or target is ambiguous, ask for clarification.",
         }
     }

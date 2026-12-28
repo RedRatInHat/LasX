@@ -498,6 +498,7 @@ export interface AssistModel {
   selected: string;
   pinnedRevision: string;
   effort: string;
+  serviceTier?: string;
 }
 
 /**
@@ -580,7 +581,15 @@ export interface ClaudeCliConfig {
  * `cli_agent_models`). Shared by all three CLI agents: Antigravity lists one entry per
  * model id with no effort; Codex lists its own efforts and `default_effort`.
  */
+export interface ModelServiceTier {
+  id: string;
+  name: string;
+  description?: string;
+}
+
 export interface ClaudeModelInfo {
+  /** Optional acceleration modes from the account catalog. Missing in older caches. */
+  service_tiers?: ModelServiceTier[];
   /** What `--model` takes: an alias ("sonnet") or a pinned id ("claude-opus-4-8"). */
   value: string;
   /** The model id the value resolves to today. */
@@ -1265,12 +1274,12 @@ export interface AssistTranscriptSegment {
 
 export interface GenerateAssistOptions {
   /** Revalidate the initiating overlay after asynchronous transcript lookup. Never serialized. */
-  beforeInvoke?: () => void;
+  beforeInvoke?: () => SourceToggles | undefined;
   /** Completed exchanges in this live meeting, independent of CLI session or tier. */
   dialogue?: LiveDialogue;
   /** Present only on an explicit live meeting agent request. */
   agent?: import("./liveAgent").AgentRequest;
-  agentTarget?: { provider: LLMProviderType; selected: string; effort: string; thinking: boolean; listed?: string; pinnedRevision?: string };
+  agentTarget?: { provider: LLMProviderType; selected: string; effort: string; thinking: boolean; listed?: string; pinnedRevision?: string; serviceTier?: string };
   /** Identifies the stream; defaults to crypto.randomUUID(). */
   requestId?: string;
   /** Segments to use instead of the live transcript store. */
