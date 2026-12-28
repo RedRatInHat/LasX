@@ -7,7 +7,7 @@ import { displayedAnswer, requestClock, useStreamStore } from "../stores/streamS
 import { isCliAgent, liveModel } from "./cliAgents";
 import { DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { imageRefusal } from "./imageAttachments";
-import { liveTier, requestForAction, targetsAnswer, usesDisplayedContext } from "./liveAgent";
+import { useLiveAgent, liveTier, requestForAction, targetsAnswer, usesDisplayedContext } from "./liveAgent";
 import type { LiveDialogue, LiveTurnOrigin, SourceToggles } from "./types";
 
 /** A projection of streamStore, not a second history. Only the selected turn
@@ -45,12 +45,18 @@ export interface AskDraft {
 
 export class LiveRequestError extends Error {}
 
-function recipient(mode: string, tier: ReturnType<typeof liveTier>) {
-  const { llmProvider, llmModel, cliAgentConfigs, cliAgentModels, codexFastAssist } = useConfigStore.getState();
+function assistSelection(mode: string) {
+  return {
+    choice: mode === "Assist" ? useMeetingStore.getState().assistModel : null,
+    preferFast: mode === "Assist" && useConfigStore.getState().codexFastAssist,
+  };
+}
+
+function recipient(tier: ReturnType<typeof liveTier>, { choice, preferFast }: ReturnType<typeof assistSelection>) {
+  const { llmProvider, llmModel, cliAgentConfigs, cliAgentModels } = useConfigStore.getState();
   if (!isCliAgent(llmProvider)) return { key: JSON.stringify([llmProvider, llmModel]) };
-  const choice = mode === "Assist" ? useMeetingStore.getState().assistModel : null;
   const selected = liveModel(llmProvider, tier, cliAgentConfigs?.[llmProvider], cliAgentModels?.[llmProvider],
-    choice, mode === "Assist" && codexFastAssist);
+    choice, preferFast);
   return {
     key: JSON.stringify([llmProvider, tier, selected.selected, selected.model?.value, selected.model?.resolved_model,
       selected.effort, selected.unavailable, selected.agentTarget]),
@@ -64,31 +70,40 @@ export function limitSources(allowed: SourceToggles, current: SourceToggles): So
   return { library: allowed.library && current.library, tools: allowed.tools && current.tools };
 }
 
+/** A question owns this grant for its entire revision, including timer resets.
+ * No dialogue, model preference or pixels are retained by an idle card. */
+export function liveGrant(mode: string, meetingId = useMeetingStore.getState().activeMeeting?.id) {
+  const sameMeeting = meetingGuard({ meetingId });
+  const agent = requestForAction(mode);
+  const { llmProvider: provider } = useConfigStore.getState();
+  const sameAccess = () => sameMeeting() && !meetingClosing(useMeetingStore.getState())
+    && useConfigStore.getState().llmProvider === provider && agent === requestForAction(mode)
+    && (!agent || (agent.meetingId === meetingId && agent.provider === provider));
+  return { sameMeeting, sameAccess, agent, provider, sources: requestToggles(meetingId) };
+}
+
 /** Freeze the destination before queuing. Even Interview (no agent) is an
  * explicit choice. A new meeting or a new grant never inherits waiting work. */
 export function beginLiveRequest(mode: string, options: { history?: LiveHistory; manual?: boolean; eligible?: () => boolean; allowed?: SourceToggles } = {}) {
   const automatic = !options.manual && mode === "Assist";
   const history = options.history ?? selectLiveHistory(mode, automatic);
   const { meetingId } = history;
-  const sameMeeting = meetingGuard(history);
-  const agent = requestForAction(mode);
-  const { llmProvider: provider, contextScope } = useConfigStore.getState();
+  const { sameMeeting, sameAccess, agent, provider, sources: currentSources } = liveGrant(mode, meetingId);
+  const { contextScope } = useConfigStore.getState();
   const scope = {
     setting: contextScope ?? DEFAULT_CONTEXT_SCOPE,
     clock: requestClock(useStreamStore.getState()),
     at: Date.now(),
   };
   const tier = liveTier(mode, agent);
-  const target = recipient(mode, tier);
-  const currentSources = requestToggles(meetingId);
+  const selection = assistSelection(mode);
+  const target = recipient(tier, selection);
+  let phase: "queued" | "preparing" | "submitted" = "queued";
   const sources = options.allowed ? limitSources(options.allowed, currentSources) : currentSources;
   const source = mode === "Assist" ? useMeetingStore.getState().assistSource : null;
-  const sameAccess = () => sameMeeting() && !meetingClosing(useMeetingStore.getState())
-    && useConfigStore.getState().llmProvider === provider && agent === requestForAction(mode)
-    && (!agent || (agent.meetingId === meetingId && agent.provider === provider));
   const isCurrent = () => sameAccess() && (options.eligible?.() ?? true)
     && (mode !== "Assist" || source === useMeetingStore.getState().assistSource)
-    && recipient(mode, tier).key === target.key;
+    && recipient(tier, phase === "queued" ? assistSelection(mode) : selection).key === target.key;
   const validate = (withImages = false) => {
     if (!isCurrent()) throw new LiveRequestError(i18n.t("images:assist.changed"));
     if (target.unavailable) throw new LiveRequestError(i18n.t("models:assist.unavailable"));
@@ -97,7 +112,21 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
       if (refusal) throw new LiveRequestError(refusal);
     }
   };
-  return { id: crypto.randomUUID(), automatic, agentTarget: target.agentTarget, mode, history, scope, provider, agent, source, sources, tier, sameMeeting, sameAccess, isCurrent, validate };
+  // Changes in the picker after admission are for the next turn. The
+  // provider, model catalogue, grant and capture source remain live guards.
+  const admit = (withImages: boolean) => {
+    validate(withImages);
+    phase = "preparing";
+    if (mode !== "Assist" || !agent) return;
+    const check = useLiveAgent.getState().check;
+    if (check?.request !== agent) return;
+    const selected = selection.choice?.provider === provider ? selection.choice.selected : undefined;
+    if (check.selected !== selected) throw new LiveRequestError(i18n.t("models:assist.permissions"));
+    return check.allowed;
+  };
+  const submitted = () => { phase = "submitted"; };
+  const preparing = () => phase !== "submitted";
+  return { id: crypto.randomUUID(), admit, submitted, preparing, automatic, agentTarget: target.agentTarget, mode, history, scope, provider, agent, source, sources, tier, sameMeeting, sameAccess, isCurrent, validate };
 }
 
 export type LiveRequest = ReturnType<typeof beginLiveRequest>;

@@ -4,6 +4,8 @@
     "reasoning": "推理强度",
     "hint": "适用于本次会议中接下来的辅助回答和自动回答。",
     "speed": "速度",
+    "permissions": "请检查所选模型的智能体权限。",
+    "inherit": "配置文件",
     "normal": "标准",
     "fast": "快速",
     "ultrafast": "超快速",

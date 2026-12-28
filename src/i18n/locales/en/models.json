@@ -4,6 +4,8 @@
     "reasoning": "Reasoning effort",
     "hint": "Applies to the next Assist request and automatic answers in this meeting.",
     "speed": "Speed",
+    "permissions": "Check agent permissions for the selected model.",
+    "inherit": "Profile",
     "normal": "Standard",
     "fast": "Fast",
     "ultrafast": "Ultrafast",

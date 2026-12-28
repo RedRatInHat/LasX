@@ -4,6 +4,8 @@
     "reasoning": "Nível de raciocínio",
     "hint": "Para os próximos pedidos de ajuda e respostas automáticas desta reunião.",
     "speed": "Velocidade",
+    "permissions": "Confira as permissões do agente para o modelo selecionado.",
+    "inherit": "Perfil",
     "normal": "Normal",
     "fast": "Rápida",
     "ultrafast": "Ultrarrápida",

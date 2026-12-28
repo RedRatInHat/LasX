@@ -4,7 +4,7 @@ import { useEffect, useRef, useCallback } from "react";
 import { useElementSize, NARROW_CARD_PX } from "./useElementSize";
 import { HelpCircle, Sparkles, Check, Clock, X } from "lucide-react";
 import { onQuestionDetected, onTranscriptFinal, onTranscriptUpdate } from "../lib/events";
-import { beginLiveRequest, LiveRequestError, meetingGuard, type LiveRequest } from "../lib/liveRequest";
+import { liveGrant, beginLiveRequest, LiveRequestError, meetingGuard, type LiveRequest } from "../lib/liveRequest";
 import {
   isRefused, answerRunning, autoAnswerRunning, decideTurnStep, inTurn, logAutoAnswer, submitManual, sameQuestion, questionRevision,
   dispatchLiveRequest, stopAutoAnswer,
@@ -98,6 +98,11 @@ function startAutoAnswer(
 ) {
   if (!request.isCurrent()) return;
   const store = useQuestionStore.getState();
+  const previous = store.autoAnswer;
+  if (previous?.preparing?.() && (previous.segmentId !== segmentId || !sameQuestion(previous.question, question.text))) {
+    // stopAutoAnswer releases an unsubmitted reservation synchronously.
+    void stopAutoAnswer(previous);
+  }
   if (answerRunning()) {
     store.addQuestion(question, segmentId);
     store.holdBack(segmentId, question.text);
@@ -108,14 +113,15 @@ function startAutoAnswer(
   store.beginAnswer(question, segmentId, requestId);
   const done = dispatchLiveRequest(request, question.text, early ? { preview: true } : {}).catch((error) => {
     if (!request.sameMeeting()) return;
-    if (request.source && error instanceof LiveRequestError && request.isCurrent() &&
+    if (error instanceof LiveRequestError && request.sameAccess() &&
         useQuestionStore.getState().autoAnswer?.requestId === requestId) {
       showToast(error.message, "error");
     }
     useQuestionStore.getState().settleRequest(requestId, false);
     logAutoAnswer("held");
   });
-  store.setAutoAnswer({ requestId, segmentId, question: question.text, early, done, agent: !!request.agent });
+  const preparing = () => request.preparing() && useStreamStore.getState().streamRequestId !== requestId;
+  store.setAutoAnswer({ requestId, segmentId, question: question.text, early, done, preparing, agent: !!request.agent });
   logAutoAnswer(early ? "early" : "started", detail);
 }
 
@@ -147,7 +153,7 @@ function reconcileLine(seg: TranscriptSegment) {
   if (!store.checkLine(seg.id, seg.text)) return;
   const text = questionOf(seg);
   const question = text
-    ? { text, confidence: 0.8, timestamp_ms: seg.timestamp_ms, source: seg.speaker, speakerKey: askerKeyOf(seg) }
+    ? { grant: liveGrant("Assist"), text, confidence: 0.8, timestamp_ms: seg.timestamp_ms, source: seg.speaker, speakerKey: askerKeyOf(seg) }
     : null;
   const obsolete = store.reconcileFinal(seg.id, question);
   if (obsolete) {
@@ -228,7 +234,7 @@ export function QuestionDetector() {
     const p = onQuestionDetected((event) => {
       if (!isOtherParty(event.source)) return;
       if (!event.segment_id) {
-        addQuestion({ ...event, speakerKey: event.speaker_tag ? remoteSpeakerId(event.speaker_tag) : null });
+        addQuestion({ ...event, grant: liveGrant("Assist"), speakerKey: event.speaker_tag ? remoteSpeakerId(event.speaker_tag) : null });
         return;
       }
       const store = useQuestionStore.getState();
@@ -249,8 +255,10 @@ export function QuestionDetector() {
       if (segment.turn === "end" && question && store.hasFinal(segment.id, questionRevision(question))) return;
       const current = store.markTurnLine(segment.id);
       const at = Date.now();
+      const grant = store.questions.find(q => q.segmentId === segment.id && sameQuestion(q.text, question))?.grant;
       const request = beginLiveRequest("Assist", {
-        eligible: () => current() && useAIActionsStore.getState().configs.globalDefaults.autoTrigger,
+        allowed: grant?.sources,
+        eligible: () => current() && (!grant || grant.sameAccess()) && useAIActionsStore.getState().configs.globalDefaults.autoTrigger,
       });
       queueReaction(() => current() ? onTurnSignal(request, segment, at) : undefined);
     };
@@ -313,13 +321,15 @@ export function QuestionDetector() {
     if (!waiting) return;
     const eligible = () => {
       if (!useAIActionsStore.getState().configs.globalDefaults.autoTrigger) return false;
+      const current = useQuestionStore.getState().questions[0];
+      if (!current || current.segmentId !== latest.segmentId || !sameQuestion(current.text, latest.text)) return false;
       if (!latest.segmentId) return true;
       const line = useTranscriptStore.getState().segments.find(s => s.id === latest.segmentId);
       return !!line && line.is_final && !line.pending_text && sameQuestion(questionOf(line), latest.text);
     };
     // This is a waiting question, not an admitted turn. Resolve the latest model
     // and capture selection at dispatch without transferring it to a new grant.
-    const waitingRequest = beginLiveRequest("Assist", { eligible });
+    const waitingRequest = latest.grant ?? liveGrant("Assist");
     // The timer may have fired but still be waiting in the decision queue.
     // More speech cancels that decision too, even within the same meeting.
     let cancelled = false;
@@ -341,7 +351,7 @@ export function QuestionDetector() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [waiting, autoAnswerDelayMs, latest?.text, latest?.segmentId, otherPartyActivity?.id, otherPartyActivity?.text, otherPartyActivity?.pending_text]);
+  }, [waiting, autoAnswerDelayMs, latest?.grant, latest?.text, latest?.segmentId, otherPartyActivity?.id, otherPartyActivity?.text, otherPartyActivity?.pending_text]);
 
   // A narrow card (a narrow dock column) puts the Assist button on its own line.
   const [cardRef, card] = useElementSize<HTMLDivElement>();

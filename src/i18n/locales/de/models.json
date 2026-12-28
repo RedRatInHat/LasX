@@ -4,6 +4,8 @@
     "reasoning": "Denkaufwand",
     "hint": "Gilt für die nächste Hilfe und automatische Antworten in diesem Meeting.",
     "speed": "Geschwindigkeit",
+    "permissions": "Prüfe die Agentenberechtigungen für das ausgewählte Modell.",
+    "inherit": "Profil",
     "normal": "Standard",
     "fast": "Schnell",
     "ultrafast": "Ultraschnell",

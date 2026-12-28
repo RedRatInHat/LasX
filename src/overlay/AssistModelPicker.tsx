@@ -100,10 +100,13 @@ function Picker({ kind, meetingId }: { kind: CliAgentKind; meetingId: string }) 
             <div role="group" aria-label={t("assist.speed")} className="shrink-0 space-y-1">
               <div className="flex items-center gap-1 text-meta font-medium">
                 <Zap aria-hidden className="size-3 text-primary" />{t("assist.speed")}
+                {!speed && pin?.serviceTier === undefined && (
+                  <span className="text-muted-foreground">· {t("assist.inherit")}</span>
+                )}
               </div>
               <div className="flex flex-wrap gap-1">
-                <button type="button" className={`${option} grow px-1 text-meta`} aria-pressed={!speed}
-                  onClick={() => { if (speed) choose(model, effective ?? "", null); }}>{t("assist.normal")}</button>
+                <button type="button" className={`${option} grow px-1 text-meta`} aria-pressed={pin?.serviceTier === null}
+                  onClick={() => { if (pin?.serviceTier !== null) choose(model, effective ?? "", null); }}>{t("assist.normal")}</button>
                 {speeds.map((entry) => (
                   <Tooltip key={entry.id} content={entry.description || entry.name}>
                     <button type="button" className={`${option} grow px-1 text-meta`} aria-pressed={entry === speed}

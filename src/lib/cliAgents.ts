@@ -227,6 +227,7 @@ export function liveModel(
       effort: speed && !pin ? cliEffectiveEffort(kind, model, effort) ?? "" : effort,
       ...(revision !== undefined && { pinnedRevision: revision }),
       ...(speed && { serviceTier: speed.id }),
+      ...(kind === "codex_cli" && requested === null && { serviceTier: "default" }),
     }
     : undefined;
   return { pin, selected, effort, model, levels, speeds, speed, unavailable, agentTarget };

@@ -111,6 +111,7 @@ export async function runUserAction(
         if (!useStreamStore.getState().canDispatch(requestId)) {
           throw new LiveRequestError(i18n.t(busy ? "backend:ai.generationRunning" : "backend:ai.cancelled"));
         }
+        request.submitted();
         // Storage imports, screen capture and admission may all outlive a pill change.
         if (!sources) return;
         const allowed = limitSources(sources, requestToggles(meetingId));

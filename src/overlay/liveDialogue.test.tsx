@@ -724,6 +724,84 @@ describe("Overlay event lifecycle", () => {
     } } });
   }
 
+  it.each(["delay", "speech", "provider", "sources"])("a timer reset cannot expand the original grant (%s)", async change => {
+    vi.useFakeTimers();
+    const old = useAssistSourcesStore.getState();
+    const provider = useConfigStore.getState().llmProvider;
+    try {
+      useLiveAgent.setState({ access: null });
+      useAssistSourcesStore.setState({
+        info: { m1: { workspace_id: "w", documents: 2, notes: 0, folders: [], servers: [] } },
+        pills: { m1: { library: false, tools: false } },
+      });
+      await mountOverlay(true);
+      await act(async () => { useTranscriptStore.setState({ segments: [quietLine] }); });
+      act(() => {
+        if (change === "provider") useConfigStore.setState({ llmProvider: "claude_cli" });
+        else if (change === "sources") useAssistSourcesStore.getState().setPill("m1", "library", true);
+        else autonomous("m1");
+      });
+      act(() => {
+        if (change === "speech") {
+          useTranscriptStore.setState({ segments: [quietLine, { ...quietLine, id: "more", text: "Take your time." }] });
+        } else {
+          useAIActionsStore.setState(({ configs }) => ({
+            configs: { ...configs, globalDefaults: { ...configs.globalDefaults, autoAnswerDelayMs: 350 } },
+          }));
+        }
+      });
+      await settleQuiet();
+      if (change === "sources") {
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatchObject({ sources: { library: false } });
+      } else {
+        expect(sent).toHaveLength(0);
+        expect(useQuestionStore.getState().questions[0].heldBack).toBe(true);
+      }
+    } finally {
+      useConfigStore.setState({ llmProvider: provider });
+      useAssistSourcesStore.setState(old);
+    }
+  });
+
+  it.each(["before", "after"])("only the latest question can use a pending capture (old frame %s new timer)", async order => {
+    vi.useFakeTimers();
+    autonomous("m1");
+    useMeetingStore.setState({ assistSource: selectedArea });
+    const held = deferred<typeof frame[]>();
+    capture.mockImplementationOnce(() => held.promise);
+    await mountOverlay(true);
+    await quiet(quietLine.text);
+    expect(capture).toHaveBeenCalledOnce();
+    const next = { ...quietLine, id: "other", text: "Which library?", timestamp_ms: 2400 };
+    await act(async () => { useTranscriptStore.setState({ segments: [quietLine, next] }); });
+    if (order === "after") await settleQuiet();
+    await act(async () => { held.resolve([frame]); });
+    await settleQuiet();
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ customQuestion: next.text, images: [frame] });
+    expect(cancellations).toHaveLength(0);
+    await answerAt(0, "answer");
+  });
+
+  it("does not replay an agent turn once it has crossed IPC", async () => {
+    vi.useFakeTimers();
+    autonomous("m1");
+    await mountOverlay(true);
+    await quiet(quietLine.text);
+    await act(async () => { useTranscriptStore.setState({ segments: [
+      quietLine, { ...quietLine, id: "other", text: "Which library?", timestamp_ms: 2400 },
+    ] }); });
+    await settleQuiet();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].customQuestion).toBe(quietLine.text);
+    expect(cancellations).toHaveLength(0);
+    await answerAt(0, "answer");
+    await settleQuiet();
+    expect(sent).toHaveLength(1);
+  });
+
   it("activating another meeting replaces the request ledger, even with identical request ids", () => {
     const original = stream().turns;
     original.reject("same-id");
@@ -1288,6 +1366,82 @@ describe("Overlay event lifecycle", () => {
       expect(useConfigStore.getState().cliAgentConfigs).toBe(saved);
     });
 
+    it.each(["Standard", "Low"])("keeps an admitted capture bound while changing to %s", async selection => {
+      vi.useFakeTimers();
+      const fast = { id: "priority", name: "Fast", description: "" };
+      useConfigStore.setState({
+        codexFastAssist: true, cliAgentModels: { codex_cli: models.map(m => ({ ...m, service_tiers: [fast] })) },
+      });
+      useMeetingStore.setState({ assistSource: selectedArea });
+      const held = deferred<typeof frame[]>();
+      capture.mockImplementationOnce(() => held.promise);
+      await mountOverlay(true);
+      await quiet(quietLine.text);
+      expect(capture).toHaveBeenCalledOnce();
+      fireEvent.click(picker());
+      choose(selection);
+      await act(async () => { held.resolve([frame]); });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ images: [frame], agentTarget: { effort: "medium", serviceTier: "priority" } });
+      expect(beginLiveRequest("Assist").agentTarget).toMatchObject(
+        selection === "Standard" ? { serviceTier: "default" } : { effort: "low" },
+      );
+      await answerAt(0, "ok");
+    });
+
+    it("cancels while capability validation is pending, before capturing anything", async () => {
+      const request = useLiveAgent.getState().access!.request;
+      const held = deferred<boolean>();
+      useLiveAgent.setState({ check: { request, allowed: held.promise } });
+      try {
+        useMeetingStore.setState({ assistSource: selectedArea });
+        await mountOverlay(true);
+        let turn!: Promise<unknown>;
+        await act(async () => {
+          turn = runYourAction("Assist", "Which file?").catch(error => error);
+          await inTurn(() => {});
+        });
+        expect(stream().phase).toBe("sending");
+        const { stopActiveAction } = await import("../lib/autoAnswer");
+        await act(async () => { await stopActiveAction("Assist"); held.resolve(true); });
+        expect(await turn).toBeInstanceOf(Error);
+        expect(capture).not.toHaveBeenCalled();
+        expect(sent).toHaveLength(0);
+      } finally {
+        useLiveAgent.setState({ check: undefined });
+      }
+    });
+
+    it.each(["restore", "switch"])("rechecks the grant against the selected model on %s", async when => {
+      const { LiveAgentButton } = await import("./LiveAgentButton");
+      const settings = useConfigStore.getState();
+      const probe = vi.spyOn(ipc, "liveAgentCapabilities").mockImplementation(async (_provider, _folder, model) => ({
+        assistant: model === "Expert" ? ["review"] : ["ask", "review"], autonomous: ["ask", "review"], inherited: "ask",
+      }));
+      try {
+        useConfigStore.setState({ _loaded: true, liveAgentPreferences: {
+          codex_cli: { mode: "assistant", permission: "ask", folder: null },
+        } });
+        await mountOverlay(true);
+        const select = () => { fireEvent.click(picker()); choose("Expert"); };
+        if (when === "restore") select();
+        render(<LiveAgentButton meetingId="m1" online remember />);
+        if (when === "switch") select();
+        await act(async () => {});
+        expect(probe).toHaveBeenCalledWith("codex_cli", null, "Expert");
+        expect(screen.getByRole("button", { name: /Agent mode.*Assistant/ }).getAttribute("aria-invalid")).toBe("true");
+        await expect(runYourAction("Assist", "Which file?")).rejects.toThrow(/permissions/i);
+        expect(sent).toHaveLength(0);
+        expect(useLiveAgent.getState().access?.request.permission).toBe("ask");
+        choose("Default");
+        await act(async () => { await runYourAction("Assist", "Which file?"); });
+        expect(sent[0]).toMatchObject({ agent: { permission: "ask" } });
+      } finally {
+        probe.mockRestore();
+        useConfigStore.setState({ _loaded: settings._loaded, liveAgentPreferences: settings.liveAgentPreferences });
+      }
+    });
+
     it("uses the preferred Fast tier for manual and automatic Assist across meetings, preserving effort and Ask", async () => {
       vi.useFakeTimers();
       const fast = { id: "priority", name: "Fast", description: "" };
@@ -1312,7 +1466,7 @@ describe("Overlay event lifecycle", () => {
       fireEvent.click(picker());
       choose("Standard");
       choose("Low");
-      expect(beginLiveRequest("Assist").agentTarget).not.toHaveProperty("serviceTier");
+      expect(beginLiveRequest("Assist").agentTarget).toMatchObject({ serviceTier: "default" });
       choose("Default");
       expect(beginLiveRequest("Assist").agentTarget).toMatchObject({ serviceTier: "priority", effort: "high" });
       choose("Standard");
@@ -1356,7 +1510,7 @@ describe("Overlay event lifecycle", () => {
       await answerAt(0, "ok");
       fireEvent.click(picker());
       choose("Standard");
-      expect(beginLiveRequest("Assist").agentTarget).not.toHaveProperty("serviceTier");
+      expect(beginLiveRequest("Assist").agentTarget).toMatchObject({ serviceTier: "default" });
       choose("Fast");
       choose("Expert");
       expect(screen.queryByRole("group", { name: "Speed" })).toBeNull();

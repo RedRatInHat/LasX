@@ -89,7 +89,8 @@ pub(super) fn thread_with_policy(
         p.insert("model".into(), json!(t.model));
     }
     if let Some(tier) = &t.service_tier {
-        p.insert("serviceTier".into(), json!(tier));
+        // Absent inherits the profile. Null explicitly opts out of its acceleration.
+        p.insert("serviceTier".into(), if tier == "default" { Value::Null } else { json!(tier) });
     }
     for field in ["approvalPolicy", "approvalsReviewer", "sandbox"] {
         if let Some(value) = policy.get(field) { p.insert(field.into(), value.clone()); }
@@ -710,6 +711,9 @@ mod tests {
         assert_eq!(p["ephemeral"], true);
         assert_eq!(p["model"], "gpt-6.2-sol");
         assert!(p.get("serviceTier").is_none());
+        let standard = ThreadStart { service_tier: Some("default".into()), ..t.clone() };
+        let normal: Value = serde_json::from_str(&thread_start_request(8, &standard)).unwrap();
+        assert_eq!(normal["params"].get("serviceTier"), Some(&Value::Null));
         let accelerated = ThreadStart { service_tier: Some("ultrafast".into()), ..t.clone() };
         let cmd: Value = serde_json::from_str(&thread_start_request(8, &accelerated)).unwrap();
         assert_eq!(cmd["params"]["serviceTier"], "ultrafast");

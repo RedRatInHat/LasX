@@ -584,7 +584,7 @@ impl LiveTarget {
         }
         let mut model = settings.resolve(kind, selected, effort);
         if let Some(id) = service_tier {
-            if kind != CliAgentKind::Codex || id.trim().is_empty() || !entry.service_tiers.iter().any(|t| t.id == id) {
+            if kind != CliAgentKind::Codex || id.trim().is_empty() || (id != "default" && !entry.service_tiers.iter().any(|t| t.id == id)) {
                 return None;
             }
             model.service_tier = Some(id.to_owned());

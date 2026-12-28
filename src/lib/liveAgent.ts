@@ -38,7 +38,13 @@ export interface LiveAccess {
 }
 
 // The active request belongs exclusively to the current meeting.
-export const useLiveAgent = create<{ access: LiveAccess | null }>(() => ({ access: null }));
+interface AccessCheck {
+  request: AgentRequest;
+  selected?: string;
+  allowed: Promise<boolean>;
+}
+
+export const useLiveAgent = create<{ access: LiveAccess | null; check?: AccessCheck }>(() => ({ access: null }));
 
 /** Live requests and capture controls use the same policy as Rust's
  * manager::tier_for and live_agent::Request::tier. */

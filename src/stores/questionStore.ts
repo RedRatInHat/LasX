@@ -11,7 +11,11 @@ export function sameQuestion(a: string | null | undefined, b: string | null | un
   return a != null && b != null && questionRevision(a) === questionRevision(b);
 }
 
-export interface TrackedQuestion extends DetectedQuestion {
+interface Candidate extends DetectedQuestion {
+  grant?: ReturnType<typeof import("../lib/liveRequest").liveGrant>;
+}
+
+export interface TrackedQuestion extends Candidate {
   assisted: boolean;
   /** Only this generation may complete this revision of the card. */
   pendingId?: string;
@@ -26,6 +30,8 @@ export interface AutoAnswerRef {
   requestId: string;
   /** Live tasks may already have side effects. Do not silently stop and replay them. */
   agent?: boolean;
+  /** Until the actual IPC boundary, a newer question can replace this work. */
+  preparing?: () => boolean;
   /** Transcript line the question came from. */
   segmentId?: string;
   question: string;
@@ -57,7 +63,7 @@ interface QuestionState {
   /** Whether the question panel has looked at this meeting's transcript yet. */
   panelSeen: boolean;
 
-  addQuestion: (question: DetectedQuestion, segmentId?: string) => void;
+  addQuestion: (question: Candidate, segmentId?: string) => void;
   /** Records a final line's text. False when it was already checked as it is. */
   checkLine: (id: string, text: string) => boolean;
   setPanelSeen: () => void;
@@ -80,7 +86,7 @@ interface QuestionState {
   noteDetection: (id: string, text: string, line: string) => void;
   detectionFor: (id: string, line: string) => string | undefined;
   /** Apply the newest classification, returning exactly the superseded automatic owner. */
-  reconcileFinal: (id: string, question: DetectedQuestion | null) => AutoAnswerRef | undefined;
+  reconcileFinal: (id: string, question: Candidate | null) => AutoAnswerRef | undefined;
   markTurnLine: (segmentId: string) => () => boolean;
   claimFinal: (segmentId: string, revision: string) => boolean;
   isTurnLine: (segmentId: string | undefined) => boolean;

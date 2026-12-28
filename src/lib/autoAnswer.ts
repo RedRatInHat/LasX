@@ -106,6 +106,12 @@ export async function stopLiveRequest(requestId: string, discard = false): Promi
 
 export async function stopAutoAnswer(ref: AutoAnswerRef): Promise<void> {
   const stream = useStreamStore.getState();
+  if (ref.preparing?.()) {
+    stream.discardRequest(ref.requestId);
+    stream.clearPending(ref.requestId);
+    useQuestionStore.getState().settleRequest(ref.requestId, false);
+    return;
+  }
   // An agent may already have acted. Supersede the dialogue entry without
   // interrupting or replaying the action. Its command audit remains in the log.
   if (ref.agent && stream.isRunning(ref.requestId)) {
@@ -210,18 +216,27 @@ export async function dispatchLiveRequest(
 ) {
   const { mode, id, sources, source } = request;
   const stream = useStreamStore.getState();
+  const withImages = !!source || !!options.images?.length;
   try {
-    if (source) {
-      request.validate(true);
+    const access = request.admit(withImages);
+    if (source || access) {
       if (answerRunning()) throw new LiveRequestError(i18n.t("backend:ai.generationRunning"));
       stream.setPending(mode, id, sources, options.about);
+    }
+    if (access) {
+      const allowed = await access;
+      request.validate(withImages);
+      if (!stream.canDispatch(id)) throw new LiveRequestError(i18n.t("backend:ai.cancelled"));
+      if (!allowed) throw new LiveRequestError(i18n.t("models:assist.permissions"));
+    }
+    if (source) {
       const images = await captureForRequest(request);
       if (!stream.canDispatch(id)) throw new LiveRequestError(i18n.t("backend:ai.cancelled"));
       options = { ...options, images };
     }
     await runUserAction(mode, question, { ...options, request, sources });
   } catch (error) {
-    if (source && stream.turns === useStreamStore.getState().turns) stream.clearPending(id);
+    if (stream.turns === useStreamStore.getState().turns) stream.clearPending(id);
     throw error;
   }
 }

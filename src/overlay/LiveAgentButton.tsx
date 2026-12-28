@@ -68,6 +68,10 @@ export function LiveAgentButton({ meetingId, online, remember }: Props) {
   const [open, setOpen] = useState(false);
   const t = useT("overlay");
   const active = access?.request.meetingId === meetingId && access.request.provider === provider ? access : null;
+  const selected = useMeetingStore((s) => s.assistModel?.provider === provider ? s.assistModel.selected : undefined);
+  const config = useConfigStore((s) => isCliAgent(provider) ? s.cliAgentConfigs?.[provider] : undefined);
+  const catalog = useConfigStore((s) => isCliAgent(provider) ? s.cliAgentModels?.[provider] : undefined);
+  const [blocked, setBlocked] = useState(false);
   useVoiceRequests(active, online);
   useLayoutEffect(() => {
     setOpen(false);
@@ -78,31 +82,52 @@ export function LiveAgentButton({ meetingId, online, remember }: Props) {
       // the effective rights on every turn, including while this probe is in flight.
       const restored: LiveAccess = { request: { ...saved, meetingId, provider }, voice: false };
       useLiveAgent.setState({ access: restored });
-      void liveAgentCapabilities(provider, saved.folder).catch(() => null).then((caps) => {
-        if (useLiveAgent.getState().access !== restored) return;
-        if (!caps?.[saved.mode]?.includes(saved.permission)) {
-          useLiveAgent.setState({ access: null });
-          showToast(t(caps?.sandboxSetupRequired ? "agent.sandboxSetup" : "agent.restoreFailed"), "error");
-        }
-      });
     }
-    return () => { useLiveAgent.setState({ access: null }); };
+    return () => { useLiveAgent.setState({ access: null, check: undefined }); };
   }, [meetingId, provider, remember, loaded]);
+  const request = active?.request;
+  useLayoutEffect(() => {
+    setBlocked(false);
+    if (!request) return;
+    const probe = liveAgentCapabilities(provider, request.folder, selected).catch(() => null);
+    const allowed = probe.then((caps) => !!caps?.[request.mode]?.includes(request.permission));
+    const check = { request, selected, allowed };
+    useLiveAgent.setState({ check });
+    void allowed.then(async (ok) => {
+      const caps = await probe;
+      const state = useLiveAgent.getState();
+      if (ok || state.check !== check || state.access?.request !== request) return;
+      if (selected) {
+        // The grant still applies to other actions. Never elevate it or
+        // silently run the selected model as Interview.
+        setBlocked(true);
+        showToast(t("models:assist.permissions"), "error");
+      } else {
+        useLiveAgent.setState({ access: null });
+        showToast(t(caps?.sandboxSetupRequired ? "agent.sandboxSetup" : "agent.restoreFailed"), "error");
+      }
+    });
+    return () => {
+      if (useLiveAgent.getState().check === check) useLiveAgent.setState({ check: undefined });
+    };
+  }, [provider, request, selected, config, catalog]);
   const mode = active?.request.mode ?? "interview";
   const Icon = icons[mode];
   return <>
     <Tooltip content={<div className="max-w-60 text-xs">
       <strong>{names[mode]}</strong>
+      {blocked && <p>{t("models:assist.permissions")}</p>}
       <p>{t("agent." + mode)}</p>
       {active && <p>{t("agent." + active.request.permission, { harness: provider && isCliAgent(provider) ? cliAgentInfo(provider).name : provider })}</p>}
     </div>}>
-    <button type="button" aria-haspopup="dialog" aria-expanded={open}
+    <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-invalid={blocked}
       aria-label={t("agent.title") + " · " + names[mode]}
       className={cn("ui-focus flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium hover:bg-accent",
         mode === "autonomous" ? "bg-amber-500/15 text-amber-500" :
         mode === "assistant" ? "bg-primary/10 text-primary-text" : "text-muted-foreground")}
       onClick={() => setOpen(true)}>
       <Icon size={13} aria-hidden />
+      {blocked && <span className="text-destructive" role="alert">{t("agent.select")}</span>}
       <span className="hidden sm:inline">{names[mode]}</span>
       <ChevronDown size={11} aria-hidden />
     </button>
