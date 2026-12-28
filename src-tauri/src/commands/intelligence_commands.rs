@@ -873,8 +873,8 @@ pub(crate) enum SessionOutcome {
     /// Answered (`Some`), or stopped, closed, or failed with an error that
     /// is not an outage (already reported to the UI).
     Done(Result<Option<SessionAnswer>, String>),
-    /// The session's context was full: answer this request statelessly.
-    Stateless,
+    /// Only an unbound turn can retry statelessly on overflow.
+    ContextFull(String),
     /// Claude is unavailable (after one restart where it applies).
     Unavailable(AgentErrorKind, String),
     /// The with-sources session could not start (nothing was sent or shown):
@@ -1246,10 +1246,7 @@ async fn session_assist(state: &AppState, app: &AppHandle, req: SessionAssist<'_
             emit_error(app, params, &message);
             SessionOutcome::Done(Err(message))
         }
-        Err(AskFailure::ContextFull(e)) => {
-            log::warn!("Claude session context full ({e}); answering this request statelessly");
-            SessionOutcome::Stateless
-        }
+        Err(AskFailure::ContextFull(e)) => SessionOutcome::ContextFull(e.to_string()),
         // A with-sources session whose sources could not start is not a Claude
         // outage: the plain session answers instead.
         Err(AskFailure::Unavailable(_, e)) if key.with_sources && is_sources_start_failure(&e) => {
@@ -1307,8 +1304,7 @@ pub(crate) fn route_after_outage(
     params: &GenerationParams,
 ) -> Result<Route, String> {
     let active = state.cli_settings.active();
-    let agent = active.display_name().trim_end_matches(" (subscription)");
-    log::warn!("{agent} unavailable ({reason}); falling back");
+    log::warn!("{} unavailable ({reason})", active.display_name());
     // An OpenCode turn that ended on a spent allowance waits the long backoff; a rate limit that
     // outlasted its grace keeps OpenCode's short one.
     if active == crate::llm::cli_agent::CliAgentKind::OpenCode && kind == AgentErrorKind::RateLimited && crate::llm::cli_agent::acp::opencode::is_usage_cap(reason) {
@@ -1318,22 +1314,48 @@ pub(crate) fn route_after_outage(
     }
     match request_route(state, mode, scope, false) {
         fallback @ Route::Fallback(_) => Ok(fallback),
-        _ => {
-            // No fallback to switch to: a usage limit is still announced once
-            // per outage (empty `provider` = nothing took over).
-            if kind == AgentErrorKind::RateLimited && state.claude_health.take_fallback_notice() {
-                let _ = app.emit(
-                    routing::FALLBACK_EVENT,
-                    AgentFallbackPayload {
-                        reason: routing::reason_label_for(kind, active),
-                        provider: String::new(),
-                    },
-                );
-            }
-            let message = format!("{agent} unavailable ({}): {}", routing::reason_label_for(kind, active), reason);
-            emit_error(app, params, &message);
-            Err(message)
+        _ => Err(report_outage(state, app, kind, reason, params)),
+    }
+}
+
+fn report_outage(
+    state: &AppState, app: &AppHandle, kind: AgentErrorKind, reason: &str, params: &GenerationParams,
+) -> String {
+    let active = state.cli_settings.active();
+    // No fallback to switch to: a usage limit is still announced once
+    // per outage (empty `provider` = nothing took over).
+    if kind == AgentErrorKind::RateLimited && state.claude_health.take_fallback_notice() {
+        let _ = app.emit(
+            routing::FALLBACK_EVENT,
+            AgentFallbackPayload {
+                reason: routing::reason_label_for(kind, active),
+                provider: String::new(),
+            },
+        );
+    }
+    let message = outage_message(active, kind, reason);
+    emit_error(app, params, &message);
+    message
+}
+
+fn outage_message(active: crate::llm::cli_agent::CliAgentKind, kind: AgentErrorKind, reason: &str) -> String {
+    let agent = active.display_name().trim_end_matches(" (subscription)");
+    let label = routing::reason_label_for(kind, active);
+    if reason.is_empty() {
+        format!("{agent} unavailable ({label})")
+    } else {
+        format!("{agent} unavailable ({label}): {reason}")
+    }
+}
+
+/// Binding a model, including a preferred service tier, removes the right to
+/// retry elsewhere. It must not turn a provider failure into a catalogue error.
+fn bound_outcome(outcome: SessionOutcome, bound: bool) -> SessionOutcome {
+    match outcome {
+        SessionOutcome::ContextFull(reason) | SessionOutcome::SourcesFailed(reason) if bound => {
+            SessionOutcome::Done(Err(reason))
         }
+        other => other,
     }
 }
 
@@ -1629,6 +1651,9 @@ pub async fn generate_assist(
     }
 
     if pinned.is_some() && !matches!(route, Route::ClaudeSession(_)) {
+        if let routing::ClaudeHealth::Unavailable(kind) = state.claude_health.get() {
+            return Err(outage_message(state.cli_settings.active(), kind, "").into());
+        }
         return Err("The selected Assist model is unavailable.".into());
     }
     if let Route::ClaudeSession(key) = &route {
@@ -1696,7 +1721,7 @@ pub async fn generate_assist(
         } else {
             run_session_assist(&state, &app_handle, key.clone(), make_req).await
         };
-        match outcome {
+        match bound_outcome(outcome, pinned.is_some() || agent.is_some()) {
             SessionOutcome::Done(result) => {
                 // Release the engine only now that the stream has fully stopped.
                 drop(generation_guard);
@@ -1708,16 +1733,17 @@ pub async fn generate_assist(
                 }
                 return result.map(|_| ()).map_err(UserError::from);
             }
-            // `run_session_assist` already fell back; kept for completeness.
-            _ if agent.is_some() => return Err("The agent stopped. Verify the project before retrying.".into()),
-            _ if pinned.is_some() => return Err("The selected Assist model is unavailable.".into()),
-            SessionOutcome::Stateless | SessionOutcome::SourcesFailed(_) => route = Route::Stateless,
+            SessionOutcome::ContextFull(_) | SessionOutcome::SourcesFailed(_) => route = Route::Stateless,
             SessionOutcome::Unavailable(kind, reason) => {
                 let params = GenerationParams {
                     request_id: Some(request_id.clone()),
                     cancel: Some(cancel_token.clone()),
                     ..GenerationParams::default()
                 };
+                if pinned.is_some() || agent.is_some() {
+                    // Never redirect a pinned model or retry an agent command.
+                    return Err(report_outage(&state, &app_handle, kind, &reason, &params).into());
+                }
                 route = route_after_outage(&state, &app_handle, &mode, &scope, kind, &reason, &params)?;
             }
         }
@@ -2320,6 +2346,24 @@ fn default_window_seconds(mode: &str, action_window: Option<u64>, global_window:
 mod tests {
     use super::*;
 
+    #[test]
+    fn bound_assist_surfaces_overflow_without_retry() {
+        let full = || SessionOutcome::ContextFull("context limit".into());
+        assert!(matches!(bound_outcome(full(), true), SessionOutcome::Done(Err(s)) if s == "context limit"));
+        assert!(matches!(bound_outcome(full(), false), SessionOutcome::ContextFull(_)));
+    }
+
+    #[test]
+    fn bound_assist_keeps_usage_limit_and_provider_detail() {
+        let kind = AgentErrorKind::RateLimited;
+        let limited = SessionOutcome::Unavailable(kind, "reset in 3m".into());
+        let SessionOutcome::Unavailable(kind, reason) = bound_outcome(limited, true) else { panic!() };
+        let provider = crate::llm::cli_agent::CliAgentKind::Codex;
+        let message = outage_message(provider, kind, &reason);
+        assert!(message.contains("usage limit") && message.contains("reset in 3m"));
+        assert!(outage_message(provider, kind, "").contains("usage limit"));
+    }
+
     /// A model copies an English heading it is shown (#306): the opinion section is asked for in the
     /// answer's language, and nothing reads a heading back.
     #[test]
@@ -2589,6 +2633,10 @@ mod tests {
         }
         assert_eq!(settings.config(kind), saved);
         input.thinking = saved.thinking_for(Tier::Fast);
+        input.service_tier = Some("default".into());
+        let standard = input.pin(&settings, Tier::Fast, false).unwrap();
+        assert_eq!(standard.model.service_tier.as_deref(), Some("default"));
+        assert!(standard.current(&settings, Tier::Fast));
         input.service_tier = Some("priority".into());
         assert!(input.pin(&settings, Tier::Fast, false).is_none());
         choice.service_tiers = vec![crate::llm::cli_agent::models::ServiceTier {

@@ -267,7 +267,7 @@ pub async fn ask_meeting(
                 drop(generation_guard);
                 return result.map(|_| ()).map_err(UserError::from);
             }
-            SessionOutcome::Stateless | SessionOutcome::SourcesFailed(_) => route = Route::Stateless,
+            SessionOutcome::ContextFull(_) | SessionOutcome::SourcesFailed(_) => route = Route::Stateless,
             SessionOutcome::Unavailable(kind, reason) => {
                 route = route_after_outage(&state, &app_handle, MEETING_ASK_MODE, &scope, kind, &reason, &params)?;
             }
