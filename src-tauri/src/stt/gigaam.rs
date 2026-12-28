@@ -342,6 +342,11 @@ struct Endpoint {
     vad: Box<dyn super::vad::Vad>,
     pending: Vec<f32>,
     silence: usize,
+    // All times use capture time, even while the recognizer drains a backlog.
+    first_packet: Option<u64>,
+    onset: Option<u64>,
+    start: Option<u64>,
+    end: u64,
 }
 
 impl Endpoint {
@@ -350,32 +355,66 @@ impl Endpoint {
             vad,
             pending: Vec::new(),
             silence: 0,
+            first_packet: None,
+            onset: None,
+            start: None,
+            end: 0,
         }
     }
 
-    fn feed(&mut self, audio: &[i16]) {
+    // Measure missing samples on the capture clock, not on the worker clock.
+    // An empty queue during mute is as much a boundary as one second of VAD silence.
+    const PAUSE_MS: u64 = 1_000;
+
+    fn gap_before(&self, audio: &[i16], end_ms: u64) -> bool {
+        let start = end_ms.saturating_sub(audio.len() as u64 / 16);
+        self.first_packet.is_some() && start.saturating_sub(self.end) >= Self::PAUSE_MS
+    }
+
+    fn feed(&mut self, audio: &[i16], end_ms: u64) {
+        let packet_start = end_ms.saturating_sub(audio.len() as u64 / 16);
+        self.first_packet.get_or_insert(packet_start);
+        self.end = end_ms;
         self.pending
             .extend(audio.iter().map(|&s| s as f32 / 32768.0));
         let mut consumed = 0;
         while self.pending.len() - consumed >= super::vad::WINDOW {
             let end = consumed + super::vad::WINDOW;
             if self.vad.push_window(&self.pending[consumed..end]) {
+                let at = end_ms.saturating_sub((self.pending.len() - consumed) as u64 / 16);
+                self.onset.get_or_insert(at);
                 self.silence = 0;
             } else {
                 self.silence = self.silence.saturating_add(super::vad::WINDOW);
+                if self.should_finish() {
+                    self.onset = None;
+                }
             }
             consumed = end;
         }
         self.pending.drain(..consumed);
     }
 
+    // Freeze at the first token. If a quiet word evaded VAD, its decoder
+    // window is a better estimate than the beginning of the preceding silence.
+    fn timing(&mut self, context_ms: u32) -> (u64, u64) {
+        let estimate = self.onset.unwrap_or_else(|| self.end.saturating_sub(u64::from(context_ms)));
+        let start = *self.start.get_or_insert(estimate.max(self.first_packet.unwrap_or(0)));
+        (start, self.end.saturating_sub(start))
+    }
+
     fn recognized(&mut self) {
         self.silence = 0;
     }
     fn should_finish(&self) -> bool {
-        self.silence >= 16_000
+        self.silence >= Self::PAUSE_MS as usize * 16
     }
     fn reset(&mut self) {
+        self.pending.clear();
+        self.vad.reset();
+        self.first_packet = None;
+        self.onset = None;
+        self.start = None;
         self.silence = 0;
     }
 }
@@ -465,14 +504,13 @@ impl STTProvider for GigaAmSTT {
                         return;
                     }
                 };
-                let mut start = 0;
                 let detector = super::vad::create();
                 log::info!("GigaAM endpointing uses {} VAD", detector.name());
                 let mut endpoint = Endpoint::new(detector);
                 let mut last_text = String::new();
                 let mut segment = 0u64;
                 let mut segment_samples = 0usize;
-                let emit = |text: String, is_final, start, segment| TranscriptResult {
+                let emit = |text: String, is_final, (start, duration), segment| TranscriptResult {
                     text,
                     is_final,
                     confidence: 1.0,
@@ -480,17 +518,33 @@ impl STTProvider for GigaAmSTT {
                     speaker: None,
                     language: language.clone(),
                     segment_id: Some(format!("gigaam_{segment}")),
-                    duration_ms: None,
+                    duration_ms: Some(duration),
                     speaker_tag: None,
                     turn: None,
                 };
-                for chunk in rx {
-                    if start == 0 {
-                        start = chunk
-                            .timestamp_ms
-                            .saturating_sub(chunk.pcm_data.len() as u64 / 16);
+                // A gap, VAD silence, the segment cap and shutdown all drain
+                // the same decoder, using the end of the last supplied packet.
+                let finish = |stream: &mut Stream, endpoint: &mut Endpoint,
+                              last_text: &mut String, segment: &mut u64| -> Result<(), String> {
+                    stream.accept(&[], true)?;
+                    let text = stream.text();
+                    if !text.is_empty() {
+                        let _ = results.blocking_send(emit(text, true, endpoint.timing(context_ms), *segment));
+                        *segment += 1;
                     }
-                    endpoint.feed(&chunk.pcm_data);
+                    endpoint.reset();
+                    last_text.clear();
+                    stream.reset()
+                };
+                for chunk in rx {
+                    if endpoint.gap_before(&chunk.pcm_data, chunk.timestamp_ms) {
+                        if let Err(e) = finish(&mut stream, &mut endpoint, &mut last_text, &mut segment) {
+                            log::error!("GigaAM discontinuity: {e}");
+                            return;
+                        }
+                        segment_samples = 0;
+                    }
+                    endpoint.feed(&chunk.pcm_data, chunk.timestamp_ms);
                     if let Err(e) = stream.accept(&chunk.pcm_data, false) {
                         log::error!("GigaAM inference: {e}");
                         return;
@@ -504,38 +558,21 @@ impl STTProvider for GigaAmSTT {
                     let text = stream.text();
                     if !text.is_empty() && text != last_text {
                         endpoint.recognized();
-                        let _ = results.try_send(emit(text.clone(), false, start, segment));
+                        let _ = results.try_send(emit(text.clone(), false, endpoint.timing(context_ms), segment));
                         last_text = text;
                     }
                     if (endpoint.should_finish() || segment_samples >= MAX_SEGMENT_SAMPLES)
                         && !stream.tokens.is_empty()
                     {
-                        if let Err(e) = stream.accept(&[], true) {
+                        if let Err(e) = finish(&mut stream, &mut endpoint, &mut last_text, &mut segment) {
                             log::error!("GigaAM flush: {e}");
                             return;
                         }
-                        let text = stream.text();
-                        if !text.is_empty() {
-                            let _ = results.blocking_send(emit(text, true, start, segment));
-                        }
-                        segment += 1;
-                        start = 0;
                         segment_samples = 0;
-                        endpoint.reset();
-                        last_text.clear();
-                        if let Err(e) = stream.reset() {
-                            log::error!("GigaAM reset: {e}");
-                            return;
-                        }
                     }
                 }
-                if let Err(e) = stream.accept(&[], true) {
+                if let Err(e) = finish(&mut stream, &mut endpoint, &mut last_text, &mut segment) {
                     log::error!("GigaAM final flush: {e}");
-                    return;
-                }
-                let text = stream.text();
-                if !text.is_empty() {
-                    let _ = results.blocking_send(emit(text, true, start, segment));
                 }
             })?;
         match ready_rx.await {
@@ -596,6 +633,70 @@ mod endpoint_tests {
         fn name(&self) -> &'static str {
             "test"
         }
+    }
+
+    #[test]
+    fn capture_clock_does_not_charge_silence_to_the_next_phrase() {
+        let mut endpoint = Endpoint::new(Box::new(NoSpeech));
+        endpoint.feed(&[0; 160], 10);
+        assert_eq!(endpoint.timing(320), (0, 10));
+        endpoint.feed(&[0; 160], 20);
+        assert_eq!(endpoint.timing(320), (0, 20));
+        endpoint.reset();
+        for at in [154_000, 244_000] {
+            for end in (at - 90_000..=at + 320).step_by(10) {
+                endpoint.feed(&[0; 160], end);
+            }
+            assert_eq!(endpoint.timing(320), (at, 320));
+            endpoint.feed(&[0; 160], at + 900);
+            assert_eq!(endpoint.timing(320), (at, 900));
+            endpoint.reset();
+        }
+    }
+
+    #[test]
+    fn a_capture_gap_breaks_the_turn_before_and_after_recognition() {
+        for recognized in [false, true] {
+            let mut endpoint = Endpoint::new(Box::new(NoSpeech));
+            assert!(!endpoint.gap_before(&[0; 160], 154_010));
+            endpoint.feed(&[0; 160], 154_010);
+            if recognized {
+                endpoint.recognized();
+                assert_eq!(endpoint.timing(320), (154_000, 10));
+            }
+            assert!(!endpoint.gap_before(&[0; 160], 155_019));
+            assert!(endpoint.gap_before(&[0; 160], 155_020));
+            assert!(endpoint.gap_before(&[0; 160], 244_010));
+            endpoint.reset();
+            assert!(endpoint.pending.is_empty());
+            endpoint.feed(&[0; 160], 244_010);
+            assert_eq!(endpoint.timing(320), (244_000, 10));
+        }
+    }
+
+    #[test]
+    fn replaying_a_backlog_keeps_separate_paragraphs_after_a_long_pause() {
+        use crate::stt::segment_accumulator::SegmentAccumulator;
+        let mut endpoint = Endpoint::new(Box::new(NoSpeech));
+        let epoch = 1_750_000_000_000;
+        let mut acc = SegmentAccumulator::with_clock(1500, Box::new(move || epoch + 300_000));
+        let mut ids = Vec::new();
+        for (text, offset) in [("First sentence.", 154_000), ("Next sentence.", 244_000)] {
+            endpoint.feed(&[0; 5120], epoch + offset + 320);
+            let (timestamp_ms, duration) = endpoint.timing(320);
+            let result = TranscriptResult {
+                text: text.into(), is_final: true, confidence: 1.0, timestamp_ms,
+                speaker: Some("Them".into()), language: Some("en".into()), segment_id: None,
+                duration_ms: Some(duration), speaker_tag: None, turn: None,
+            };
+            let outputs = acc.feed_result(result);
+            let shown = outputs.last().unwrap();
+            assert_eq!(shown.text, text);
+            assert_eq!(shown.timestamp_ms, epoch + offset);
+            ids.push(shown.id.clone());
+            endpoint.reset();
+        }
+        assert_ne!(ids[0], ids[1]);
     }
 
     #[test]
@@ -665,6 +766,7 @@ mod endpoint_tests {
             b.unwrap();
             println!("Both engines ready in {} ms", now.elapsed().as_millis());
             let mut first = [None; 2];
+            let mut captured = [None; 2];
             let mut finals = [0; 2];
             let mut echo = crate::audio::echo_cancel::MicEchoFilter::new();
             // Replay the startup backlog, then keep pace with 10 ms Windows packets.
@@ -691,6 +793,8 @@ mod endpoint_tests {
                     while let Ok(result) = receiver.try_recv() {
                         if !result.text.trim().is_empty() {
                             first[index].get_or_insert(now.elapsed().as_millis());
+                            captured[index].get_or_insert(result.timestamp_ms);
+                            assert!(result.duration_ms.is_some());
                             if result.is_final { finals[index] += 1; }
                         }
                     }
@@ -702,6 +806,9 @@ mod endpoint_tests {
                 you.dropped_chunks, them.dropped_chunks);
             assert_eq!((you.dropped_chunks, them.dropped_chunks), (0, 0));
             assert!(first[0].unwrap() < 10_000 && (40_000..50_000).contains(&first[1].unwrap()));
+            println!("First capture timestamps in ms: {captured:?}");
+            assert!(captured[0].unwrap() < 3_000);
+            assert!((39_000..43_000).contains(&captured[1].unwrap()));
             assert!(finals.iter().all(|&n| n > 0));
         });
     }
@@ -759,12 +866,12 @@ mod endpoint_tests {
     #[test]
     fn recognized_words_prevent_false_silence_from_cutting_off_speech() {
         let mut endpoint = Endpoint::new(Box::new(NoSpeech));
-        endpoint.feed(&vec![0; 16_384]);
+        endpoint.feed(&vec![0; 16_384], 1024);
         assert!(endpoint.should_finish());
         endpoint.recognized();
-        endpoint.feed(&vec![0; 8_192]);
+        endpoint.feed(&vec![0; 8_192], endpoint.end + 512);
         assert!(!endpoint.should_finish());
-        endpoint.feed(&vec![0; 8_192]);
+        endpoint.feed(&vec![0; 8_192], endpoint.end + 512);
         assert!(endpoint.should_finish());
     }
 }
