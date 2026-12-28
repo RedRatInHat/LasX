@@ -46,10 +46,11 @@ export interface AskDraft {
 export class LiveRequestError extends Error {}
 
 function recipient(mode: string, tier: ReturnType<typeof liveTier>) {
-  const { llmProvider, llmModel, cliAgentConfigs, cliAgentModels } = useConfigStore.getState();
+  const { llmProvider, llmModel, cliAgentConfigs, cliAgentModels, codexFastAssist } = useConfigStore.getState();
   if (!isCliAgent(llmProvider)) return { key: JSON.stringify([llmProvider, llmModel]) };
   const choice = mode === "Assist" ? useMeetingStore.getState().assistModel : null;
-  const selected = liveModel(llmProvider, tier, cliAgentConfigs?.[llmProvider], cliAgentModels?.[llmProvider], choice);
+  const selected = liveModel(llmProvider, tier, cliAgentConfigs?.[llmProvider], cliAgentModels?.[llmProvider],
+    choice, mode === "Assist" && codexFastAssist);
   return {
     key: JSON.stringify([llmProvider, tier, selected.selected, selected.model?.value, selected.model?.resolved_model,
       selected.effort, selected.unavailable, selected.agentTarget]),

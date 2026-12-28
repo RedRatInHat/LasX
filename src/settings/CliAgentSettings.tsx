@@ -515,6 +515,8 @@ function ModelSettings({ agent, active }: { agent: CliAgentInfo; active: boolean
   const sessionRunning = useAgentStore((s) => active && Object.values(s.sessions).some(isSessionRunning));
   const catalog = useConfigStore((s) => s.cliAgentModels[kind]);
   const modelsError = useAgentStore((s) => s.modelsErrors[kind]);
+  const preferFast = useConfigStore((s) => s.codexFastAssist);
+  const setPreferFast = useConfigStore((s) => s.setCodexFastAssist);
   const [changed, setChanged] = useState(false);
   const models = modelsFor(kind, catalog);
   const isClaude = kind === "claude_cli";
@@ -720,6 +722,14 @@ function ModelSettings({ agent, active }: { agent: CliAgentInfo; active: boolean
           );
         })}
       </div>
+      {kind === "codex_cli" && (
+        <SettingRow
+          label={t("models.fastAssist")}
+          help={{ body: t("models.fastAssistHint"), defaultValue: t("common:off") }}
+        >
+          <Switch aria-label={t("models.fastAssist")} checked={preferFast} onChange={setPreferFast} />
+        </SettingRow>
+      )}
       {!agent.supportsEffort && t(`agents.${kind}.effortNote`, { defaultValue: "" }) !== "" && (
         <p className="mt-2 text-meta text-muted-foreground/70">{t(`agents.${kind}.effortNote`)}</p>
       )}

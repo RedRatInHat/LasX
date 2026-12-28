@@ -133,6 +133,8 @@
     }
   },
   "models": {
+    "fastAssist": "Usar o modo rápido por padrão na assistência",
+    "fastAssistHint": "Ativa o modo rápido também nas respostas automáticas se o modelo for compatível. Pode consumir mais da franquia da assinatura.",
     "title": "Modelos",
     "appliesNext": "Vale para a próxima sessão",
     "unavailableClaude": "Lista de modelos indisponível. Mostrando os modelos padrão.",

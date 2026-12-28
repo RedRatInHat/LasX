@@ -129,6 +129,17 @@ describe("scenarios saved by another window", () => {
 });
 
 describe("AI settings saved by another window", () => {
+  it("loads the saved Assist speed at startup and tracks changes from Settings", async () => {
+    savedConfig = { firstRunCompleted: true, codexFastAssist: true };
+    render(<App />);
+    await vi.waitFor(() => expect(useConfigStore.getState().codexFastAssist).toBe(true));
+    const { emit } = await vi.importActual<typeof import("@tauri-apps/api/event")>("@tauri-apps/api/event");
+    await vi.waitFor(async () => {
+      await emit("store://change", { resourceId: 1, key: "codexFastAssist", value: false, exists: true });
+      expect(useConfigStore.getState().codexFastAssist).toBe(false);
+    });
+  });
+
   it("Auto-Answer switched on in the launcher's Settings reaches the overlay", async () => {
     await launchOverlayOn("team_meeting");
     expect(useAIActionsStore.getState().configs.globalDefaults.autoTrigger).toBe(false);

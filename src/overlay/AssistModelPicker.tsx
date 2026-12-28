@@ -31,9 +31,10 @@ function Picker({ kind, meetingId }: { kind: CliAgentKind; meetingId: string }) 
   const models = useConfigStore((s) => s.cliAgentModels?.[kind]);
   const refreshing = useAgentStore((s) => s.modelsRefreshing[kind]);
   const refreshFailed = useAgentStore((s) => !!s.modelsErrors[kind]);
+  const preferFast = useConfigStore((s) => s.codexFastAssist);
   const choice = useMeetingStore((s) => s.assistModel);
   const tier = useLiveAgent((s) => liveTier("Assist", s.access?.request));
-  const { selected, effort, model, levels, pin, speed, speeds, unavailable } = liveModel(kind, tier, config, models, choice);
+  const { selected, effort, model, levels, pin, speed, speeds, unavailable } = liveModel(kind, tier, config, models, choice, preferFast);
   const effective = cliEffectiveEffort(kind, model, effort ?? "");
   const speedName = (entry: ModelServiceTier) => entry.id === "priority" ? t("assist.fast")
     : entry.id === "ultrafast" ? t("assist.ultrafast") : entry.name;
@@ -45,13 +46,13 @@ function Picker({ kind, meetingId }: { kind: CliAgentKind; meetingId: string }) 
     if (open) current.current?.scrollIntoView?.({ block: "nearest" });
   }, [open, models]);
 
-  function choose(entry?: ClaudeModelInfo, level?: string, serviceTier?: string) {
+  function choose(entry?: ClaudeModelInfo, level?: string, serviceTier?: string | null) {
     if (useMeetingStore.getState().activeMeeting?.id !== meetingId || useConfigStore.getState().llmProvider !== kind) return;
     useMeetingStore.setState({
       assistModel: entry ? {
         provider: kind, selected: entry.value, pinnedRevision: entry.resolved_model,
         effort: level ?? effortForNewModel(kind, entry, effective ?? "") ?? "",
-        ...(serviceTier && { serviceTier }),
+        ...(serviceTier !== undefined && { serviceTier }),
       } : null,
     });
   }
@@ -90,7 +91,7 @@ function Picker({ kind, meetingId }: { kind: CliAgentKind; meetingId: string }) 
               <div className="grid grid-cols-3 gap-1">
                 {levels.map((level) => (
                   <button type="button" key={level} className={`${option} text-meta`} aria-pressed={level === effective}
-                    onClick={() => choose(model, level, speed?.id)}>{cliEffortLabel(level)}</button>
+                    onClick={() => choose(model, level, pin?.serviceTier)}>{cliEffortLabel(level)}</button>
                 ))}
               </div>
             </div>
@@ -102,7 +103,7 @@ function Picker({ kind, meetingId }: { kind: CliAgentKind; meetingId: string }) 
               </div>
               <div className="flex flex-wrap gap-1">
                 <button type="button" className={`${option} grow px-1 text-meta`} aria-pressed={!speed}
-                  onClick={() => { if (speed) choose(model, effective ?? ""); }}>{t("assist.normal")}</button>
+                  onClick={() => { if (speed) choose(model, effective ?? "", null); }}>{t("assist.normal")}</button>
                 {speeds.map((entry) => (
                   <Tooltip key={entry.id} content={entry.description || entry.name}>
                     <button type="button" className={`${option} grow px-1 text-meta`} aria-pressed={entry === speed}
@@ -122,7 +123,7 @@ function Picker({ kind, meetingId }: { kind: CliAgentKind; meetingId: string }) 
                 <button key={entry.value} type="button" aria-pressed={active} ref={active ? current : null}
                   disabled={metered}
                   className={`${option} flex w-full items-center justify-between gap-1 px-2 text-left text-xs disabled:opacity-50`}
-                  onClick={() => choose(entry, undefined, active ? speed?.id : undefined)}>
+                  onClick={() => choose(entry, undefined, active ? pin?.serviceTier : undefined)}>
                   <TruncatedText className="min-w-0" text={modelOptionLabel(entry)} tip={metered ? entry.description : undefined} />
                   {active && <Check className="size-3 shrink-0" />}
                 </button>

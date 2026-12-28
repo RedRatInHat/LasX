@@ -472,6 +472,8 @@ interface ConfigState {
   // CLI agent (subscription) settings by provider id; the backend gets a copy on load and on change.
   cliAgentConfigs: Record<CliAgentKind, ClaudeCliConfig>;
   liveAgentPreferences: AgentPreferences;
+  codexFastAssist: boolean;
+  setCodexFastAssist: (enabled: boolean) => void;
   rememberLiveAgent: (provider: CliAgentKind, preference: AgentPreference | null) => Promise<void>;
   /**
    * The user picked that agent's fallback themselves. Until then it follows
@@ -846,6 +848,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   llmExtraRequestJson: {},
   cliAgentConfigs: DEFAULT_CLI_AGENT_CONFIGS,
   liveAgentPreferences: {},
+  codexFastAssist: false,
   cliFallbackPinned: {},
   cliAgentModels: {},
   customLlmBaseUrl: "",
@@ -1038,6 +1041,10 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     set({ llmExtraRequestJson: next });
     persistValue("llmExtraRequestJson", next);
     reapplyIfActive(provider);
+  },
+  setCodexFastAssist: (enabled) => {
+    set({ codexFastAssist: enabled });
+    void persistValue("codexFastAssist", enabled);
   },
   rememberLiveAgent: async (provider, preference) => {
     const next = { ...useConfigStore.getState().liveAgentPreferences };
@@ -1750,6 +1757,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const storedLastModels = await store.get<Record<string, string>>("lastModelByProvider");
       // Per-agent keys; configs saved before them hold Claude's under the old keys.
       const storedAgentConfigs = await store.get<Partial<Record<string, Partial<ClaudeCliConfig>>>>("cliAgentConfigs");
+      const codexFastAssist = (await store.get<unknown>("codexFastAssist")) === true;
       const liveAgentPreferences = readAgentPreferences(await store.get("liveAgentPreferences"));
       const storedClaudeCliConfig = await store.get<Partial<ClaudeCliConfig>>("claudeCliConfig");
       const storedFallbackPinned = await store.get<Record<string, boolean>>("cliFallbackPinned");
@@ -1905,6 +1913,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         llmExtraRequestJson,
         cliAgentConfigs,
         liveAgentPreferences,
+        codexFastAssist,
         cliFallbackPinned,
         cliAgentModels,
         ...(customLlmBaseUrl != null && { customLlmBaseUrl }),
@@ -2063,6 +2072,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       });
       store.onKeyChange<Partial<Record<string, Partial<ClaudeCliConfig>>>>("cliAgentConfigs", (val) => {
         if (val != null) set({ cliAgentConfigs: mergeAgentConfigs(val) });
+      });
+      store.onKeyChange<unknown>("codexFastAssist", (val) => {
+        set({ codexFastAssist: val === true });
       });
       store.onKeyChange<unknown>("liveAgentPreferences", (val) => {
         set({ liveAgentPreferences: readAgentPreferences(val) });

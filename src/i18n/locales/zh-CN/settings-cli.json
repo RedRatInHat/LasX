@@ -133,6 +133,8 @@
     }
   },
   "models": {
+    "fastAssist": "默认使用快速模式提供帮助",
+    "fastAssistHint": "如果模型支持，帮助和自动回答都会使用快速模式。这可能会消耗更多订阅额度。",
     "title": "模型",
     "appliesNext": "应用于下一个会话",
     "unavailableClaude": "无法获取模型列表。显示的是标准模型。",

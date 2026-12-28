@@ -498,7 +498,8 @@ export interface AssistModel {
   selected: string;
   pinnedRevision: string;
   effort: string;
-  serviceTier?: string;
+  /** Undefined follows the preference. Null explicitly requests standard speed. */
+  serviceTier?: string | null;
 }
 
 /**

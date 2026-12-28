@@ -678,8 +678,14 @@ describe("CliAgentSettings: Antigravity and Codex", () => {
     expect(optionTexts("Fast model")).toEqual(["GPT-6 Sol", "GPT-6 Mini", "GPT-6 Max"]);
     // Showing it writes nothing: "first listed" stays the saved choice.
     expect(ipc.setCliAgentConfig).not.toHaveBeenCalled();
-    // No thinking switch: Codex has none.
-    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: /extended thinking/ })).not.toBeInTheDocument();
+    const fast = screen.getByRole("switch", { name: "Use Fast by default for Assist" });
+    expect(fast).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(fast);
+    expect(useConfigStore.getState().codexFastAssist).toBe(true);
+    fireEvent.click(fast);
+    expect(useConfigStore.getState().codexFastAssist).toBe(false);
+    expect(ipc.setCliAgentConfig).not.toHaveBeenCalled();
   });
 
   it("Codex: the effort list is the model's own levels, shown clamped while the saved one is kept", async () => {

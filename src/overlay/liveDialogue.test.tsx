@@ -1240,7 +1240,9 @@ describe("Overlay event lifecycle", () => {
 
   describe("live Assist model", () => {
     const base = useConfigStore.getState();
-    const defaults = { cliAgentConfigs: base.cliAgentConfigs, cliAgentModels: base.cliAgentModels };
+    const defaults = {
+      cliAgentConfigs: base.cliAgentConfigs, cliAgentModels: base.cliAgentModels, codexFastAssist: base.codexFastAssist,
+    };
     const model = (value: string, levels: string[], vision = true) => ({
       value, resolved_model: value + "-exact", display_name: value, description: "", takes_images: vision,
       supports_effort: levels.length > 0, effort_levels: levels, default_effort: levels[levels.length - 1],
@@ -1284,6 +1286,55 @@ describe("Overlay event lifecycle", () => {
       await act(async () => { await runYourAction("AskQuestion", "Which one?"); });
       expect(sent[2]).toMatchObject({ agentTarget: { selected: "Normal", effort: "medium" } });
       expect(useConfigStore.getState().cliAgentConfigs).toBe(saved);
+    });
+
+    it("uses the preferred Fast tier for manual and automatic Assist across meetings, preserving effort and Ask", async () => {
+      vi.useFakeTimers();
+      const fast = { id: "priority", name: "Fast", description: "" };
+      useConfigStore.setState({
+        codexFastAssist: true,
+        cliAgentModels: { codex_cli: models.map((m) => ({ ...m, service_tiers: [fast] })) },
+      });
+      await mountOverlay(true);
+      expect(picker().textContent).toContain("Normal · Medium · Fast");
+      await quiet(quietLine.text);
+      expect(sent[0]).toMatchObject({ agentTarget: {
+        serviceTier: "priority", selected: "Normal", effort: "medium", pinnedRevision: "Normal-exact",
+      } });
+      await answerAt(0, "answer");
+      expect(beginLiveRequest("AskQuestion").agentTarget).not.toHaveProperty("serviceTier");
+      act(() => autonomous("m1"));
+      await act(async () => { await runYourAction("Assist"); });
+      expect(sent[1]).toMatchObject({ agentTarget: {
+        serviceTier: "priority", selected: "Expert", effort: "high", pinnedRevision: "Expert-exact",
+      } });
+      await answerAt(1, "done");
+      fireEvent.click(picker());
+      choose("Standard");
+      choose("Low");
+      expect(beginLiveRequest("Assist").agentTarget).not.toHaveProperty("serviceTier");
+      choose("Default");
+      expect(beginLiveRequest("Assist").agentTarget).toMatchObject({ serviceTier: "priority", effort: "high" });
+      choose("Standard");
+      choose("Normal");
+      expect(beginLiveRequest("Assist").agentTarget).toMatchObject({ serviceTier: "priority" });
+      choose("Standard");
+      act(() => useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting));
+      act(() => autonomous("m2"));
+      expect(beginLiveRequest("Assist").agentTarget).toMatchObject({ serviceTier: "priority", selected: "Expert" });
+    });
+
+    it("never substitutes Ultrafast or blocks Assist when the preferred tier is unavailable", async () => {
+      const ultra = { id: "ultrafast", name: "Ultrafast", description: "" };
+      useConfigStore.setState({
+        codexFastAssist: true, cliAgentModels: { codex_cli: [{ ...models[0], service_tiers: [ultra] }] },
+      });
+      await mountOverlay();
+      expect(picker().textContent).not.toContain("Fast");
+      const request = beginLiveRequest("Assist");
+      expect(() => request.validate()).not.toThrow();
+      expect(request.agentTarget).not.toHaveProperty("serviceTier");
+      expect(request.agentTarget).not.toHaveProperty("pinnedRevision");
     });
 
     it("binds speed independently of effort to Assist only and rejects revoked tiers", async () => {

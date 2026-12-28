@@ -133,6 +133,8 @@
     }
   },
   "models": {
+    "fastAssist": "Standardmäßig „Schnell“ für Assist verwenden",
+    "fastAssistHint": "Wählt „Schnell“ auch für automatische Antworten, sofern das Modell es unterstützt. Das Abo-Kontingent kann schneller aufgebraucht sein.",
     "title": "Modelle",
     "appliesNext": "Gilt für die nächste Sitzung",
     "unavailableClaude": "Modellliste nicht verfügbar. Die Standardmodelle werden angezeigt.",
