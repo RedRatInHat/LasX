@@ -114,7 +114,7 @@ function startAutoAnswer(
   const done = dispatchLiveRequest(request, question.text, early ? { preview: true } : {}).catch((error) => {
     if (!request.sameMeeting()) return;
     if (error instanceof LiveRequestError && request.sameAccess() &&
-        useQuestionStore.getState().autoAnswer?.requestId === requestId) {
+        useQuestionStore.getState().questions[0]?.pendingId === requestId) {
       showToast(error.message, "error");
     }
     useQuestionStore.getState().settleRequest(requestId, false);
@@ -321,8 +321,6 @@ export function QuestionDetector() {
     if (!waiting) return;
     const eligible = () => {
       if (!useAIActionsStore.getState().configs.globalDefaults.autoTrigger) return false;
-      const current = useQuestionStore.getState().questions[0];
-      if (!current || current.segmentId !== latest.segmentId || !sameQuestion(current.text, latest.text)) return false;
       if (!latest.segmentId) return true;
       const line = useTranscriptStore.getState().segments.find(s => s.id === latest.segmentId);
       return !!line && line.is_final && !line.pending_text && sameQuestion(questionOf(line), latest.text);

@@ -218,7 +218,11 @@ export async function dispatchLiveRequest(
   const stream = useStreamStore.getState();
   const withImages = !!source || !!options.images?.length;
   try {
-    const access = request.admit(withImages);
+    // Quiet timers and provider turn signals share exactly one ownership
+    // boundary. A later card supersedes preparation only until beforeInvoke.
+    const access = request.admit(withImages, request.automatic
+      ? () => useQuestionStore.getState().questions[0]?.pendingId === id
+      : undefined);
     if (source || access) {
       if (answerRunning()) throw new LiveRequestError(i18n.t("backend:ai.generationRunning"));
       stream.setPending(mode, id, sources, options.about);

@@ -99,9 +99,11 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
   const selection = assistSelection(mode);
   const target = recipient(tier, selection);
   let phase: "queued" | "preparing" | "submitted" = "queued";
+  let ownsPreparation: (() => boolean) | undefined;
   const sources = options.allowed ? limitSources(options.allowed, currentSources) : currentSources;
   const source = mode === "Assist" ? useMeetingStore.getState().assistSource : null;
   const isCurrent = () => sameAccess() && (options.eligible?.() ?? true)
+    && (ownsPreparation?.() ?? true)
     && (mode !== "Assist" || source === useMeetingStore.getState().assistSource)
     && recipient(tier, phase === "queued" ? assistSelection(mode) : selection).key === target.key;
   const validate = (withImages = false) => {
@@ -114,7 +116,8 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
   };
   // Changes in the picker after admission are for the next turn. The
   // provider, model catalogue, grant and capture source remain live guards.
-  const admit = (withImages: boolean) => {
+  const admit = (withImages: boolean, owner?: () => boolean) => {
+    ownsPreparation = owner;
     validate(withImages);
     phase = "preparing";
     if (mode !== "Assist" || !agent) return;
@@ -124,7 +127,7 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
     if (check.selected !== selected) throw new LiveRequestError(i18n.t("models:assist.permissions"));
     return check.allowed;
   };
-  const submitted = () => { phase = "submitted"; };
+  const submitted = () => { phase = "submitted"; ownsPreparation = undefined; };
   const preparing = () => phase !== "submitted";
   return { id: crypto.randomUUID(), admit, submitted, preparing, automatic, agentTarget: target.agentTarget, mode, history, scope, provider, agent, source, sources, tier, sameMeeting, sameAccess, isCurrent, validate };
 }

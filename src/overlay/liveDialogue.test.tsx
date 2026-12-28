@@ -785,6 +785,25 @@ describe("Overlay event lifecycle", () => {
     await answerAt(0, "answer");
   });
 
+  it("a quiet question can supersede an unsubmitted provider-signalled capture", async () => {
+    vi.useFakeTimers();
+    autonomous("m1");
+    useMeetingStore.setState({ assistSource: selectedArea });
+    const held = deferred<typeof frame[]>();
+    capture.mockImplementationOnce(() => held.promise);
+    await mountOverlay(true);
+    render(<TranscriptListener />);
+    await act(async () => {});
+    await fire("transcript_final", { capture_id: 4, segment: { ...quietLine, turn: "end" } });
+    expect(capture).toHaveBeenCalledOnce();
+    const next = { ...quietLine, id: "second", text: "Which library?", timestamp_ms: 2400 };
+    await fire("transcript_final", { capture_id: 4, segment: next });
+    await act(async () => { held.resolve([frame]); });
+    await settleQuiet();
+    expect(sent.map(s => s.customQuestion)).toEqual([next.text]);
+    expect(cancellations).toHaveLength(0);
+  });
+
   it("does not replay an agent turn once it has crossed IPC", async () => {
     vi.useFakeTimers();
     autonomous("m1");
