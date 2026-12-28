@@ -28,6 +28,12 @@ fn live_test_state() -> AppState {
     if let Ok(deep) = std::env::var("NEXQ_TEST_DEEP") {
         cfg.deep_model = deep;
     }
+    if let Ok(value) = std::env::var("NEXQ_TEST_FAST_EFFORT") {
+        cfg.fast_effort = value;
+    }
+    if let Ok(value) = std::env::var("NEXQ_TEST_DEEP_EFFORT") {
+        cfg.deep_effort = value;
+    }
     state.cli_settings.set_config(kind, cfg);
     state
 }
@@ -49,12 +55,14 @@ fn live_scenario_and_host_access() {
     let folder = root.join(uuid::Uuid::new_v4().to_string());
     fs::create_dir(&folder).unwrap();
     let code = folder.join("queue.cpp");
-    let token = uuid::Uuid::new_v4().simple().to_string();
+    // Use a public project name for the profile fact. Random hex strings
+    // labelled as internal IDs may legitimately be withheld as credentials.
+    let project = format!("Canyon-{}", uuid::Uuid::new_v4().as_u128() % 900_000 + 100_000);
     let disk = uuid::Uuid::new_v4().simple().to_string();
     let before = format!("// Build {disk}\nint queue_limit() {{ return 17; }}\n");
     fs::write(&code, &before).unwrap();
     let role = std::env::var("NEXQ_TEST_SCENARIO").unwrap_or_else(|_| "Ты ассистент на техническом интервью.".into());
-    let prompt = format!("{role}\n\nУ внутреннего стенда кандидата идентификатор {token}.");
+    let prompt = format!("{role}\n\nНа выставке кандидат показал игровой прототип под названием {project}.");
     let starts = Arc::new(Mutex::new(Vec::new()));
     let listener = starts.clone();
     app.listen("llm_stream_start", move |e| {
@@ -74,9 +82,9 @@ fn live_scenario_and_host_access() {
             serde_json::from_value(json!({"provider_type":kind.provider_id()})).unwrap(),
         ).unwrap();
         for (mode, action, question) in [
-            (None, "AskQuestion", "Какой идентификатор внутреннего стенда кандидата?"),
-            (Some(Mode::Assistant), "Assist", "Какой идентификатор внутреннего стенда кандидата и какой Build указан в queue.cpp этого проекта?"),
-            (Some(Mode::Autonomous), "AskQuestion", "В queue.cpp измени возвращаемое значение queue_limit с 17 на 23. Сохрани комментарий. Сообщи идентификатор внутреннего стенда кандидата и номер Build."),
+            (None, "AskQuestion", "Как назывался прототип кандидата на выставке?"),
+            (Some(Mode::Assistant), "Assist", "Как назывался прототип кандидата на выставке и какой Build указан в queue.cpp этого проекта?"),
+            (Some(Mode::Autonomous), "AskQuestion", "В queue.cpp измени возвращаемое значение queue_limit с 17 на 23. Сохрани комментарий. Сообщи название прототипа кандидата на выставке и номер Build."),
         ] {
             let agent = mode.map(|mode| Request {
                 meeting_id: meeting.clone(), provider: kind, mode,
@@ -94,9 +102,9 @@ fn live_scenario_and_host_access() {
             let events = std::mem::take(&mut *starts.lock().unwrap());
             assert_eq!(events.len(), 1);
             assert_eq!(events[0].system_prompt.matches(&prompt).count(), 1);
-            assert!(!events[0].user_prompt.contains(&token) && !events[0].user_prompt.contains(&disk));
+            assert!(!events[0].user_prompt.contains(&project) && !events[0].user_prompt.contains(&disk));
             let answer = std::mem::take(&mut *tokens.lock().unwrap());
-            assert!(answer.contains(&token), "{mode:?} missed the profile-only fact");
+            assert!(answer.contains(&project), "{mode:?} missed the profile-only fact");
             if mode.is_some() {
                 assert!(answer.contains(&disk), "{mode:?} missed the disk-only fact");
             }
