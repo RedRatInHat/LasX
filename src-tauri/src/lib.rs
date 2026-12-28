@@ -25,6 +25,7 @@ pub mod retranscribe;
 pub mod logging;
 pub mod rag;
 pub mod sources;
+mod library_import;
 pub mod live_brief;
 pub mod live_common;
 pub mod live_eval;
@@ -536,6 +537,16 @@ pub fn run() {
             let kept_note = voice_note::restore_kept();
             // Commands that arrived while the state was being built run now.
             STATE_READY.store(true, std::sync::atomic::Ordering::SeqCst);
+            if let Some(batch) = library_import::from_command_line() {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let code = match library_import::run(&handle, batch).await {
+                        Ok(()) => 0,
+                        Err(e) => { log::error!("Library import: {e}"); 1 }
+                    };
+                    handle.exit(code);
+                });
+            }
             if !store_findings.is_empty() {
                 use tauri::Emitter;
                 let _ = app.emit("store_recovered", &store_findings);
