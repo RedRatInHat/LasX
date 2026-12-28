@@ -20,23 +20,18 @@ use std::sync::OnceLock;
 fn library_candidates(exe_dir: &Path) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
 
-    // Dev convenience: the copy staged into `src-tauri/ort/` by the fetch script.
-    let staged = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ort");
-
     #[cfg(target_os = "windows")]
     {
         // Absolute paths on purpose: Windows 11 ships an older onnxruntime.dll in System32.
         candidates.push(exe_dir.join("onnxruntime.dll"));
-        candidates.push(staged.join("onnxruntime.dll"));
     }
 
     #[cfg(target_os = "macos")]
     {
         // Bundled .app layout: Contents/MacOS/<exe> → Contents/Resources/libonnxruntime.dylib
         candidates.push(exe_dir.join("../Resources/libonnxruntime.dylib"));
-        // Fallbacks: next to the executable, then the dev-staged copy.
+        // A portable installation can also place the library beside the executable.
         candidates.push(exe_dir.join("libonnxruntime.dylib"));
-        candidates.push(staged.join("libonnxruntime.dylib"));
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -44,12 +39,35 @@ fn library_candidates(exe_dir: &Path) -> Vec<PathBuf> {
         // Bundled layout (deb, rpm and AppImage alike): <prefix>/bin/<exe> →
         // <prefix>/lib/NexQ/libonnxruntime.so, Tauri's resource directory.
         candidates.push(exe_dir.join("../lib/NexQ/libonnxruntime.so"));
-        // Fallbacks: next to the executable, then the dev-staged copy.
+        // A portable installation can also place the library beside the executable.
         candidates.push(exe_dir.join("libonnxruntime.so"));
-        candidates.push(staged.join("libonnxruntime.so"));
     }
 
+    // Only debug builds may use the fetch script's staging directory. A
+    // distributed binary must never load a library from the builder's checkout.
+    #[cfg(debug_assertions)]
+    if let Some(name) = candidates.last().and_then(|p| p.file_name()) {
+        candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("ort").join(name));
+    }
     candidates
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_search_is_relative_to_the_installed_application() {
+        let bin = Path::new("install").join("bin");
+        let paths = library_candidates(&bin);
+        assert!(!paths.is_empty());
+        let installed = paths.len() - usize::from(cfg!(debug_assertions));
+        assert!(installed > 0);
+        assert!(paths[..installed].iter().all(|path| path.starts_with(&bin)));
+        assert!(paths.iter().any(|path| path.parent() == Some(bin.as_path())));
+        #[cfg(debug_assertions)]
+        assert!(paths.last().unwrap().starts_with(Path::new(env!("CARGO_MANIFEST_DIR")).join("ort")));
+    }
 }
 
 /// Load the bundled ONNX Runtime library. Must be called before any other `ort`
