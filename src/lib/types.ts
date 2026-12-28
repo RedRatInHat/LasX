@@ -84,6 +84,8 @@ export interface TranscriptSegment {
    * Absent for providers without turn detection.
    */
   turn?: TurnSignal;
+  /** Language-aware detection for this final transcript revision only. */
+  detected_question?: string;
 }
 
 /** Mirrors `TurnSignal` in src-tauri/src/stt/provider.rs. */

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 // Transcript event handlers the component subscribes, so a test can send lines.
 const listeners = vi.hoisted(() => ({
@@ -92,6 +92,46 @@ function answersRunUntilStopped() {
 
 const askedFor = () => vi.mocked(runUserAction).mock.calls.map((c) => c[1]);
 const requestOf = (n: number) => vi.mocked(runUserAction).mock.calls[n][2]?.requestId;
+
+describe("Native spoken questions", () => {
+  const prompt = "Расскажите про последний проект";
+  beforeEach(() => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    useTranscriptStore.setState({ segments: [] });
+  });
+
+  it("answers the final spoken sentence just once as a paragraph grows", async () => {
+    render(<QuestionDetector />);
+    const first = { ...seg("Добрый день. " + prompt), detected_question: prompt };
+    send(first);
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    expect(askedFor()).toEqual([prompt]);
+    send(first);
+    send({ ...first, text: first.text + ". Я записываю ответ." });
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS * 2); });
+    expect(askedFor()).toEqual([prompt]);
+  });
+
+  it("does not answer stale hints, another speaker, or tentative speech", async () => {
+    render(<QuestionDetector />);
+    send({ ...seg(prompt + ". Ответ записан."), detected_question: prompt });
+    send({ ...seg(prompt), id: "user", speaker: "User", detected_question: prompt });
+    send({ ...turnLine(prompt, "eager_end"), detected_question: prompt });
+    await settle();
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS * 2); });
+    expect(askedFor()).toEqual([]);
+  });
+
+  it("handles a native hint on a provider turn without a second quiet answer", async () => {
+    render(<QuestionDetector />);
+    send({ ...turnLine(prompt, "end"), detected_question: prompt });
+    await settle();
+    expect(askedFor()).toEqual([prompt]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS * 2); });
+    expect(askedFor()).toEqual([prompt]);
+  });
+});
 
 describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)", () => {
   it("answers as soon as the provider says the speaker finished, with no quiet wait", async () => {

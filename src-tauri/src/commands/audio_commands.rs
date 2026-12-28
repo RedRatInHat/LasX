@@ -173,6 +173,52 @@ fn accumulator_segment_json(id: &str, speaker: &str, output: &AccumulatorOutput)
     with_turn(seg, output.turn)
 }
 
+/// Keep the native detector's result on the exact revision it scored.
+/// Accumulated lines repeat older questions. Only the final sentence may trigger.
+fn remote_segment_json(
+    id: &str,
+    speaker: &str,
+    output: &AccumulatorOutput,
+    intelligence: Option<&std::sync::Mutex<crate::intelligence::IntelligenceEngine>>,
+) -> serde_json::Value {
+    let mut segment = accumulator_segment_json(id, speaker, output);
+    if output.text.is_empty() {
+        return segment;
+    }
+    if let Some(mut engine) = intelligence.and_then(|engine| engine.lock().ok()) {
+        engine.note_them_line(id, &output.text, output.is_final);
+        if output.is_final {
+            let mut questions = engine.push_tagged_transcript(
+                output.text.clone(), "Them".to_string(), output.timestamp_ms, true, output.speaker_tag.as_deref(),
+            );
+            let line = output.text.trim_end();
+            if let Some(question) = questions.pop().filter(|q| {
+                !line.ends_with(['?', '？']) && line.ends_with(q.text.as_str())
+            }) {
+                segment["detected_question"] = serde_json::Value::String(question.text);
+            }
+        }
+    }
+    segment
+}
+
+fn publish_remote_segment(
+    app: &AppHandle,
+    id: &str,
+    speaker: &str,
+    output: &AccumulatorOutput,
+    intelligence: Option<&std::sync::Mutex<crate::intelligence::IntelligenceEngine>>,
+) {
+    let segment = remote_segment_json(id, speaker, output, intelligence);
+    let event = if output.is_final { "transcript_final" } else { "transcript_update" };
+    let _ = app.emit(event, serde_json::json!({ "segment": segment }));
+    if output.is_final && !output.text.is_empty() {
+        if let Some(rt) = crate::live_runtime::global() {
+            rt.feed_current("Them", &output.text, output.timestamp_ms);
+        }
+    }
+}
+
 /// A line straight from a provider that segments on its own (Web Speech,
 /// whisper.cpp), without the accumulator.
 fn result_segment_json(id: &str, speaker: &str, result: &crate::stt::provider::TranscriptResult) -> serde_json::Value {
@@ -414,43 +460,9 @@ pub async fn start_capture(
 
                 let outputs = accumulator.feed_result(result);
                 for output in outputs {
-                    let event_name = if output.is_final {
-                        "transcript_final"
-                    } else {
-                        "transcript_update"
-                    };
-                    let payload = serde_json::json!({
-                        "segment": accumulator_segment_json(&output.id, &output.speaker, &output)
-                    });
-                    let _ = stt_app.emit(event_name, &payload);
-
-                    // A new line from Them replaces the old detected question.
-                    let is_interim_clear = !output.is_final && output.text.is_empty();
-                    if !is_interim_clear {
-                        if let Some(ref intel) = intel_arc {
-                            if let Ok(mut engine) = intel.lock() {
-                                engine.note_them_line(&output.id, &output.text, output.is_final);
-                            }
-                        }
-                    }
-
-                    // Push final segments to the intelligence engine's
-                    // transcript buffer so the AI has access to what "Them" said.
-                    if output.is_final && !is_interim_clear {
-                        if let Some(ref intel) = intel_arc {
-                            if let Ok(mut engine) = intel.lock() {
-                                engine.push_transcript(
-                                    output.text.clone(),
-                                    "Them".to_string(),
-                                    output.timestamp_ms,
-                                    true,
-                                );
-                            }
-                        }
-                        if let Some(rt) = crate::live_runtime::global() {
-                            rt.feed_current("Them", &output.text, output.timestamp_ms);
-                        }
-                    }
+                    publish_remote_segment(
+                        &stt_app, &output.id, &output.speaker, &output, intel_arc.as_deref(),
+                    );
                 }
             }
         }))
@@ -1632,43 +1644,8 @@ pub async fn start_capture_per_party(
                     }
                 },
                 |output| {
-                    let event_name = if output.is_final {
-                        "transcript_final"
-                    } else {
-                        "transcript_update"
-                    };
-                    // Namespace IDs to avoid collision with "You" accumulator
                     let seg_id = format!("them_{}_{}", prefix, output.id);
-                    let seg = accumulator_segment_json(&seg_id, "Them", &output);
-                    let payload = serde_json::json!({ "segment": seg });
-                    let _ = stt_app.emit(event_name, &payload);
-
-                    // A new line from Them replaces the old detected question.
-                    let is_interim_clear = !output.is_final && output.text.is_empty();
-                    if !is_interim_clear {
-                        if let Some(ref intel) = intel_arc {
-                            if let Ok(mut engine) = intel.lock() {
-                                engine.note_them_line(&seg_id, &output.text, output.is_final);
-                            }
-                        }
-                    }
-
-                    // Push final segments to the intelligence engine
-                    if output.is_final && !is_interim_clear {
-                        if let Some(ref intel) = intel_arc {
-                            if let Ok(mut engine) = intel.lock() {
-                                engine.push_transcript(
-                                    output.text.clone(),
-                                    "Them".to_string(),
-                                    output.timestamp_ms,
-                                    true,
-                                );
-                            }
-                        }
-                        if let Some(rt) = crate::live_runtime::global() {
-                            rt.feed_current("Them", &output.text, output.timestamp_ms);
-                        }
-                    }
+                    publish_remote_segment(&stt_app, &seg_id, "Them", &output, intel_arc.as_deref());
                 },
             )
             .await;
@@ -1676,23 +1653,7 @@ pub async fn start_capture_per_party(
             // Flush remaining accumulated segment on meeting end
             if let Some(output) = accumulator.flush() {
                 let seg_id = format!("them_{}_{}", prefix, output.id);
-                let seg = accumulator_segment_json(&seg_id, "Them", &output);
-                let payload = serde_json::json!({ "segment": seg });
-                let _ = stt_app.emit("transcript_final", &payload);
-
-                if let Some(ref intel) = intel_arc {
-                    if let Ok(mut engine) = intel.lock() {
-                        engine.push_transcript(
-                            output.text.clone(),
-                            "Them".to_string(),
-                            output.timestamp_ms,
-                            true,
-                        );
-                    }
-                }
-                if let Some(rt) = crate::live_runtime::global() {
-                    rt.feed_current("Them", &output.text, output.timestamp_ms);
-                }
+                publish_remote_segment(&stt_app, &seg_id, "Them", &output, intel_arc.as_deref());
             }
         });
         if mai_them_active {
@@ -3108,6 +3069,29 @@ mod tests {
         assert!(monitor_run_is_current(&run, third));
     }
     use crate::stt::provider::{TranscriptResult, TurnSignal};
+
+    #[test]
+    fn spoken_question_belongs_only_to_the_scored_final_sentence() {
+        let engine = std::sync::Mutex::new(crate::intelligence::IntelligenceEngine::new());
+        engine.lock().unwrap().set_side_language("Them", "ru-RU");
+        let mut line = output(Some(TurnSignal::End));
+        line.text = "Добрый день. Расскажите про последний проект".into();
+        line.speaker_tag = Some("S2".into());
+        let render = |line: &AccumulatorOutput| remote_segment_json("them_line", "Them", line, Some(&engine));
+        line.is_final = false;
+        assert!(render(&line).get("detected_question").is_none());
+        line.is_final = true;
+        let segment = render(&line);
+        assert_eq!(segment["detected_question"], "Расскажите про последний проект");
+        assert_eq!(segment["speaker_tag"], "S2");
+        assert_eq!(segment["turn"], "end");
+        line.text.push_str(". Я записываю ответ.");
+        assert!(render(&line).get("detected_question").is_none());
+        assert!(engine.lock().unwrap().get_all_transcript().contains("Я записываю ответ"));
+        line.text = "Как устроен движок?".into();
+        assert!(render(&line).get("detected_question").is_none());
+        assert!(remote_segment_json("line", "Them", &line, None).get("detected_question").is_none());
+    }
 
     fn output(turn: Option<TurnSignal>) -> AccumulatorOutput {
         AccumulatorOutput {

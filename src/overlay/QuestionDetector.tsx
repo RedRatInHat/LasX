@@ -112,12 +112,22 @@ function startAutoAnswer(question: DetectedQuestion, segmentId: string | undefin
   logAutoAnswer(early ? "early" : "answered", detail);
 }
 
+// Quiet timers and provider turn signals must use the same sentence.
+// A previous revision's hint must not turn a later statement into a question.
+function questionOf(segment: TranscriptSegment): string | null {
+  const sentence = lastSentence(segment.text);
+  if (!sentence) return null;
+  if (segment.is_final && segment.detected_question === sentence && !isTagQuestion(sentence)) {
+    return sentence;
+  }
+  return looksLikeQuestion(sentence) ? sentence : null;
+}
+
 /** Auto-Answer for a line that carries the provider's turn signal. */
 async function onTurnSignal(seg: TranscriptSegment, signalAt: number) {
   if (!seg.turn || !useAIActionsStore.getState().configs.globalDefaults.autoTrigger) return;
   const store = useQuestionStore.getState();
-  const sentence = lastSentence(seg.text);
-  const question = sentence && looksLikeQuestion(sentence) ? sentence : null;
+  const question = questionOf(seg);
   const current = store.autoAnswer;
   const step = decideTurnStep(seg.turn, seg.id, question, current);
   if (step.kind === "none") return;
@@ -201,8 +211,8 @@ export function QuestionDetector() {
     for (const seg of segments) {
       if (!seg.is_final || !checkLine(seg.id, seg.text)) continue;
       if (!isOtherParty(seg.speaker)) continue;
-      const sentence = lastSentence(seg.text);
-      if (sentence && looksLikeQuestion(sentence)) {
+      const sentence = questionOf(seg);
+      if (sentence) {
         addQuestion({ text: sentence, confidence: 0.8, timestamp_ms: seg.timestamp_ms, source: seg.speaker, speakerKey: askerKeyOf(seg) }, seg.id);
         // The line grew into another question after Auto-Answer answered it:
         // that answer was for an incomplete question and gives way. (Lines
