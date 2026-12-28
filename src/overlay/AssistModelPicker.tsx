@@ -11,6 +11,8 @@ import { useAgentStore } from "../stores/agentStore";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { Popover } from "../ui/Popover";
+import { Tooltip } from "../ui/Tooltip";
+import { TruncatedText } from "../ui/TruncatedText";
 import { CHIP_BASE, CHIP_OFF, CHIP_OPEN } from "./chipStyles";
 
 export function AssistModelPicker({ meetingId }: { meetingId: string }) {
@@ -54,22 +56,24 @@ function Picker({ kind, meetingId }: { kind: CliAgentKind; meetingId: string }) 
     <>
       <button
         ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open}
-        aria-label={`${title} · ${label}`} title={`${title} · ${label}`}
+        aria-label={`${title} · ${label}`}
         className={`${CHIP_BASE} max-w-[13rem] min-w-0 ${open ? CHIP_OPEN : CHIP_OFF} ${unavailable ? "text-warning" : pin ? "text-primary" : ""}`}
         onClick={() => setOpen(!open)}
       >
         <Icon className="size-3 shrink-0" />
-        <span className="truncate">{label}</span>
+        <TruncatedText className="min-w-0" text={label} tip={open ? undefined : title} />
         <ChevronDown className="size-3 shrink-0" />
       </button>
       <Popover open={open} anchorRef={anchor} onClose={() => setOpen(false)} label={title} className="flex w-80 flex-col p-3">
         <div className="flex min-h-0 flex-col gap-1.5" onKeyDown={(e) => e.stopPropagation()}>
           <div className="flex shrink-0 items-center gap-2">
             <span className="mr-auto text-xs font-semibold">{title}</span>
-            <button type="button" className="rounded p-1 hover:bg-accent" aria-label={t("assist.refresh")} title={t("assist.refresh")}
-              disabled={refreshing} onClick={() => void useAgentStore.getState().refreshModels(kind)}>
-              <RefreshCw className={`size-3 ${refreshing ? "animate-spin" : ""}`} />
-            </button>
+            <Tooltip content={t("assist.refresh")}>
+              <button type="button" className="rounded p-1 hover:bg-accent" aria-label={t("assist.refresh")}
+                disabled={refreshing} onClick={() => void useAgentStore.getState().refreshModels(kind)}>
+                <RefreshCw className={`size-3 ${refreshing ? "animate-spin" : ""}`} />
+              </button>
+            </Tooltip>
             <button type="button" className="text-meta text-primary hover:underline disabled:text-muted-foreground disabled:no-underline"
               disabled={!pin} onClick={() => choose()}>{t("app:cli.defaultModel")}</button>
           </div>
@@ -94,10 +98,10 @@ function Picker({ kind, meetingId }: { kind: CliAgentKind; meetingId: string }) 
               const metered = kind === "opencode_cli" && entry.description === OPENCODE_ENV_KEY_NOTE;
               return (
                 <button key={entry.value} type="button" aria-pressed={active} ref={active ? current : null}
-                  disabled={metered} title={metered ? entry.description : entry.value}
+                  disabled={metered}
                   className={`${option} flex w-full items-center justify-between gap-1 px-2 text-left text-xs disabled:opacity-50`}
                   onClick={() => choose(entry)}>
-                  <span className="truncate">{modelOptionLabel(entry)}</span>
+                  <TruncatedText className="min-w-0" text={modelOptionLabel(entry)} tip={metered ? entry.description : undefined} />
                   {active && <Check className="size-3 shrink-0" />}
                 </button>
               );
