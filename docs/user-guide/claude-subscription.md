@@ -54,7 +54,7 @@ NexQ then brings the overlay up, opens the Ask box, attaches the picture of the 
 - If you leave the box empty, the model tries to answer the question or solve the task shown in the image.
 - This works with **Claude (subscription)**, **Codex (subscription)** and **OpenCode** when the Fast model reads images (a model that can't is marked "text only" in the list, and NexQ refuses the image). With another provider, NexQ doesn't attach the image and tells you which providers take images. When the session is unavailable and NexQ would answer with the fallback provider, it asks you to try again or remove the image, instead of answering without it.
 - If the send fails, your text and images stay in the Ask box so you can send again.
-- Images are not replayed if NexQ has to restart the session; only the text is.
+- During the meeting, select an earlier answer to reuse its screenshot in a follow-up. In **Ask**, remove individual attachments before sending. A restarted provider session cannot reconstruct missing images from the text alone.
 
 ## How sessions work
 

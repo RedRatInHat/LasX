@@ -314,13 +314,13 @@ The same steps work for other OpenAI-compatible services: use the base URL from 
 
 ## Live agent modes
 
-Select **Interview** in the meeting header. Choose a mode, optionally choose a project folder, and check permissions before applying. These choices affect **Assist** and **Ask**. A new meeting or a provider change restores Interview.
+Open the agent button in the meeting header. Choose a mode, a project folder if needed and a permission level. NexQ remembers these choices per provider on this device and checks them when restoring a meeting. Switching providers loads that provider’s saved choice.
 
 | Mode | Behavior |
 | --- | --- |
 | Interview | Standard NexQ answers and source rules. |
-| Assistant | Uses Fast to inspect accessible files, including files outside the project. Edits and sandbox escapes are disabled at every permission level. |
-| Autonomous | Uses Deep to run commands, edit files and verify results. Include the path and the intended change. |
+| Assistant | Reads accessible files and searches local file names, including outside the selected folder when allowed. It stays read-only at every permission level. |
+| Autonomous | Can run commands, edit files and verify results. Check the permission level and project before enabling it. |
 
 This version supports computer tasks with the ChatGPT subscription through Codex CLI. Other providers retain Interview. The project folder sets the working directory. Contents of files read by the agent may be sent to the model. Agent tasks receive meeting context and local Library results when enabled. Third-party MCP servers and plugins stay off.
 
@@ -334,9 +334,11 @@ This version supports computer tasks with the ChatGPT subscription through Codex
 
 ### Giving the agent a task
 
-Open **Ask** and type “In demo.cpp, change return 1 to return 23 and verify the result.” To discuss a spoken request, select its transcript line and press **Assist**. For an edit, use **Ask** and explicitly describe the change. Selected lines provide context. Auto-Answer never performs computer actions for other speakers.
+Open **Ask** for a typed task or select transcript lines and press **Assist**. **Auto-Answer** also uses the selected agent. A question from another speaker can trigger a file search, a screenshot or an edit under Autonomous. Review the selected source and permissions before turning it on.
 
-For hands-free operation in an online meeting enable **Microphone commands** and start with “NexQ, …”. Only a new final line from You triggers a task. Use text if transcription is unreliable. Each task gets its own session. Stopping a task does not undo edits. Inspect the files before retrying.
+For hands-free tasks, enable **Microphone commands** and begin a new microphone utterance with “NexQ, …”. This switch applies to the current meeting. Stopping a task cannot undo completed edits. Inspect the files before retrying.
+
+In Codex settings, **Separate CLI profile** keeps sign-in, settings and global instructions in a dedicated directory. Restart NexQ after switching. Project instructions can still apply. See the [live controls walkthrough](../fork/README.md).
 
 ## Tips
 

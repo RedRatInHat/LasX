@@ -30,7 +30,7 @@ Enable the desired “from any app” actions in **Settings → Hotkeys**. The n
 | `Ctrl+B` | Switch between overlay and dashboard | Switches between the launcher (dashboard) and the overlay (meeting) window. With no meeting running, it brings the dashboard back. In a NexQ text editor, such as the talking points editor, it makes the selection bold instead |
 | `Ctrl+,` | Open / Close Settings | Toggles the settings panel |
 | `Ctrl+Shift+H` | Hide from screen share | Turns Hide from screen share on or off |
-| `Ctrl+Shift+Space` | Assist from any app | During a meeting, generates AI Assist without switching to NexQ. Stops an automatic answer that's running |
+| `Ctrl+Shift+Space` | Assist from any app | Press again to stop the current Assist turn. Press once more to include new speech. |
 | `Ctrl+Shift+1` | What to Say | Suggests what to say next |
 | `Ctrl+Shift+2` | Shorten | Gives a shorter version |
 | `Ctrl+Shift+3` | Follow-Up | Suggests follow-up questions |
@@ -73,11 +73,12 @@ In an active meeting, open the arrow next to **Assist**. Choose a source once fo
 
 - **Window** captures the selected window even when another window covers it. Switching tabs changes what the agent sees.
 - **Application** lets you check up to three windows of the same application. Click **Apply**. Each selected window sends a separate image. New windows stay out of the selection.
+- **Entire screen** captures one selected display.
 - **Area** captures whatever is visible inside a fixed rectangle on one display. Drag to select it. Pressing Esc keeps the previous choice.
 
 The source appears beside **Assist**. Click **Assist**, press **Space** in the overlay or **Ctrl+Shift+Space** from another app. NexQ takes a fresh screenshot and sends it to the selected image-capable agent with the meeting context. You can also select transcript lines or click a detected question. No typing or preview confirmation is required. With Codex, the image goes to OpenAI.
 
-If a selected window closes or is minimized, NexQ stops the request. Restore the window or choose a new source. To stop sharing images, open the arrow and click **Turn off**. The choice clears when the meeting ends. **Ask** keeps its own attachments. **Auto-Answer** never triggers this capture.
+Auto-Answer uses the same source and takes a fresh screenshot for a confirmed question without another confirmation. Choose **Stop screenshots** for text-only Assist. If a window closes or is minimized, the request stops until you restore the window or select another source. The source clears at meeting end. **Ask** manages its own attachments.
 
 ## Meeting Shortcuts
 
@@ -85,7 +86,7 @@ These shortcuts work when a meeting is active and the NexQ window (launcher or o
 
 | Shortcut | Action | AI Mode |
 |----------|--------|---------|
-| `Space` | Generate AI Assist | Assist: analyzes conversation and provides contextual help. Stops an automatic answer that's running |
+| `Space` | Assist in NexQ | Start or stop Assist when the meeting window has focus. |
 | `1` | What to Say | Suggests what you should say next based on the conversation |
 | `2` | Shorten | Condenses the recent discussion into a brief summary |
 | `3` | Follow-Up | Generates follow-up questions or discussion points |

@@ -6,6 +6,8 @@
 
 # NexQ
 
+**Fork features** · [Meeting controls and agent modes](docs/fork/README.md) · [Обзор на русском](docs/fork/README.ru.md)
+
 **Free, open-source AI meeting assistant, with a workspace for every client, class and project.**
 It transcribes both sides of a call live and answers from your own notes, with local models or the AI you already use. No bot joins.
 
