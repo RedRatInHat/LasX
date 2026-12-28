@@ -6,7 +6,7 @@
 
 # NexQ
 
-**Fork features** · [Meeting controls and agent modes](docs/fork/README.md) · [Обзор на русском](docs/fork/README.ru.md)
+**[RedRatInHat community builds](https://github.com/RedRatInHat/NexQ/releases)** · [Meeting controls and agent modes](docs/fork/README.md) · [Обзор на русском](docs/fork/README.ru.md)
 
 **Free, open-source AI meeting assistant, with a workspace for every client, class and project.**
 It transcribes both sides of a call live and answers from your own notes, with local models or the AI you already use. No bot joins.
@@ -23,7 +23,7 @@ It transcribes both sides of a call live and answers from your own notes, with l
 [![Sponsor NexQ](https://getnexq.com/badges/sponsor.svg)](https://github.com/sponsors/naxhq)
 
 **[Website](https://getnexq.com/)** ·
-**[Download](https://github.com/naxhq/NexQ/releases/latest)** ·
+**[Upstream download](https://github.com/naxhq/NexQ/releases/latest)** ·
 **[Docs](docs/user-guide/getting-started.md)** ·
 **[Guides](https://getnexq.com/guides/)** ·
 **[Changelog](CHANGELOG.md)** ·

@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [Provider setup](../user-guide/ai-providers.md#live-agent-modes) · [Keyboard shortcuts](../user-guide/keyboard-shortcuts.md)
 
-This fork adds agent permissions, screen sources, live model controls and optional two-pass GigaAM recognition. The download links in the main README point to upstream releases. Build this branch to use these controls.
+This fork adds agent permissions, screen sources, live model controls and optional two-pass GigaAM recognition. Install a [community build](https://github.com/RedRatInHat/NexQ/releases) or [build from source](DISTRIBUTION.md). The preview uses the same application data as upstream NexQ. Back up your data before switching. Updates are manual.
 
 ## 1. Choose what the agent may do
 
