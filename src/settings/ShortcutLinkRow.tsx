@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useT } from "../i18n";
 import { useShortcutLabel, useShortcutParts } from "../hooks/useShortcutLabel";
-import { defaultKeyFor, shortcutDef, shortcutLabelOf, type ShortcutId } from "../lib/shortcuts";
+import { defaultKeyFor, shortcutDef, shortcutHelpId, shortcutLabelOf, type ShortcutId } from "../lib/shortcuts";
 import { Button, Kbd, SettingRow } from "../ui";
 import { hotkeyRowId, openSettingsTab } from "./settingsNav";
 
@@ -22,7 +22,7 @@ export function ShortcutLinkRow({ id, note, label }: { id: ShortcutId; note?: Re
     <SettingRow
       label={label ?? name}
       description={note ? <span className="text-warning">{note}</span> : undefined}
-      help={{ body: t(`hotkeys.actions.${id}.help`, { keys: shown || defaultText, default: defaultText }), defaultValue: defaultText }}
+      help={{ body: t(`hotkeys.actions.${shortcutHelpId(id)}.help`, { keys: shown || defaultText, default: defaultText }), defaultValue: defaultText }}
     >
       <span className="inline-flex items-center gap-3">
         <span className="inline-flex gap-1" aria-label={keys} role="img">

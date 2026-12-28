@@ -10,6 +10,7 @@ vi.mock("../lib/windows", async () => {
 import { OverlayView } from "./OverlayView";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
+import { useTranscriptStore } from "../stores/transcriptStore";
 import { useDemoStore } from "../demo/demoStore";
 import { SCREENSHOT_EVENT } from "../lib/screenCapture";
 import {
@@ -79,6 +80,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useTranscriptStore.getState().clearSegments();
   useMeetingStore.setState({ activeMeeting: null, currentView: "launcher", isRecording: false });
   useDemoStore.setState({ isDemoActive: false });
   useConfigStore.setState({ setOverlayDock: realSetDock, setOverlayDockTransient: realSetTransient });
@@ -191,6 +193,26 @@ describe("the meeting window's dock", () => {
     expect(shown("assistant")).toBe(false);
     act(() => void window.dispatchEvent(new Event("nexq:toggle-ask-input")));
     expect(shown("assistant")).toBe(true);
+  });
+
+  it("global Ask reveals a hidden transcript and refocuses the selection draft", () => {
+    useConfigStore.setState({ overlayDock: dockWith({ type: "hide", panel: "transcript" }) });
+    renderOverlay();
+    act(() => useTranscriptStore.setState({
+      segments: [{ id: "one", text: "Question?", speaker: "Them", timestamp_ms: 1000, is_final: true, confidence: 1 }],
+      selectedSegmentIds: ["one"],
+    }));
+    expect(shown("transcript")).toBe(false);
+    const ask = () => act(() => void window.dispatchEvent(new CustomEvent("nexq:toggle-ask-input", { detail: "focus" })));
+    ask();
+    expect(shown("transcript")).toBe(true);
+    const field = screen.getByRole("textbox", { name: "Ask about the selected lines" });
+    fireEvent.change(field, { target: { value: "Draft" } });
+    act(() => field.blur());
+    ask();
+    expect(document.activeElement).toBe(field);
+    expect(field).toHaveValue("Draft");
+    expect(screen.queryByRole("textbox", { name: "Ask a question" })).toBeNull();
   });
 
   it("a screenshot brings the assistant back even when the layout is locked", () => {

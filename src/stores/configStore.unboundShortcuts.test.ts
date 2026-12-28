@@ -72,8 +72,13 @@ describe("configStore: saved keys that clash", () => {
     expect(s.captureShortcut).toBe("Ctrl+Alt+7");
     expect(s.hotkeys.mode_say).toBe("Q");
     expect(s.appShortcuts.bookmark).toBe("J");
-    // Saved once, and only that one entry.
-    await vi.waitFor(() => expect(shortcutWrites()).toEqual([["assistShortcut", ""]]));
+    // One backfill of the new opt-in keys, preserving the user's bookmark, and one conflict repair.
+    expect(s.appShortcuts).toMatchObject({
+      sayAnyApp: "CmdOrCtrl+Shift+1", shortenAnyApp: "CmdOrCtrl+Shift+2", followupAnyApp: "CmdOrCtrl+Shift+3",
+      recapAnyApp: "CmdOrCtrl+Shift+4", askAnyApp: "CmdOrCtrl+Shift+5",
+    });
+    expect(s.globalShortcutsOn).toEqual([]);
+    await vi.waitFor(() => expect(shortcutWrites()).toEqual([["appShortcuts", s.appShortcuts], ["assistShortcut", ""]]));
   });
 
   it("the unset key is kept on the next load, and still nothing else changes", async () => {

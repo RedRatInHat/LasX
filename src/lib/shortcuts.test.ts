@@ -23,11 +23,26 @@ import {
   recordKey,
   shortcutAvailable,
   shortcutConflict,
+  shortcutHelpId,
   shortcutLabelOf,
   shortcutParts,
   withBinding,
   type ShortcutId,
 } from "./shortcuts";
+
+it("provides descriptions and help for every shortcut in every settings catalog", () => {
+  const catalogs = import.meta.glob("../i18n/locales/*/settings.json", {
+    eager: true, import: "default",
+  }) as Record<string, { hotkeys: { actions: Record<string, { description: string; help?: string }> } }>;
+  expect(Object.keys(catalogs).length).toBeGreaterThan(0);
+  for (const [file, catalog] of Object.entries(catalogs)) {
+    for (const { id, kind } of SHORTCUT_DEFS) {
+      const copy = catalog.hotkeys.actions[shortcutHelpId(id)];
+      expect(copy?.description, file + " " + id).toBeTruthy();
+      if (kind !== "fixed") expect(copy?.help, file + " " + id).toBeTruthy();
+    }
+  }
+});
 
 const press = (code: string, key: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) => ({
   code,
@@ -66,6 +81,11 @@ describe("the shortcut table", () => {
       mute: "M",
       notes: "N",
       voiceNote: "CmdOrCtrl+Shift+U",
+      sayAnyApp: "CmdOrCtrl+Shift+1",
+      shortenAnyApp: "CmdOrCtrl+Shift+2",
+      followupAnyApp: "CmdOrCtrl+Shift+3",
+      recapAnyApp: "CmdOrCtrl+Shift+4",
+      askAnyApp: "CmdOrCtrl+Shift+5",
       workspaceSwitcher: "Ctrl+Shift+O",
       workspaceCreate: "Ctrl+Shift+N",
       workspaceLibrary: "Ctrl+Shift+Y",
@@ -81,7 +101,18 @@ describe("the shortcut table", () => {
 });
 
 describe("system-wide keys that are off until turned on", () => {
-  it("Voice note is on only when listed as turned on; the others only when not turned off", () => {
+  it("a new global mode binding yields to a saved local action and can be rebound", () => {
+    const existing = withBinding(defaultBindings(), "mode_recap", "Ctrl+Shift+1");
+    const settled = reconcileBindings(existing, false);
+    expect(settled.hotkeys.mode_recap).toBe("Ctrl+Shift+1");
+    expect(settled.app.sayAnyApp).toBe("");
+    const rebound = withBinding(settled, "sayAnyApp", "Alt+F8");
+    expect(bindingFor("sayAnyApp", rebound)).toBe("Alt+F8");
+    expect(rebound.hotkeys.mode_say).toBe("1");
+    expect(normalizeGlobalOn(["sayAnyApp", "unknown", "askAnyApp"])).toEqual(["sayAnyApp", "askAnyApp"]);
+  });
+
+  it("opt-in actions only take a key when enabled, existing actions stay on until disabled", () => {
     expect(globalShortcutOn("voiceNote", [], [])).toBe(false);
     expect(globalShortcutOn("voiceNote", [], ["voiceNote"])).toBe(true);
     expect(globalShortcutOn("startEnd", [], [])).toBe(true);

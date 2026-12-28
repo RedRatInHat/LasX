@@ -63,6 +63,13 @@ const LEGACY_FIELDS = ["toggle_assist", "start_end_meeting", "show_hide", "open_
 /** DOM event the N key raises on window: "update the live notes now". */
 export const NOTES_UPDATE_EVENT = "nexq:notes-update";
 
+/** The local Ask key toggles its input. A global press always opens or refocuses it. */
+export const ASK_TOGGLE_EVENT = "nexq:toggle-ask-input";
+
+export function focusAskRequested(event: Event): boolean {
+  return event instanceof CustomEvent && event.detail === "focus";
+}
+
 /** Editing keys every text box answers to: never an action key. */
 export const EDITING_SHORTCUTS: Record<string, string> = {
   get "Ctrl+C"() {

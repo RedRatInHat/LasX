@@ -24,6 +24,8 @@ The hide from screen share, Assist from any app and capture rows in Settings > G
 
 These shortcuts are registered system-wide and work regardless of which application has focus.
 
+Enable the desired “from any app” actions in **Settings → Hotkeys**. The new `Ctrl+Shift+1…5` shortcuts are opt-in and active only during meetings. The first four leave focus in your current app. The focused overlay still accepts `1…5`. When transcript lines are selected, Ask focuses the input for those lines.
+
 | Shortcut | Action | Description |
 |----------|--------|-------------|
 | `Ctrl+M` | Start / End Meeting | Starts a new meeting if none is active; ends the current meeting if one is running |
@@ -33,6 +35,11 @@ These shortcuts are registered system-wide and work regardless of which applicat
 | `Ctrl+Shift+Space` | Assist from any app | During a meeting, generates AI Assist without switching to NexQ. Stops an automatic answer that's running |
 | `Ctrl+Shift+S` | Capture screen into Ask | During a meeting with Claude (subscription) or OpenCode, freezes your screens so you can drag an area (`Enter` takes the whole screen your mouse is on, `Esc` or a right click cancels), then attaches a picture of that area to the Ask box, opens it and puts the cursor there; press Enter to send. NexQ's own windows are left out of the picture on Windows; [macOS and Linux](#screenshots-and-screen-text-on-macos-and-linux) depend on the system. Not used with other providers, or with an OpenCode model that can't see images, so the key stays free for your other apps (use **Read screen text** there instead) |
 | `Ctrl+Shift+U` | Voice note | Off until you turn it on. Records a note from your microphone and saves it to the workspace open in the dashboard; press it again to save. See [Voice notes](#voice-notes) |
+| `Ctrl+Shift+1` | What to Say | Suggests what to say next |
+| `Ctrl+Shift+2` | Shorten | Gives a shorter version |
+| `Ctrl+Shift+3` | Follow-Up | Suggests follow-up questions |
+| `Ctrl+Shift+4` | Recap | Summarizes the conversation |
+| `Ctrl+Shift+5` | Ask Question | Brings back the overlay and focuses the question box. A second press keeps your draft. Press Enter to send |
 
 **On Linux with Wayland**, **Start / end meeting**, **Switch overlay / dashboard**, **Capture screen into Ask** and **Voice note** (`Ctrl+M`, `Ctrl+B`, `Ctrl+Shift+S` and `Ctrl+Shift+U` unless you changed them; Capture only while your AI provider takes images, Voice note only once you turn it on) go through your desktop's global shortcuts service (GNOME 48 or later, KDE Plasma 6), so they work from any app. The first time NexQ starts, the desktop asks you to confirm them (you can pick other keys there), and it remembers your choice. The desktop then owns the keys: Settings > Hotkeys shows the key it reports and sends you to the system settings to change it (GNOME: Settings > Apps > NexQ; KDE Plasma: System Settings > Keyboard > Shortcuts). Turning one off in Settings > Hotkeys gives the key back to other apps; turning it on again shows the desktop's dialog again. On Wayland the desktop holds the Capture key between meetings too, when it does nothing in NexQ: if you need `Ctrl+Shift+S` in another app, such as for Save As, turn Capture off or give it another key. The other global shortcuts (Settings, Hide from screen share, Assist from any app) still go through X11 for now: on KDE Plasma and on X11 they work from any app, but on GNOME with Wayland only while an X11 app (one running through XWayland) has focus. The meeting shortcuts below work as usual inside the NexQ windows.
 

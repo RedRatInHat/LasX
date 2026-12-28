@@ -75,6 +75,8 @@ import { toggleStealthMode } from "../hooks/useGlobalShortcut";
 import { useKeepOnTop } from "../hooks/useKeepOnTop";
 import { formatShortcut, isMacPlatform } from "../lib/shortcutLabel";
 import { useMeetingShortcutHints } from "../hooks/useMeetingShortcutHints";
+import { ASK_TOGGLE_EVENT } from "../lib/hotkeys";
+import { useTranscriptStore } from "../stores/transcriptStore";
 import { globalShortcutOn } from "../lib/shortcuts";
 import { useStealthSupported } from "../lib/stealthSupport";
 import { formatDuration } from "../lib/utils";
@@ -87,8 +89,6 @@ import { TruncatedText } from "../ui/TruncatedText";
 /** Below this header width the view toggles collapse into one menu. */
 const COMPACT_HEADER_PX = 1040;
 const AUXILIARY: PanelId[] = ["stats", "bookmarks", "calllog", "devlog"];
-/** Raised by the Ask key (useGlobalShortcut): the Ask box must be on screen. */
-const ASK_TOGGLE_EVENT = "nexq:toggle-ask-input";
 /** The meeting the dock was last set up for in this window, so a remount of the same meeting keeps its panels. */
 let lastDockMeeting: string | null = null;
 /** Settings opened from this header replaces the meeting view; when it closes, focus goes back to its button. */
@@ -232,7 +232,10 @@ export function OverlayView() {
   // A captured screenshot, or the Ask key, needs the Ask box: bring the assistant into
   // view whether it is hidden, behind another tab, a strip or locked in place.
   useEffect(() => {
-    const reveal = () => dockDispatch({ type: "reveal", panel: "assistant" });
+    const reveal = (event: Event) => {
+      const selection = event.type === ASK_TOGGLE_EVENT && useTranscriptStore.getState().selectedSegmentIds.length > 0;
+      dockDispatch({ type: "reveal", panel: selection ? "transcript" : "assistant" });
+    };
     window.addEventListener(SCREENSHOT_EVENT, reveal);
     window.addEventListener(ASK_TOGGLE_EVENT, reveal);
     return () => {

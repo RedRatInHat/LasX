@@ -20,6 +20,7 @@ import {
   shortcutAvailable,
   shortcutConflict,
   shortcutDef,
+  shortcutHelpId,
   shortcutLabelOf,
   type ShortcutBindings,
   type ShortcutDef,
@@ -155,7 +156,7 @@ export function HotkeySettings() {
     if (d.kind === "fixed") return null;
     const key = bindingFor(d.id, bindings);
     const usual = keyText(d.id, defaultKeyFor(d.id));
-    return t(`hotkeys.actions.${d.id}.help`, { keys: key ? keyText(d.id, key) : usual, default: usual });
+    return t(`hotkeys.actions.${shortcutHelpId(d.id)}.help`, { keys: key ? keyText(d.id, key) : usual, default: usual });
   };
 
   return (
@@ -231,7 +232,7 @@ export function HotkeySettings() {
                       key={d.id}
                       def={d}
                       name={name(d.id)}
-                      description={t(`hotkeys.actions.${d.id}.description`)}
+                      description={t(`hotkeys.actions.${shortcutHelpId(d.id)}.description`)}
                       help={helpFor(d)}
                       note={
                         d.id === "capture" && !canReadImages

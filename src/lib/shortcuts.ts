@@ -39,7 +39,28 @@ export const DEFAULT_ASSIST_SHORTCUT = "CmdOrCtrl+Shift+Space";
 /** Pick an area of the screen into the Ask box (Claude subscription, during a meeting). */
 export const DEFAULT_CAPTURE_SHORTCUT = "CmdOrCtrl+Shift+S";
 
-export type GlobalActionId = "startEnd" | "switchView" | "settings" | "stealth" | "assistAnyApp" | "capture" | "voiceNote";
+/** One pairing for the meeting handlers, settings rows and focus-aware hints. */
+const NUMBERED_MODE_KEYS = {
+  mode_say: "sayAnyApp",
+  mode_shorten: "shortenAnyApp",
+  mode_followup: "followupAnyApp",
+  mode_recap: "recapAnyApp",
+  mode_ask: "askAnyApp",
+} as const;
+export const GLOBAL_MODE_KEYS = { mode_assist: "assistAnyApp", ...NUMBERED_MODE_KEYS } as const;
+const numberedIds = Object.values(NUMBERED_MODE_KEYS);
+
+// A numbered shortcut and its global binding describe the same action.
+// Registration, labels and keys remain specific to the binding.
+const sharedHelp = new Map<ShortcutId, string>(
+  Object.entries(NUMBERED_MODE_KEYS).map(([action, global]) => [global, action]),
+);
+export function shortcutHelpId(id: ShortcutId): string {
+  return sharedHelp.get(id) ?? id;
+}
+
+type NumberedActionId = (typeof numberedIds)[number];
+export type GlobalActionId = "startEnd" | "switchView" | "settings" | "stealth" | "assistAnyApp" | "capture" | "voiceNote" | NumberedActionId;
 export type OverlayActionId = "bookmark" | "stats" | "bookmarks" | "mute" | "notes";
 export type ChordActionId = "workspaceSwitcher" | "workspaceCreate" | "workspaceLibrary" | "devLog";
 export type ShortcutId = keyof HotkeyConfig | GlobalActionId | OverlayActionId | ChordActionId | "closePanels";
@@ -49,7 +70,7 @@ export type ShortcutScope = "anyApp" | "overlay" | "meetingWindow" | "inApp";
 export type ShortcutGroupId = "meetings" | "windows" | "ai" | "privacy" | "panels";
 
 /** The keys saved under `appShortcuts` (the others have their own settings: hotkeys, stealthShortcut ...). */
-export interface AppShortcuts {
+export interface AppShortcuts extends Record<NumberedActionId, string> {
   startEnd: string;
   switchView: string;
   settings: string;
@@ -76,6 +97,11 @@ export const DEFAULT_APP_SHORTCUTS: AppShortcuts = {
   mute: "M",
   notes: "N",
   voiceNote: "CmdOrCtrl+Shift+U",
+  sayAnyApp: "CmdOrCtrl+Shift+1",
+  shortenAnyApp: "CmdOrCtrl+Shift+2",
+  followupAnyApp: "CmdOrCtrl+Shift+3",
+  recapAnyApp: "CmdOrCtrl+Shift+4",
+  askAnyApp: "CmdOrCtrl+Shift+5",
   workspaceSwitcher: "Ctrl+Shift+O",
   workspaceCreate: "Ctrl+Shift+N",
   workspaceLibrary: "Ctrl+Shift+Y",
@@ -112,13 +138,12 @@ export const SHORTCUT_DEFS: readonly ShortcutDef[] = [
   { id: "workspaceSwitcher", kind: "chord", group: "windows", scope: "inApp" },
   { id: "workspaceCreate", kind: "chord", group: "windows", scope: "inApp" },
   { id: "workspaceLibrary", kind: "chord", group: "windows", scope: "inApp" },
-  { id: "mode_assist", kind: "mode", group: "ai", scope: "inApp", globalAlternative: "assistAnyApp" },
-  { id: "mode_say", kind: "mode", group: "ai", scope: "inApp" },
-  { id: "mode_shorten", kind: "mode", group: "ai", scope: "inApp" },
-  { id: "mode_followup", kind: "mode", group: "ai", scope: "inApp" },
-  { id: "mode_recap", kind: "mode", group: "ai", scope: "inApp" },
-  { id: "mode_ask", kind: "mode", group: "ai", scope: "inApp" },
-  { id: "assistAnyApp", kind: "global", group: "ai", scope: "anyApp" },
+  ...HOTKEY_ACTIONS.map(({ id }): ShortcutDef => ({
+    id, kind: "mode", group: "ai", scope: "inApp", globalAlternative: GLOBAL_MODE_KEYS[id],
+  })),
+  ...HOTKEY_ACTIONS.map(({ id }): ShortcutDef => ({
+    id: GLOBAL_MODE_KEYS[id], kind: "global", group: "ai", scope: "anyApp",
+  })),
   { id: "capture", kind: "global", group: "ai", scope: "anyApp" },
   { id: "stealth", kind: "global", group: "privacy", scope: "anyApp" },
   { id: "stats", kind: "overlay", group: "panels", scope: "overlay" },
@@ -133,14 +158,16 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroupId[] = ["meetings", "windows
 export const CLOSE_PANELS_KEY = "Escape";
 
 
-export const GLOBAL_ACTION_IDS: readonly GlobalActionId[] = ["startEnd", "switchView", "settings", "stealth", "assistAnyApp", "capture", "voiceNote"];
+export const GLOBAL_ACTION_IDS: readonly GlobalActionId[] = [
+  "startEnd", "switchView", "settings", "stealth", ...Object.values(GLOBAL_MODE_KEYS), "capture", "voiceNote",
+];
 
 /**
  * System-wide keys that stay off until the person turns them on (saved in `globalShortcutsOn`); every
  * other one is on until turned off (saved in `globalShortcutsOff`). A key NexQ didn't take before an
  * update must not be taken from other apps by the update.
  */
-export const OPT_IN_GLOBAL_ACTIONS: readonly GlobalActionId[] = ["voiceNote"];
+export const OPT_IN_GLOBAL_ACTIONS: readonly GlobalActionId[] = ["voiceNote", ...numberedIds];
 
 /** Is the system-wide key of `id` on, given the two saved lists? */
 export function globalShortcutOn(id: GlobalActionId, off: readonly string[], on: readonly string[]): boolean {
@@ -179,6 +206,10 @@ export function defaultBindings(): ShortcutBindings {
   };
 }
 
+function isAppShortcut(id: ShortcutId): id is keyof AppShortcuts {
+  return Object.prototype.hasOwnProperty.call(DEFAULT_APP_SHORTCUTS, id);
+}
+
 /** The key an action has under these bindings. */
 export function bindingFor(id: ShortcutId, b: ShortcutBindings): string {
   switch (id) {
@@ -190,22 +221,8 @@ export function bindingFor(id: ShortcutId, b: ShortcutBindings): string {
       return b.capture;
     case "closePanels":
       return CLOSE_PANELS_KEY;
-    case "startEnd":
-    case "switchView":
-    case "settings":
-    case "bookmark":
-    case "stats":
-    case "bookmarks":
-    case "mute":
-    case "notes":
-    case "voiceNote":
-    case "workspaceSwitcher":
-    case "workspaceCreate":
-    case "workspaceLibrary":
-    case "devLog":
-      return b.app[id];
     default:
-      return b.hotkeys[id];
+      return isAppShortcut(id) ? b.app[id] : b.hotkeys[id];
   }
 }
 
@@ -225,22 +242,10 @@ export function withBinding(b: ShortcutBindings, id: ShortcutId, key: string): S
       return { ...b, capture: key };
     case "closePanels":
       return b;
-    case "startEnd":
-    case "switchView":
-    case "settings":
-    case "bookmark":
-    case "stats":
-    case "bookmarks":
-    case "mute":
-    case "notes":
-    case "voiceNote":
-    case "workspaceSwitcher":
-    case "workspaceCreate":
-    case "workspaceLibrary":
-    case "devLog":
-      return { ...b, app: { ...b.app, [id]: key } };
     default:
-      return { ...b, hotkeys: { ...b.hotkeys, [id]: key } };
+      return isAppShortcut(id)
+        ? { ...b, app: { ...b.app, [id]: key } }
+        : { ...b, hotkeys: { ...b.hotkeys, [id]: key } };
   }
 }
 
@@ -418,8 +423,8 @@ const CLAIM_ORDER: readonly ShortcutId[] = [
   "mute",
   "notes",
   ...HOTKEY_ACTIONS.map((a) => a.id),
-  // Off until turned on, and newer than the others: it never takes a key the person already gave another action.
-  "voiceNote",
+  // New opt-in bindings always yield to shortcuts a person already used.
+  ...OPT_IN_GLOBAL_ACTIONS,
 ];
 
 /**

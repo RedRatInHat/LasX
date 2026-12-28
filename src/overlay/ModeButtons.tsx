@@ -23,7 +23,7 @@ import { showToast } from "../stores/toastStore";
 import { ContextScopePicker } from "./ContextScopePicker";
 import { SourcePills } from "../sources/SourcePills";
 import type { IntelligenceMode } from "../lib/types";
-import { modeHotkey } from "../lib/hotkeys";
+import { ASK_TOGGLE_EVENT, focusAskRequested, modeHotkey } from "../lib/hotkeys";
 import { askAboutSelection, SELECTION_MODES } from "../lib/transcriptSelection";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import {
@@ -71,17 +71,6 @@ export function ModeButtons() {
   const { modeKeys: hotkeys, overlayKey } = useMeetingShortcutHints();
   const [askInputText, setAskInputText] = useState("");
   const [askInputVisible, setAskInputVisible] = useState(false);
-
-  // The Ask hotkey (Settings > Hotkeys) fires this event to toggle the ask input
-  useEffect(() => {
-    // With transcript lines picked, the Ask key opens the box of the selection bar instead.
-    const handler = () => {
-      if (useTranscriptStore.getState().selectedSegmentIds.length > 0) return;
-      setAskInputVisible((v) => !v);
-    };
-    window.addEventListener("nexq:toggle-ask-input", handler);
-    return () => window.removeEventListener("nexq:toggle-ask-input", handler);
-  }, []);
 
   // Build ordered list: built-in modes first (in order), then custom actions
   const visibleModes = useMemo(() => {
@@ -167,6 +156,21 @@ export function ModeButtons() {
   const askInputRef = useRef<HTMLTextAreaElement>(null);
   const [focusAsk, setFocusAsk] = useState(0);
   const wantsFocus = useRef(false);
+  const openAndFocusAsk = useCallback(() => {
+    setAskInputVisible(true);
+    wantsFocus.current = true;
+    setFocusAsk((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    const handler = (event: Event) => {
+      // With transcript lines picked the selection bar owns the Ask input.
+      if (useTranscriptStore.getState().selectedSegmentIds.length > 0) return;
+      if (focusAskRequested(event)) openAndFocusAsk();
+      else setAskInputVisible((v) => !v);
+    };
+    window.addEventListener(ASK_TOGGLE_EVENT, handler);
+    return () => window.removeEventListener(ASK_TOGGLE_EVENT, handler);
+  }, [openAndFocusAsk]);
   // The user's own answer is running: the Ask box stays hidden until it ends.
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
@@ -175,18 +179,16 @@ export function ModeButtons() {
       const files = takePendingScreenshots();
       if (files.length === 0) return;
       e?.preventDefault(); // taken: nobody else needs to make room for it
-      setAskInputVisible(true);
+      openAndFocusAsk();
       // A refused screenshot (no free slot, wrong provider) is explained by the
       // attach itself; only an accepted one is announced.
       const accepted = attachAskImages(files);
       if (accepted && lockedRef.current) showToast(t("modeButtons.screenshotQueued"), "info");
-      wantsFocus.current = true;
-      setFocusAsk((n) => n + 1);
     };
     take();
     window.addEventListener(SCREENSHOT_EVENT, take);
     return () => window.removeEventListener(SCREENSHOT_EVENT, take);
-  }, [attachAskImages, t]);
+  }, [attachAskImages, openAndFocusAsk, t]);
   useEffect(() => {
     // Waits for the Ask box to exist (it is hidden while an answer runs).
     if (wantsFocus.current && askInputRef.current) {
