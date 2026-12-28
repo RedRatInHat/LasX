@@ -116,6 +116,16 @@ fn build_updater(
     builder.build()
 }
 
+// A distributor can opt out of the built-in update channel with an
+// explicit empty endpoint list. Leave absent or malformed config to the
+// plugin's validation. Never fall back to a different distribution's feed.
+fn manual_updates(config: Option<&serde_json::Value>) -> bool {
+    config
+        .and_then(|value| value.get("endpoints"))
+        .and_then(|value| value.as_array())
+        .is_some_and(Vec::is_empty)
+}
+
 /// Check for an available update.
 ///
 /// Returns `Some(UpdateInfo)` if a newer version is available, or `None` if the
@@ -126,6 +136,9 @@ fn build_updater(
 /// Nothing is downloaded for it (`download_update` refuses).
 #[command]
 pub async fn check_for_update(app: AppHandle) -> Result<Option<UpdateInfo>, UserError> {
+    if manual_updates(app.config().plugins.0.get("updater")) {
+        return Ok(None);
+    }
     let package = package_install();
     let updater = build_updater(&app, None, package.then_some(APPIMAGE_TARGET))
         .map_err(|e| UserError::because("update.setupFailed", e))?;
@@ -469,6 +482,17 @@ fn skipped_version(app: &AppHandle) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_an_explicit_empty_feed_selects_manual_updates() {
+        use serde_json::json;
+        use super::manual_updates;
+        assert!(manual_updates(Some(&json!({"endpoints": []}))));
+        assert!(!manual_updates(None));
+        assert!(!manual_updates(Some(&json!({}))));
+        assert!(!manual_updates(Some(&json!({"endpoints": "bad"}))));
+        assert!(!manual_updates(Some(&json!({"endpoints": ["https://example.org/update"]}))));
+    }
+
     use super::{is_post_update_quit, no_update_entry_for_this_install, package_install_on, quit_action, QuitAction, POST_UPDATE_QUIT_ARG};
 
     #[test]
