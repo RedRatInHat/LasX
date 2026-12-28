@@ -110,6 +110,7 @@ describe("modeDisplayName and actionNameForMode", () => {
 const savedConfig = (): AllActionConfigs => ({
   globalDefaults: {
     transcriptWindowSeconds: 300, temperature: 0.3, questionDetection: true, autoTrigger: false,
+    ignoreCallChecks: true, ignoredQuestionPhrases: "",
     gigaamSilenceMs: 1000, autoAnswerDelayMs: 1500,
   },
   customInstructions: "",

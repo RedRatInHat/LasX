@@ -324,7 +324,7 @@ impl IntelligenceEngine {
     /// An interim that already reads as a new question displaces the old
     /// target before a final exists. Acknowledgements leave the target alone.
     fn note_them_line(&mut self, line_id: &str, text: &str) {
-        if question_detector::looks_like_new_question(text, self.question_language("Them")) {
+        if self.question_detector.looks_like_new_question(text, self.question_language("Them")) {
             self.retire_other_line(line_id);
         }
     }
@@ -615,6 +615,7 @@ impl IntelligenceEngine {
     /// Set action configs (called from IPC when frontend syncs).
     pub fn set_action_configs(&mut self, mut configs: AllActionConfigs) {
         configs.refresh_default_prompts();
+        self.question_detector = QuestionDetector::from_defaults(&configs.global_defaults);
         self.action_configs = configs;
     }
 
@@ -651,6 +652,21 @@ impl IntelligenceEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editing_exclusions_keeps_speech_and_other_questions() {
+        let mut engine = IntelligenceEngine::new();
+        let mut config = engine.get_action_configs().clone();
+        config.global_defaults.ignored_question_phrases = "Are we ready?".into();
+        engine.set_action_configs(config.clone());
+        assert_eq!(engine.push_transcript("What is RAII?".into(), "Them".into(), 10, true).len(), 1);
+        assert!(engine.push_transcript("Are we ready?".into(), "Them".into(), 20, true).is_empty());
+        assert_eq!(engine.last_detected_question().unwrap().text, "What is RAII?");
+        assert!(engine.get_all_transcript().contains("Are we ready?"));
+        config.global_defaults.ignored_question_phrases.clear();
+        engine.set_action_configs(config);
+        assert_eq!(engine.push_transcript("Are we ready?".into(), "Them".into(), 30, true).len(), 1);
+    }
 
     #[test]
     fn a_successful_task_cannot_be_dispatched_twice_or_retroactively_cancelled() {

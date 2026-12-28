@@ -49,9 +49,31 @@ const TAG_LEAD_INS = new Set(["and", "so", "but", "well", "oh", "um", "uh", "oka
 // including for providers that finalize a question via a turn signal.
 const CALL_CHECK = new RegExp(`^(?:${callChecks.join("|")})$`, "u");
 
+// Mirror the native detector's word boundaries. Treat every user entry as plain text.
+function questionWords(text: string): string[] {
+  return text.toLowerCase().replace(/’/g, "'").split(/[\s,.。?？!！…;:¿¡"«»()—–]+/u)
+    .map((word) => word.replace(/^['-]+|['-]+$/g, "")).filter(Boolean);
+}
+
+// The list belongs to the saved settings. Cache just its current normalized lookup
+// so interim speech updates do not reparse every line.
+let lastList = "";
+let exclusions = new Set<string>();
+function ignoredQuestion(words: string[]): boolean {
+  if (!words.length) return false;
+  const { ignoreCallChecks, ignoredQuestionPhrases } = useAIActionsStore.getState().configs.globalDefaults;
+  const key = words.join(" ");
+  if (ignoreCallChecks && CALL_CHECK.test(key)) return true;
+  if (ignoredQuestionPhrases !== lastList) {
+    lastList = ignoredQuestionPhrases;
+    exclusions = new Set(lastList.split("\n").map((line) => questionWords(line).join(" ")));
+  }
+  return exclusions.has(key);
+}
+
 function isTagQuestion(sentence: string): boolean {
-  const words = sentence.toLowerCase().split(/[\s,.?？!…;:¿¡"«»()—–]+/u).filter(Boolean);
-  if (CALL_CHECK.test(words.join(" "))) return true;
+  const words = questionWords(sentence);
+  if (ignoredQuestion(words)) return true;
   while (words.length > 1 && TAG_LEAD_INS.has(words[0])) words.shift();
   return TAG_QUESTIONS.has(words.join(" "));
 }
@@ -139,7 +161,7 @@ function queueReaction(step: () => void | Promise<void>) {
  * revision. A separate detection cannot lend its score to another text. */
 function questionOf(segment: TranscriptSegment) {
   const hint = segment.detected_question ?? useQuestionStore.getState().detectionFor(segment.id, segment.text);
-  if (hint && segment.text.trimEnd().endsWith(hint)) return hint;
+  if (hint && segment.text.trimEnd().endsWith(hint) && !ignoredQuestion(questionWords(hint))) return hint;
   const sentence = lastSentence(segment.text);
   return sentence && looksLikeQuestion(sentence) ? sentence : null;
 }
@@ -234,6 +256,7 @@ export function QuestionDetector() {
     const p = onQuestionDetected((event) => {
       if (!isOtherParty(event.source)) return;
       if (!event.segment_id) {
+        if (ignoredQuestion(questionWords(event.text))) return;
         addQuestion({ ...event, grant: liveGrant("Assist"), speakerKey: event.speaker_tag ? remoteSpeakerId(event.speaker_tag) : null });
         return;
       }
@@ -258,7 +281,9 @@ export function QuestionDetector() {
       const grant = store.questions.find(q => q.segmentId === segment.id && sameQuestion(q.text, question))?.grant;
       const request = beginLiveRequest("Assist", {
         allowed: grant?.sources,
-        eligible: () => current() && (!grant || grant.sameAccess()) && useAIActionsStore.getState().configs.globalDefaults.autoTrigger,
+        eligible: () => current() && (!grant || grant.sameAccess())
+          && useAIActionsStore.getState().configs.globalDefaults.autoTrigger
+          && (!question || !ignoredQuestion(questionWords(question))),
       });
       queueReaction(() => current() ? onTurnSignal(request, segment, at) : undefined);
     };
@@ -321,6 +346,7 @@ export function QuestionDetector() {
     if (!waiting) return;
     const eligible = () => {
       if (!useAIActionsStore.getState().configs.globalDefaults.autoTrigger) return false;
+      if (ignoredQuestion(questionWords(latest.text))) return false;
       if (!latest.segmentId) return true;
       const line = useTranscriptStore.getState().segments.find(s => s.id === latest.segmentId);
       return !!line && line.is_final && !line.pending_text && sameQuestion(questionOf(line), latest.text);

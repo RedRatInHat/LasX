@@ -1569,6 +1569,8 @@ export interface GlobalDefaults {
   temperature: number;
   questionDetection: boolean;
   autoTrigger: boolean;
+  ignoreCallChecks: boolean;
+  ignoredQuestionPhrases: string;
   gigaamSilenceMs: number;
   autoAnswerDelayMs: number;
 }

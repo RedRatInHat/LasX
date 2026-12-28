@@ -115,6 +115,8 @@ function createDefaultConfigs(): AllActionConfigs {
       temperature: 0.3,
       questionDetection: true,
       autoTrigger: false,
+      ignoreCallChecks: true,
+      ignoredQuestionPhrases: "",
       gigaamSilenceMs: ASSIST_TIMING.gigaamSilenceMs.initial,
       autoAnswerDelayMs: ASSIST_TIMING.autoAnswerDelayMs.initial,
     },

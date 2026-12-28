@@ -62,6 +62,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  setDefaults({ ignoreCallChecks: true, ignoredQuestionPhrases: "" });
   useMeetingStore.getState().setActiveMeeting(null);
   useConfigStore.setState({ llmProvider: initialProvider });
   vi.useRealTimers();
@@ -590,6 +591,49 @@ describe("QuestionDetector", () => {
     expect(lastSentence("Is that what you were thinking about? Right?")).toBe("Is that what you were thinking about?");
     expect(lastSentence("Can something change? Okay? Yeah, right?")).toBe("Can something change?");
     expect(lastSentence("Right?")).toBe("Right?");
+  });
+
+  it("matches full literal phrases and keeps technical questions and built-in rules independent", () => {
+    setDefaults({ ignoreCallChecks: false, ignoredQuestionPhrases: " Когда, начинаем?\r\n \n HOW are you\nC++\n.*\n始めますか。" });
+    expect(looksLikeQuestion("Когда начинаем?")).toBe(false);
+    expect(looksLikeQuestion("How are you?")).toBe(false);
+    expect(looksLikeQuestion("Когда начинаем сборку?")).toBe(true);
+    expect(looksLikeQuestion("C++?")).toBe(false);
+    expect(looksLikeQuestion("始めますか？")).toBe(false);
+    expect(looksLikeQuestion("C?")).toBe(true);
+    expect(looksLikeQuestion("Ты здесь?")).toBe(true);
+    expect(looksLikeQuestion("Can you hear me?")).toBe(true);
+    expect(looksLikeQuestion("Right?")).toBe(false);
+    expect(lastSentence("Why use RAII? How are you?")).toBe("Why use RAII?");
+  });
+
+  it("uses the current list for quiet and provider turns, including a pending timer", async () => {
+    vi.useFakeTimers();
+    setDefaults({ questionDetection: true, autoTrigger: true, ignoredQuestionPhrases: "" });
+    useTranscriptStore.setState({ segments: [] });
+    render(<QuestionPanel />);
+    send(seg("Ready to start?"));
+    act(() => setDefaults({ ignoredQuestionPhrases: "Ready to start\nНачинаем?" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    send(turnLine("Начинаем?", "eager_end"));
+    send(turnLine("Начинаем?", "end"));
+    await settle();
+    expect(askedFor()).toEqual([]);
+    act(() => setDefaults({ ignoredQuestionPhrases: "" }));
+    send(turnLine("Начинаем?", "end", "new-turn"));
+    await settle();
+    expect(askedFor()).toEqual(["Начинаем?"]);
+  });
+
+  it("does not let a stale native hint bypass the current phrase list", async () => {
+    vi.useFakeTimers();
+    setDefaults({ questionDetection: true, autoTrigger: true, ignoredQuestionPhrases: "All set" });
+    useTranscriptStore.setState({ segments: [] });
+    render(<QuestionPanel />);
+    send({ ...seg("All set?"), detected_question: "All set?" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    expect(useQuestionStore.getState().questions).toHaveLength(0);
+    expect(askedFor()).toEqual([]);
   });
 
   it("ignores a connection check on quiet and turn signals, then answers the real question", async () => {
