@@ -8,14 +8,9 @@ use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Mutex, time::Duration};
 use tauri::{Listener, Manager};
 
-#[test]
-#[ignore = "needs synthetic CUDA fixtures, NEXQ_TEST_PROFILE_ROOT, NEXQ_TEST_FAST and a dedicated process"]
-fn cuda_to_codex_live_meeting() {
+fn live_test_state() -> AppState {
     let root = PathBuf::from(std::env::var_os("NEXQ_TEST_PROFILE_ROOT").unwrap());
     profile::init(&root, &json!({"codex_cli":{"isolated_profile":true}}));
-    let speech = crate::stt::gigaam::dual_cuda_transcripts();
-    let question = &speech[1].text;
-    assert!(!question.trim().is_empty());
     let mut state = AppState::new();
     state.database = Some(Arc::new(Mutex::new(
         crate::db::DatabaseManager::new(
@@ -30,7 +25,98 @@ fn cuda_to_codex_live_meeting() {
     state.cli_settings.set_active(kind);
     let mut cfg = state.cli_settings.config(kind);
     cfg.fast_model = std::env::var("NEXQ_TEST_FAST").unwrap();
-    state.cli_settings.set_config(kind, cfg.clone());
+    if let Ok(deep) = std::env::var("NEXQ_TEST_DEEP") {
+        cfg.deep_model = deep;
+    }
+    state.cli_settings.set_config(kind, cfg);
+    state
+}
+
+/// The two random values are disjoint: one is only in the scenario and one
+/// only on disk. Neither the transcript nor the action names a tool to run.
+#[test]
+#[ignore = "uses a real Codex subscription and a disposable local project"]
+fn live_scenario_and_host_access() {
+    use crate::llm::cli_agent::live_agent::{Mode, Permission, Request};
+    use std::fs;
+    let state = live_test_state();
+    let mut context = tauri::generate_context!();
+    context.config_mut().app.windows.clear();
+    let app = tauri::Builder::default().any_thread().manage(state).build(context).unwrap();
+    let state = || app.state::<AppState>();
+    let root = PathBuf::from(std::env::var_os("NEXQ_LIVE_TEST_DIR").unwrap());
+    assert!(root.is_absolute() && root.is_dir());
+    let folder = root.join(uuid::Uuid::new_v4().to_string());
+    fs::create_dir(&folder).unwrap();
+    let code = folder.join("queue.cpp");
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    let disk = uuid::Uuid::new_v4().simple().to_string();
+    let before = format!("// Build {disk}\nint queue_limit() {{ return 17; }}\n");
+    fs::write(&code, &before).unwrap();
+    let role = std::env::var("NEXQ_TEST_SCENARIO").unwrap_or_else(|_| "Ты ассистент на техническом интервью.".into());
+    let prompt = format!("{role}\n\nУ внутреннего стенда кандидата идентификатор {token}.");
+    let starts = Arc::new(Mutex::new(Vec::new()));
+    let listener = starts.clone();
+    app.listen("llm_stream_start", move |e| {
+        listener.lock().unwrap().push(serde_json::from_str::<StreamStartPayload>(e.payload()).unwrap());
+    });
+    let tokens = Arc::new(Mutex::new(String::new()));
+    let listener = tokens.clone();
+    app.listen("llm_stream_token", move |e| {
+        let delta: StreamTokenPayload = serde_json::from_str(e.payload()).unwrap();
+        listener.lock().unwrap().push_str(&delta.token);
+    });
+    tauri::async_runtime::block_on(async {
+        meetings::start_meeting(None, Some(prompt.clone()), None, None, state(), app.handle().clone()).await.unwrap();
+        let meeting = meetings::get_live_meeting_id(state()).unwrap();
+        let kind = CliAgentKind::Codex;
+        state().llm.as_ref().unwrap().lock().unwrap().set_provider(
+            serde_json::from_value(json!({"provider_type":kind.provider_id()})).unwrap(),
+        ).unwrap();
+        for (mode, action, question) in [
+            (None, "AskQuestion", "Какой идентификатор внутреннего стенда кандидата?"),
+            (Some(Mode::Assistant), "Assist", "Какой идентификатор внутреннего стенда кандидата и какой Build указан в queue.cpp этого проекта?"),
+            (Some(Mode::Autonomous), "AskQuestion", "В queue.cpp измени возвращаемое значение queue_limit с 17 на 23. Сохрани комментарий. Сообщи идентификатор внутреннего стенда кандидата и номер Build."),
+        ] {
+            let agent = mode.map(|mode| Request {
+                meeting_id: meeting.clone(), provider: kind, mode,
+                permission: if mode == Mode::Assistant { Permission::Inherit } else { Permission::Ask },
+                folder: Some(folder.clone()),
+            });
+            let history = serde_json::from_value(json!({"meetingId":meeting,"turns":[]})).unwrap();
+            let transcript = json!([{"id":"s1","speaker":"Them","text":question,"timestamp_ms":0,"is_final":true}]);
+            let request = generate_assist(
+                action.into(), Some(question.into()), Some(transcript.to_string()), Some(uuid::Uuid::new_v4().to_string()),
+                None, None, None, Some(SourceToggles::default()), None, Some(history), agent,
+                None, None, None, None, None, app.handle().clone(), state(),
+            );
+            tokio::time::timeout(Duration::from_secs(150), request).await.unwrap().unwrap();
+            let events = std::mem::take(&mut *starts.lock().unwrap());
+            assert_eq!(events.len(), 1);
+            assert_eq!(events[0].system_prompt.matches(&prompt).count(), 1);
+            assert!(!events[0].user_prompt.contains(&token) && !events[0].user_prompt.contains(&disk));
+            let answer = std::mem::take(&mut *tokens.lock().unwrap());
+            assert!(answer.contains(&token), "{mode:?} missed the profile-only fact");
+            if mode.is_some() {
+                assert!(answer.contains(&disk), "{mode:?} missed the disk-only fact");
+            }
+            let expected = if mode == Some(Mode::Autonomous) { before.replace("17;", "23;") } else { before.clone() };
+            assert_eq!(fs::read_to_string(&code).unwrap().replace("\r\n", "\n"), expected);
+            println!("NexQ-E2E {mode:?} {action}: profile and project state verified");
+        }
+        meetings::end_meeting(meeting, state(), app.handle().clone()).await.unwrap();
+    });
+}
+
+#[test]
+#[ignore = "needs synthetic CUDA fixtures, NEXQ_TEST_PROFILE_ROOT, NEXQ_TEST_FAST and a dedicated process"]
+fn cuda_to_codex_live_meeting() {
+    let state = live_test_state();
+    let speech = crate::stt::gigaam::dual_cuda_transcripts();
+    let question = &speech[1].text;
+    assert!(!question.trim().is_empty());
+    let kind = CliAgentKind::Codex;
+    let cfg = state.cli_settings.config(kind);
     let choice = std::env::var("NEXQ_TEST_ASSIST_MODEL").ok().map(|id| {
         assert_ne!(id, cfg.fast_model);
         let catalog = state.cli_settings.catalog(kind);

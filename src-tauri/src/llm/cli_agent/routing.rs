@@ -1088,17 +1088,19 @@ pub async fn ask_meeting_session(
     }
 }
 
-/// Session system prompt for a live meeting: the scenario prompt, the
-/// speaker context, the global custom instructions and how the session's
-/// messages are laid out.
-pub fn live_system_prompt(scenario_prompt: &str, speaker_context: &str, custom_instructions: &str, data_rules: &str) -> String {
-    let base = if scenario_prompt.trim().is_empty() {
+/// All live modes start from the same meeting scenario, including the empty default.
+pub(super) fn live_role(scenario_prompt: &str) -> &str {
+    if scenario_prompt.trim().is_empty() {
         "You are NexQ, a real-time AI meeting assistant. Help the user follow the \
          meeting and respond well: accurate, concise, actionable."
     } else {
         scenario_prompt.trim()
-    };
-    let mut parts = vec![base.to_string()];
+    }
+}
+
+/// Interview adds the speaker context, custom instructions and session layout.
+pub fn live_system_prompt(scenario_prompt: &str, speaker_context: &str, custom_instructions: &str, data_rules: &str) -> String {
+    let mut parts = vec![live_role(scenario_prompt).to_owned()];
     if !speaker_context.trim().is_empty() {
         parts.push(speaker_context.trim().to_string());
     }

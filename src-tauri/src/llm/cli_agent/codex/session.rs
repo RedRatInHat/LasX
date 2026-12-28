@@ -349,22 +349,23 @@ impl CodexSession {
         Ok(())
     }
 
-    async fn prime(&mut self, launch: &CodexLaunch, user_servers: &[String]) -> Result<(), AgentError> {
-        // Live work already has its own task contract. Stacking it on the
-        // default coding preset biases discovery toward shell-wide scans.
-        let search = launch.access.as_ref().filter(|_| file_search::ENABLED).map(|a| &a.search);
-        let (base_instructions, developer_instructions) = match &launch.access {
-            Some(_) if search.is_some() => (access::INSTRUCTIONS.to_owned(), String::new()),
-            Some(_) => (launch.system_prompt.clone(), access::INSTRUCTIONS.to_owned()),
-            None => (launch.system_prompt.clone(), developer_instructions(launch.has_notes)),
-        };
-        let start = ThreadStart {
+    fn thread_start(launch: &CodexLaunch, user_servers: &[String]) -> ThreadStart {
+        ThreadStart {
             cwd: launch.cwd.to_string_lossy().into_owned(),
             model: launch.model.clone(),
-            base_instructions,
-            developer_instructions,
+            base_instructions: launch.system_prompt.clone(),
+            developer_instructions: match &launch.access {
+                Some(_) => access::INSTRUCTIONS.to_owned(),
+                None => developer_instructions(launch.has_notes),
+            },
             config: launch.thread_config(user_servers),
-        };
+        }
+    }
+
+    async fn prime(&mut self, launch: &CodexLaunch, user_servers: &[String]) -> Result<(), AgentError> {
+        // Search contributes a dynamic tool, independently of the meeting profile.
+        let start = Self::thread_start(launch, user_servers);
+        let search = launch.access.as_ref().filter(|_| file_search::ENABLED).map(|a| &a.search);
         let result = if let Some(access) = &launch.access {
             let (config, limits, ready) = self.access_config(launch).await?;
             let mut profile = Profile::read(&config, &limits, &launch.model)?;
@@ -1250,6 +1251,33 @@ fn record_exit(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thread_start_keeps_the_profile_with_and_without_local_search() {
+        use crate::llm::cli_agent::live_agent::{Mode, Permission};
+        let root = std::env::temp_dir();
+        let mut launch = CodexLaunch::new("codex".into(), vec![], root.clone(), "model".into());
+        launch.system_prompt = "Current profile — отвечай по-русски".into();
+        let ordinary = CodexSession::thread_start(&launch, &[]);
+        assert_eq!(ordinary.base_instructions, launch.system_prompt);
+        assert_ne!(ordinary.developer_instructions, access::INSTRUCTIONS);
+        for mode in [Mode::Assistant, Mode::Autonomous] {
+            launch.access = Some(Access {
+                mode, permission: Permission::Inherit, ask: Arc::new(|_, reply| reply(false)),
+                search: file_search::Scope::resolve(Some(&root)).unwrap(),
+            });
+            let start = CodexSession::thread_start(&launch, &[]);
+            let scope = &launch.access.as_ref().unwrap().search;
+            for search in [Some(scope), None] {
+                let cmd = protocol::thread_with_policy(1, &start, &serde_json::json!({}), search);
+                let message: Value = serde_json::from_str(&cmd).unwrap();
+                let params = &message["params"];
+                assert_eq!(params["baseInstructions"], launch.system_prompt);
+                assert_eq!(params["developerInstructions"], access::INSTRUCTIONS);
+                assert_eq!(params.get("dynamicTools").is_some(), search.is_some());
+            }
+        }
+    }
 
     #[tokio::test(start_paused = true)]
     async fn search_stop_releases_every_rpc_and_snapshot_on_cancel_or_timeout() {

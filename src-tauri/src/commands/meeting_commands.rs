@@ -104,7 +104,7 @@ pub(crate) fn live_session_record_for(
 
 /// `no_library`: the session holds no documents, notes or folders (the
 /// Library pill was off); `no_tools`: a with-sources session without its servers.
-/// Agent sessions keep talking points and documents but have their own instructions.
+/// Agents inherit the scenario, not the interview action or workspace tool instructions.
 fn live_session_record_flags(
     state: &AppState,
     tier: Tier,
@@ -166,7 +166,7 @@ fn live_session_record_flags(
     let record = SessionRecord {
         // The spelling reference (custom vocabulary) closes the prompt and stays the same for the whole session.
         system_prompt: if let Some(agent) = agent {
-            agent.instructions().to_owned()
+            agent.system_prompt(&scenario_prompt)
         } else {
             crate::vocabulary::with_spelling_reference(
                 routing::live_system_prompt(
@@ -1670,6 +1670,35 @@ pub async fn rename_speaker(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_live_modes_share_only_the_current_meeting_role() {
+        use crate::llm::cli_agent::{live_agent::{Mode, Permission, Request}, CliAgentKind};
+        let state = AppState::new();
+        for (id, scenario, previous) in [
+            ("a", "Interview profile A", "Workshop profile B"),
+            ("b", "Workshop profile B", "Interview profile A"),
+            ("c", "   ", "Workshop profile B"),
+        ] {
+            *state.live_meeting.lock().unwrap() = Some(LiveMeeting::new(id.into(), 0));
+            state.active_scenario.write().unwrap().system_prompt = scenario.into();
+            let expected = if id == "c" { "real-time AI meeting assistant" } else { scenario };
+            for mode in [None, Some(Mode::Assistant), Some(Mode::Autonomous)] {
+                let agent = mode.map(|mode| Request {
+                    meeting_id: id.into(), provider: CliAgentKind::Codex,
+                    mode, permission: Permission::Inherit, folder: None,
+                });
+                let tier = agent.as_ref().map_or(Tier::Fast, Request::tier);
+                let key = SessionKey::plain(SessionScope::Live(id.into()), tier).locked(true, true);
+                let record = live_session_record_for(&state, &key, &[], agent.as_ref()).unwrap();
+                assert_eq!(record.system_prompt.matches(expected).count(), 1);
+                assert!(!record.system_prompt.contains(previous));
+                assert!(record.preload.iter().all(|text| !text.contains(expected)));
+                assert_eq!(record.system_prompt.contains("Read only."), mode == Some(Mode::Assistant));
+                assert_eq!(record.system_prompt.contains("make the edit"), mode == Some(Mode::Autonomous));
+            }
+        }
+    }
 
     #[test]
     fn when_filing_in_the_asked_workspace_fails_the_meeting_starts_unfiled_never_in_general() {

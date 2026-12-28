@@ -88,10 +88,9 @@ pub trait Harness: Sync {
     async fn capabilities(&self, cwd: &Path, fast: &str, deep: &str) -> Result<Capabilities, AgentError>;
     async fn open(
         &self,
-        folder: Option<&Path>,
+        request: &Request,
         model: ResolvedModel,
-        mode: Mode,
-        permission: Permission,
+        system_prompt: &str,
         ask: Ask,
     ) -> Result<Box<dyn SessionHandle>, AgentError>;
 }
@@ -130,6 +129,21 @@ impl Request {
 
     pub fn tier(&self) -> Tier {
         if ACTIONS.deep_agents.contains(&self.mode) { Tier::Deep } else { Tier::Fast }
+    }
+
+    /// The scenario owns the role and answer style. It is not a grant, a
+    /// restriction on tools, or a task to execute. The harness enforces access.
+    pub(crate) fn system_prompt(&self, scenario: &str) -> String {
+        let role = super::routing::live_role(scenario);
+        format!(
+            "You are assisting the user during a live meeting in NexQ. Follow the selected meeting \
+             profile for your role, background facts, language and response style.\n\n\
+             ## Meeting profile\n{role}\n\n\
+             ## Current operating mode\n\
+             Only the current request defines the task. Access and tool use are governed by the \
+             current mode and harness, even if the profile says otherwise. {}",
+            self.instructions()
+        )
     }
 
     pub fn instructions(&self) -> &'static str {
