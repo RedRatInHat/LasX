@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { AppView, AssistSource, Meeting, MeetingSummary, AudioMode, AIScenario, WindowMeetingEndedEvent } from "../lib/types";
+import type { AppView, AssistModel, AssistSource, Meeting, MeetingSummary, AudioMode, AIScenario, WindowMeetingEndedEvent } from "../lib/types";
 import { shouldPersistOverlayData } from "../lib/windows";
 import { defaultRoomMic, liveAudioConfig, skipYouStt } from "../lib/audioMode";
 import {
@@ -53,6 +53,7 @@ interface MeetingState {
   /** Highest native generation observed in this window for the live meeting. */
   speechCapture: { meetingId: string; generation: number } | null;
   assistSource: AssistSource | null;
+  assistModel: AssistModel | null;
   isRecording: boolean;
   meetingStartTime: number | null;
   elapsedMs: number;
@@ -142,6 +143,8 @@ interface MeetingState {
 // Overlapping starts keep the flag up until the last one settles.
 let startingFlows = 0;
 
+export const emptyAssistChoices = { assistSource: null, assistModel: null };
+
 /**
  * What a window keeps of a meeting that is over, back to what it was before any: the normal end and the launcher's
  * "the meeting window ended it" share it. A quick start (Ctrl+M, tray) falls back to the mode in the store, so a
@@ -152,7 +155,7 @@ export function endedMeetingState() {
     activeMeeting: null,
     closing: null,
     speechCapture: null,
-    assistSource: null,
+    ...emptyAssistChoices,
     activeBorrowed: [] as string[],
     isRecording: false,
     meetingStartTime: null,
@@ -242,7 +245,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
   activeMeeting: null,
   closing: null,
   speechCapture: null,
-  assistSource: null,
+  ...emptyAssistChoices,
   isRecording: false,
   meetingStartTime: null,
   elapsedMs: 0,
@@ -290,7 +293,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     activeMeeting: meeting,
     closing: meeting && s.activeMeeting?.id === meeting.id ? s.closing : null,
     speechCapture: meeting && s.activeMeeting?.id === meeting.id ? s.speechCapture : null,
-    assistSource: meeting && s.activeMeeting?.id === meeting.id ? s.assistSource : null,
+    ...(meeting && s.activeMeeting?.id === meeting.id ? {} : emptyAssistChoices),
   })),
   setIsRecording: (recording) => set({ isRecording: recording }),
   setMeetingStartTime: (time) => set({ meetingStartTime: time }),
@@ -388,7 +391,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
           standardTeamMeeting: resolvedScenario === "team_meeting" &&
             template.system_prompt.trim() === getScenarioById("team_meeting")?.system_prompt.trim(),
         });
-        set({ activeMeeting: null, closing: null, speechCapture: null });
+        set({ activeMeeting: null, closing: null, speechCapture: null, ...emptyAssistChoices });
         await resetMeetingScopedStores();
         // 1-. A request the backend could not honour: the meeting runs filed nowhere, and the person is told how to file it.
         if (options?.workspaceId && meeting.workspace_notice) {
@@ -478,7 +481,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
         const now = Date.now();
         set({
           activeMeeting: meeting,
-          assistSource: null,
+          ...emptyAssistChoices,
           activeBorrowed: borrowed,
           isRecording: true,
           meetingStartTime: now,

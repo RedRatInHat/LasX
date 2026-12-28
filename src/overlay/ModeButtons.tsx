@@ -22,6 +22,7 @@ import { sendAsk } from "./sendAsk";
 import { DEFAULT_CONTEXT_SCOPE, scopeHint } from "../lib/contextScope";
 import { showToast } from "../stores/toastStore";
 import { AssistSourcePicker } from "./AssistSourcePicker";
+import { AssistModelPicker } from "./AssistModelPicker";
 import { hostOs } from "../lib/hostPlatform";
 import { ContextScopePicker } from "./ContextScopePicker";
 import { SourcePills } from "../sources/SourcePills";
@@ -321,6 +322,9 @@ export function ModeButtons() {
             </div>
           );
         })}
+        {meetingId && visibleModes.some(({ mode }) => mode === "Assist") && (
+          <AssistModelPicker key={meetingId} meetingId={meetingId} />
+        )}
         <ContextScopePicker />
         <SourcePills scope="live" />
       </div>

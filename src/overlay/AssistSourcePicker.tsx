@@ -67,7 +67,8 @@ export function AssistSourcePicker({ meetingId }: { meetingId: string }) {
   const t = useT("images");
   const source = useMeetingStore((s) => s.assistSource);
   const tier = useLiveImageTier();
-  const refusal = useConfigStore((s) => imageRefusal(s, tier));
+  const choice = useMeetingStore((s) => s.assistModel);
+  const refusal = useConfigStore((s) => imageRefusal(s, tier, choice?.provider === s.llmProvider ? choice.selected : undefined));
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   // Display previews and the live selector share one native desktop slot. The

@@ -554,6 +554,8 @@ pub(crate) struct LiveTarget {
     pub kind: CliAgentKind,
     pub model: super::settings::ResolvedModel,
     pub thinking: bool,
+    // An explicit live selection must still name the same catalog entry at dispatch.
+    pin: Option<(String, bool)>, // resolved id and whether the turn carries images
 }
 
 impl LiveTarget {
@@ -564,11 +566,43 @@ impl LiveTarget {
             kind,
             model: settings.resolve(kind, model, effort),
             thinking: config.thinking_for(tier),
+            pin: None,
         }
     }
 
+    /// Only the current turn uses this choice. Never substitute the first listed
+    /// model or silently lower effort if the catalog changed after selection.
+    pub(crate) fn pinned(
+        settings: &CliSettings, kind: CliAgentKind, tier: Tier,
+        selected: &str, effort: &str, revision: &str, images: bool,
+    ) -> Option<Self> {
+        let entry = settings.catalog(kind).find(selected)?;
+        if entry.value != selected || entry.resolved_model != revision
+            || (images && (!kind.supports_images() || entry.takes_images == Some(false)))
+        {
+            return None;
+        }
+        let model = settings.resolve(kind, selected, effort);
+        if model.model != selected || model.effort.as_deref().unwrap_or_default() != effort {
+            return None;
+        }
+        Some(Self {
+            kind, model, thinking: settings.config(kind).thinking_for(tier),
+            pin: Some((revision.to_owned(), images)),
+        })
+    }
+
     pub fn current(&self, settings: &CliSettings, tier: Tier) -> bool {
-        self.kind == settings.active() && *self == Self::resolve(settings, self.kind, tier)
+        if self.kind != settings.active() {
+            return false;
+        }
+        match &self.pin {
+            None => *self == Self::resolve(settings, self.kind, tier),
+            Some((revision, images)) => Self::pinned(
+                settings, self.kind, tier, &self.model.model,
+                self.model.effort.as_deref().unwrap_or_default(), revision, *images,
+            ).as_ref() == Some(self),
+        }
     }
 }
 

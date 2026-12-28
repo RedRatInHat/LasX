@@ -156,9 +156,26 @@ pub struct AgentTarget {
     effort: String,
     thinking: bool,
     listed: Option<String>,
+    /// Present only for an explicit choice made in the meeting overlay.
+    pinned_revision: Option<String>,
 }
 
 impl AgentTarget {
+    fn pin(
+        &self, settings: &crate::llm::cli_agent::settings::CliSettings, tier: Tier, images: bool,
+    ) -> Option<LiveTarget> {
+        let revision = self.pinned_revision.as_deref()?;
+        if self.provider != settings.active() || self.listed.as_deref() != Some(&self.selected)
+            || !super::cli_agent_commands::valid_model_for(self.provider, &self.selected)
+            || (!self.effort.is_empty() && !super::cli_agent_commands::efforts_of(self.provider).contains(&self.effort.as_str()))
+        {
+            return None;
+        }
+        LiveTarget::pinned(
+            settings, self.provider, tier, &self.selected, &self.effort, revision, images,
+        ).filter(|target| self.thinking == target.thinking)
+    }
+
     fn matches(&self, selected: &str, effort: &str, thinking: bool, resolved: &ResolvedModel) -> bool {
         self.selected == selected && self.effort == effort && self.thinking == thinking
             && self.listed.as_ref().is_none_or(|id| *id == resolved.model)
@@ -1470,6 +1487,10 @@ pub async fn generate_assist(
     if agent_target.as_ref().is_some_and(|t| Some(t.provider) != chosen_harness) {
         return Err("The agent changed. Please ask again.".into());
     }
+    let pinned = agent_target.as_ref().filter(|target| target.pinned_revision.is_some());
+    if pinned.is_some() && (!overlay || mode != "Assist" || !matches!(scope, SessionScope::Live(_))) {
+        return Err("A meeting model can only be used for live Assist.".into());
+    }
     let dialogue = if let Some(history) = dialogue {
         let recipient = if images.is_empty() { None } else { chosen_harness };
         let text = history.render(&mode, live_owner(&scope), recipient)?;
@@ -1590,13 +1611,19 @@ pub async fn generate_assist(
         route = Route::Stateless;
     }
 
+    if pinned.is_some() && !matches!(route, Route::ClaudeSession(_)) {
+        return Err("The selected Assist model is unavailable.".into());
+    }
     if let Route::ClaudeSession(key) = &route {
-        let target = if overlay || agent.is_some() {
+        let target = if let Some(choice) = pinned {
+            Some(choice.pin(&state.cli_settings, key.tier, !images.is_empty())
+                .ok_or("The selected Assist model or reasoning level is unavailable.")?)
+        } else if overlay || agent.is_some() {
             let kind = chosen_harness.ok_or("The agent changed. Please ask again.")?;
             let target = LiveTarget::resolve(&state.cli_settings, kind, key.tier);
             let cfg = state.cli_settings.config(kind);
             let (selected, effort) = cfg.model_for(key.tier);
-            if agent_target.is_some_and(|t| !t.matches(selected, effort, target.thinking, &target.model)) {
+            if agent_target.as_ref().is_some_and(|t| !t.matches(selected, effort, target.thinking, &target.model)) {
                 return Err("The model changed. Please ask again.".into());
             }
             Some(target)
@@ -1666,6 +1693,7 @@ pub async fn generate_assist(
             }
             // `run_session_assist` already fell back; kept for completeness.
             _ if agent.is_some() => return Err("The agent stopped. Verify the project before retrying.".into()),
+            _ if pinned.is_some() => return Err("The selected Assist model is unavailable.".into()),
             SessionOutcome::Stateless | SessionOutcome::SourcesFailed(_) => route = Route::Stateless,
             SessionOutcome::Unavailable(kind, reason) => {
                 let params = GenerationParams {
@@ -2507,9 +2535,59 @@ mod tests {
     }
 
     #[test]
+    fn explicit_assist_uses_the_exact_catalog_choice_without_changing_either_tier() {
+        use crate::llm::cli_agent::{models::ClaudeModelInfo, settings::CliSettings};
+        let settings = CliSettings::isolated();
+        let kind = CliAgentKind::Codex;
+        settings.set_active(kind);
+        let saved = settings.config(kind);
+        let catalog = settings.catalog(kind);
+        let model = |id: &str| ClaudeModelInfo {
+            value: id.into(), resolved_model: id.into(), display_name: id.into(), description: String::new(),
+            supports_effort: true, effort_levels: vec!["low".into(), "high".into()],
+            default_effort: None, takes_images: Some(true),
+        };
+        let mut choice = model("picked");
+        catalog.set(vec![model("normal"), choice.clone()]);
+        let mut input: AgentTarget = serde_json::from_value(serde_json::json!({
+            "provider":"codex_cli", "selected":"picked", "listed":"picked",
+            "pinnedRevision":"picked", "effort":"high", "thinking":false
+        })).unwrap();
+        for tier in [Tier::Fast, Tier::Deep] {
+            input.thinking = saved.thinking_for(tier);
+            let pinned = input.pin(&settings, tier, true).unwrap();
+            assert_eq!(pinned.model.model, "picked");
+            assert_eq!(pinned.model.effort.as_deref(), Some("high"));
+            assert!(pinned.current(&settings, tier));
+            assert_eq!(LiveTarget::resolve(&settings, kind, tier).model.model, "normal");
+        }
+        assert_eq!(settings.config(kind), saved);
+        input.thinking = saved.thinking_for(Tier::Fast);
+        let turn = input.pin(&settings, Tier::Fast, true).unwrap();
+        input.effort = "ultra".into();
+        assert!(input.pin(&settings, Tier::Fast, false).is_none());
+        input.effort = "high".into();
+        choice.takes_images = Some(false);
+        catalog.set(vec![choice.clone()]);
+        assert!(!turn.current(&settings, Tier::Fast));
+        assert!(input.pin(&settings, Tier::Fast, true).is_none());
+        let text = input.pin(&settings, Tier::Fast, false).unwrap();
+        choice.resolved_model = "different".into();
+        catalog.set(vec![choice]);
+        assert!(!text.current(&settings, Tier::Fast));
+        catalog.set(vec![model("normal")]);
+        assert!(input.pin(&settings, Tier::Fast, false).is_none());
+        catalog.set(vec![model("picked")]);
+        settings.set_active(CliAgentKind::Claude);
+        assert!(!turn.current(&settings, Tier::Fast));
+        assert!(input.pin(&settings, Tier::Fast, false).is_none());
+    }
+
+    #[test]
     fn agent_target_rejects_stale_selection_and_catalog() {
         let target = AgentTarget {
             provider: CliAgentKind::Codex,
+            pinned_revision: None,
             selected: "".into(), effort: "low".into(), thinking: true, listed: Some("first".into()),
         };
         let mut model = ResolvedModel { model: "first".into(), effort: Some("low".into()) };

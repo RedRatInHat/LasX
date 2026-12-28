@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useCallback, useState, useRef } from "react";
 import { getLiveMeetingId } from "./lib/ipc";
-import { ROOM_MIC_EVENT, type RoomMicEvent, endedMeetingState, meetingClosing, meetingGuard, useMeetingStore } from "./stores/meetingStore";
+import { ROOM_MIC_EVENT, type RoomMicEvent, emptyAssistChoices, endedMeetingState, meetingClosing, meetingGuard, useMeetingStore } from "./stores/meetingStore";
 import { useConfigStore } from "./stores/configStore";
 import { useAIActionsStore, watchSavedActionConfigs } from "./stores/aiActionsStore";
 import { useSourcesStore } from "./stores/sourcesStore";
@@ -389,13 +389,13 @@ function App() {
         const current = () => !disposed && admitted === version && !retired.has(meeting.id);
         await useScenarioStore.getState().loadScenarioConfig();
         if (!current() || (await live()) !== meeting.id || !current()) return;
-        useMeetingStore.setState({ activeMeeting: null, isRecording: false, closing: null, speechCapture: null });
+        useMeetingStore.setState({ activeMeeting: null, isRecording: false, closing: null, speechCapture: null, ...emptyAssistChoices });
         if (!await resetMeetingScopedStores(current) || !current()) return;
         if ((await live()) !== meeting.id || !current()) return;
         initMeetingSpeakers(audioMode);
         useMeetingStore.setState({
           activeMeeting: meeting,
-          assistSource: null,
+          ...emptyAssistChoices,
           activeBorrowed: borrowed ?? [],
           currentView: "overlay",
           audioMode,

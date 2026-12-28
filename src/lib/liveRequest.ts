@@ -4,7 +4,7 @@ import { requestToggles } from "../stores/assistSourcesStore";
 import { meetingClosing, meetingGuard, useMeetingStore } from "../stores/meetingStore";
 export { meetingGuard } from "../stores/meetingStore";
 import { displayedAnswer, requestClock, useStreamStore } from "../stores/streamStore";
-import { isCliAgent, resolveListedModel } from "./cliAgents";
+import { isCliAgent, liveModel } from "./cliAgents";
 import { DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { imageRefusal } from "./imageAttachments";
 import { liveTier, requestForAction, targetsAnswer, usesDisplayedContext } from "./liveAgent";
@@ -45,18 +45,17 @@ export interface AskDraft {
 
 export class LiveRequestError extends Error {}
 
-function recipient(tier: ReturnType<typeof liveTier>) {
+function recipient(mode: string, tier: ReturnType<typeof liveTier>) {
   const { llmProvider, llmModel, cliAgentConfigs, cliAgentModels } = useConfigStore.getState();
   if (!isCliAgent(llmProvider)) return { key: JSON.stringify([llmProvider, llmModel]) };
-  const config = cliAgentConfigs?.[llmProvider];
-  const selected = config?.[tier] ?? "";
-  const effort = tier === "deep_model" ? config?.deep_effort : config?.fast_effort;
-  const thinking = tier === "deep_model" ? config?.deep_thinking : config?.fast_thinking;
-  const model = resolveListedModel(cliAgentModels?.[llmProvider], selected, llmProvider);
-  const listed = llmProvider === "claude_cli" ? selected : model?.value;
-  const agentTarget = config && effort !== undefined && thinking !== undefined
-    ? { provider: llmProvider, selected, effort, thinking, listed } : undefined;
-  return { key: JSON.stringify([llmProvider, tier, selected, listed, model?.resolved_model, effort, thinking]), agentTarget };
+  const choice = mode === "Assist" ? useMeetingStore.getState().assistModel : null;
+  const selected = liveModel(llmProvider, tier, cliAgentConfigs?.[llmProvider], cliAgentModels?.[llmProvider], choice);
+  return {
+    key: JSON.stringify([llmProvider, tier, selected.selected, selected.model?.value, selected.model?.resolved_model,
+      selected.effort, selected.unavailable, selected.agentTarget]),
+    agentTarget: selected.agentTarget,
+    unavailable: selected.unavailable || (!!selected.pin && !selected.agentTarget),
+  };
 }
 
 /** Freeze the destination before queuing. Even Interview (no agent) is an
@@ -74,7 +73,7 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
     at: Date.now(),
   };
   const tier = liveTier(mode, agent);
-  const target = recipient(tier);
+  const target = recipient(mode, tier);
   const sources = requestToggles(meetingId);
   const source = mode === "Assist" ? useMeetingStore.getState().assistSource : null;
   const isCurrent = () => {
@@ -82,12 +81,13 @@ export function beginLiveRequest(mode: string, options: { history?: LiveHistory;
     return sameMeeting() && !meetingClosing(meeting) && (options.eligible?.() ?? true)
       && agent === requestForAction(mode)
       && (!agent || (agent.meetingId === meetingId && agent.provider === provider))
-      && (mode !== "Assist" || source === meeting.assistSource) && recipient(tier).key === target.key;
+      && (mode !== "Assist" || source === meeting.assistSource) && recipient(mode, tier).key === target.key;
   };
   const validate = (withImages = false) => {
     if (!isCurrent()) throw new LiveRequestError(i18n.t("images:assist.changed"));
+    if (target.unavailable) throw new LiveRequestError(i18n.t("models:assist.unavailable"));
     if (withImages) {
-      const refusal = imageRefusal(useConfigStore.getState(), tier);
+      const refusal = imageRefusal(useConfigStore.getState(), tier, target.agentTarget?.selected);
       if (refusal) throw new LiveRequestError(refusal);
     }
   };

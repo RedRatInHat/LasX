@@ -12,6 +12,7 @@ import {
 import { useStreamStore } from "../stores/streamStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
+import { useMeetingStore } from "../stores/meetingStore";
 import { useQuestionStore } from "../stores/questionStore";
 import { showToast } from "../stores/toastStore";
 import type { DetectedQuestion, TranscriptSegment, TranscriptUpdateEvent } from "../lib/types";
@@ -215,6 +216,7 @@ export function QuestionDetector() {
   const segments = useTranscriptStore((s) => s.segments);
   const autoTrigger = useAIActionsStore((s) => s.configs.globalDefaults.autoTrigger);
   const autoAnswerDelayMs = useAIActionsStore((s) => s.configs.globalDefaults.autoAnswerDelayMs);
+  const assistModel = useMeetingStore((s) => s.assistModel);
   // Changes whenever the other party says more (a new line, or a line growing).
   const otherPartyActivity = useTranscriptStore((s) => {
     for (let i = s.segments.length - 1; i >= 0; i--) {
@@ -334,7 +336,7 @@ export function QuestionDetector() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [waiting, autoAnswerDelayMs, latest?.text, latest?.segmentId, otherPartyActivity?.id, otherPartyActivity?.text, otherPartyActivity?.pending_text]);
+  }, [waiting, autoAnswerDelayMs, assistModel, latest?.text, latest?.segmentId, otherPartyActivity?.id, otherPartyActivity?.text, otherPartyActivity?.pending_text]);
 
   // A narrow card (a narrow dock column) puts the Assist button on its own line.
   const [cardRef, card] = useElementSize<HTMLDivElement>();

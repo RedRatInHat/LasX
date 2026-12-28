@@ -46,11 +46,11 @@ export interface ImageProviderState {
 type ImageTier = "fast_model" | "deep_model";
 
 /** Codex falls back to the first listed model, like Rust's usable_model. */
-export function imageVision(state: ImageProviderState, tier: ImageTier = "fast_model"): ImageVision {
+export function imageVision(state: ImageProviderState, tier: ImageTier = "fast_model", selected?: string): ImageVision {
   const provider = state.llmProvider;
   if (provider === "claude_cli") return "reads";
   if (provider !== "opencode_cli" && provider !== "codex_cli") return "blind";
-  const model = state.cliAgentConfigs?.[provider]?.[tier];
+  const model = selected ?? state.cliAgentConfigs?.[provider]?.[tier];
   const catalog = state.cliAgentModels?.[provider];
   const takes = resolveListedModel(catalog, model ?? "", provider)?.takes_images;
   return takes === true ? "reads" : takes === false ? "blind" : "unknown";
@@ -62,9 +62,9 @@ export function canAttachImages(state: ImageProviderState, tier: ImageTier = "fa
 }
 
 /** Why an image is refused, or `null` when it can be attached. */
-export function imageRefusal(state: ImageProviderState, tier: ImageTier = "fast_model"): string | null {
+export function imageRefusal(state: ImageProviderState, tier: ImageTier = "fast_model", selected?: string): string | null {
   if (!providerReadsImages(state.llmProvider)) return say("needProvider");
-  if (imageVision(state, tier) === "blind") return say("blind");
+  if (imageVision(state, tier, selected) === "blind") return say("blind");
   return null;
 }
 

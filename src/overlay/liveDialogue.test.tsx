@@ -1237,6 +1237,110 @@ describe("Overlay event lifecycle", () => {
     },
   } as const;
 
+  describe("live Assist model", () => {
+    const base = useConfigStore.getState();
+    const defaults = { cliAgentConfigs: base.cliAgentConfigs, cliAgentModels: base.cliAgentModels };
+    const model = (value: string, levels: string[], vision = true) => ({
+      value, resolved_model: value + "-exact", display_name: value, description: "", takes_images: vision,
+      supports_effort: levels.length > 0, effort_levels: levels, default_effort: levels[levels.length - 1],
+    });
+    const models = [model("Normal", ["low", "medium"]), model("Expert", ["low", "high"]), model("Simple", [], false)];
+    const picker = () => screen.getByRole("button", { name: /^Model for Assist/ });
+    const choose = (name: string | RegExp) => fireEvent.click(within(screen.getByRole("dialog", { name: "Model for Assist" })).getByRole("button", { name }));
+
+    beforeEach(() => {
+      useConfigStore.setState({
+        cliAgentModels: { ...defaults.cliAgentModels, codex_cli: models },
+        cliAgentConfigs: { ...defaults.cliAgentConfigs, codex_cli: {
+          ...defaults.cliAgentConfigs.codex_cli, fast_model: "Normal", fast_effort: "medium",
+          deep_model: "Expert", deep_effort: "high",
+        } },
+      });
+    });
+    afterEach(() => useConfigStore.setState(defaults));
+
+    it("switches the next Assist only, without mutating a running turn, history or Ask", async () => {
+      await mountOverlay();
+      const saved = useConfigStore.getState().cliAgentConfigs;
+      expect(picker().textContent).toContain("Normal · Medium");
+      fireEvent.click(picker());
+      choose("Expert");
+      expect(picker().textContent).toContain("Expert · High");
+      choose("Low");
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(sent).toHaveLength(0);
+      await act(async () => { await runYourAction("Assist"); });
+      await startAnswer(sent[0].requestId, "Assist", "first answer");
+      fireEvent.click(picker());
+      choose("High");
+      expect(sent[0]).toMatchObject({ agentTarget: { selected: "Expert", effort: "low", pinnedRevision: "Expert-exact" } });
+      expect(cancellations).toEqual([]);
+      await endAnswer(sent[0].requestId);
+      await act(async () => { await runYourAction("Assist"); });
+      expect(sent[1]).toMatchObject({ agentTarget: { selected: "Expert", effort: "high" } });
+      expect(sent[1].dialogue?.turns[0]?.answer).toBe("first answer");
+      await answerAt(1, "second");
+      await act(async () => { await runYourAction("AskQuestion", "Which one?"); });
+      expect(sent[2]).toMatchObject({ agentTarget: { selected: "Normal", effort: "medium" } });
+      expect(useConfigStore.getState().cliAgentConfigs).toBe(saved);
+    });
+
+    it("uses the latest pick and the existing screenshot for a waiting automatic answer", async () => {
+      vi.useFakeTimers();
+      useMeetingStore.setState({ assistSource: selectedArea });
+      await mountOverlay(true);
+      await act(async () => { useTranscriptStore.setState({ segments: [quietLine] }); });
+      fireEvent.click(picker());
+      choose("Expert");
+      choose("Low");
+      await settleQuiet();
+      expect(capture).toHaveBeenCalledOnce();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ mode: "Assist", images: [frame], agentTarget: {
+        selected: "Expert", effort: "low", listed: "Expert", pinnedRevision: "Expert-exact",
+      } });
+      await answerAt(0, "answer");
+    });
+
+    it("returns to the current tier and cannot leak a selection to another meeting", async () => {
+      await mountOverlay();
+      fireEvent.click(picker());
+      choose("Low");
+      act(() => autonomous("m1"));
+      expect(picker().textContent).toContain("Normal · Low");
+      choose("Default");
+      expect(picker().textContent).toContain("Expert · High");
+      choose("Normal");
+      act(() => useMeetingStore.getState().setActiveMeeting({ id: "m1" } as Meeting));
+      expect(useMeetingStore.getState().assistModel?.selected).toBe("Normal");
+      act(() => useMeetingStore.getState().setActiveMeeting({ id: "m2" } as Meeting));
+      expect(useMeetingStore.getState().assistModel).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("honors image and effort capabilities, stale revisions and reset in Interview", async () => {
+      useLiveAgent.setState({ access: null });
+      await mountOverlay();
+      fireEvent.click(picker());
+      choose(/^Simple/);
+      expect(screen.queryByRole("group", { name: "Reasoning effort" })).toBeNull();
+      const request = beginLiveRequest("Assist");
+      expect(request.agentTarget).toMatchObject({ selected: "Simple", effort: "" });
+      expect(() => request.validate(true)).toThrow();
+      choose("Expert");
+      expect(request.isCurrent()).toBe(false);
+      expect(() => beginLiveRequest("Assist").validate(true)).not.toThrow();
+      act(() => useConfigStore.setState({ cliAgentModels: {
+        ...defaults.cliAgentModels, codex_cli: [models[0], { ...models[1], resolved_model: "other" }],
+      } }));
+      expect(() => beginLiveRequest("Assist").validate()).toThrow(/no longer available/);
+      expect(screen.getByRole("alert").textContent).toContain("no longer available");
+      choose("Default");
+      expect(() => beginLiveRequest("Assist").validate()).not.toThrow();
+      expect(beginLiveRequest("Assist").agentTarget?.pinnedRevision).toBeUndefined();
+    });
+  });
+
   it("the Assist menu controls the next automatic screenshot without replacing the selected area", async () => {
     vi.useFakeTimers();
     const os = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");

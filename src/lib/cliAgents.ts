@@ -6,7 +6,7 @@ import type { CliLogoId } from "../components/icons/ProviderLogos";
 import { CLAUDE_EFFORT_VALUES, CLI_EFFORT_RANKS, effectiveEffort, findClaudeModel, isClaudeAlias } from "./claudeModels";
 import { isLinuxPlatform, isMacPlatform } from "./shortcutLabel";
 import i18n from "../i18n";
-import type { ClaudeCliConfig, ClaudeModelInfo, CliAgentKind } from "./types";
+import type { AssistModel, ClaudeCliConfig, ClaudeModelInfo, CliAgentKind } from "./types";
 
 export interface CliAgentInfo {
   /** Provider id, the same as the backend's `CliAgentKind`. */
@@ -187,6 +187,36 @@ export function effortRanks(kind: CliAgentKind): readonly string[] {
 /** The effort a session of `kind` gets for a saved one (null: the model takes none); mirrors Rust. */
 export function cliEffectiveEffort(kind: CliAgentKind, model: ClaudeModelInfo | undefined, saved: string): string | null {
   return effectiveEffort(model, saved, effortRanks(kind));
+}
+
+/** Settings and the live picker keep a supported level, else prefer the model's own default. */
+export function effortForNewModel(kind: CliAgentKind, model: ClaudeModelInfo, saved: string): string | null {
+  if (!cliAgentInfo(kind).supportsEffort || !model.supports_effort) return null;
+  if (model.effort_levels.includes(saved)) return saved;
+  if (model.default_effort && model.effort_levels.includes(model.default_effort)) return model.default_effort;
+  return cliEffectiveEffort(kind, model, saved);
+}
+
+/** The overlay label, image checks and the IPC snapshot must agree on the recipient. */
+export function liveModel(
+  kind: CliAgentKind, tier: "fast_model" | "deep_model", config: ClaudeCliConfig | undefined,
+  models: ClaudeModelInfo[] | undefined, choice?: AssistModel | null,
+) {
+  const pin = choice?.provider === kind ? choice : undefined;
+  const selected = pin?.selected ?? config?.[tier] ?? "";
+  const effort = pin?.effort ?? (tier === "deep_model" ? config?.deep_effort : config?.fast_effort);
+  const thinking = tier === "deep_model" ? config?.deep_thinking : config?.fast_thinking;
+  const model = pin
+    ? models?.find((m) => m.value === selected)
+    : kind === "claude_cli" ? findClaudeModel(models ?? [], selected) : resolveListedModel(models, selected, kind);
+  const levels = model?.supports_effort && cliAgentInfo(kind).supportsEffort ? model.effort_levels : [];
+  const unavailable = !!pin && (!config || !model || pin.pinnedRevision !== model.resolved_model
+    || (levels.length ? !levels.includes(pin.effort) : pin.effort !== ""));
+  const listed = kind === "claude_cli" ? selected : model?.value;
+  const agentTarget = config && effort !== undefined && thinking !== undefined
+    ? { provider: kind, selected, effort, thinking, listed, ...(pin && { pinnedRevision: pin.pinnedRevision }) }
+    : undefined;
+  return { pin, selected, effort, model, levels, unavailable, agentTarget };
 }
 
 /** What the backend says under an OpenCode model that is on offer only because of a key in the environment. */

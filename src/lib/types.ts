@@ -492,6 +492,14 @@ export interface LLMProviderConfig {
 /** The CLI agent providers; serialised as the provider id (Rust `CliAgentKind`). */
 export type CliAgentKind = "claude_cli" | "antigravity_cli" | "codex_cli" | "opencode_cli";
 
+/** An explicit choice for Assist in one meeting, independent of the saved tiers. */
+export interface AssistModel {
+  provider: CliAgentKind;
+  selected: string;
+  pinnedRevision: string;
+  effort: string;
+}
+
 /**
  * Mirrors Rust `ClaudeAuthStatus`: the account of a CLI agent. For Claude the
  * output of `claude auth status`; for Codex `auth_method` is "chatgpt" or
@@ -1262,7 +1270,7 @@ export interface GenerateAssistOptions {
   dialogue?: LiveDialogue;
   /** Present only on an explicit live meeting agent request. */
   agent?: import("./liveAgent").AgentRequest;
-  agentTarget?: { provider: LLMProviderType; selected: string; effort: string; thinking: boolean; listed?: string };
+  agentTarget?: { provider: LLMProviderType; selected: string; effort: string; thinking: boolean; listed?: string; pinnedRevision?: string };
   /** Identifies the stream; defaults to crypto.randomUUID(). */
   requestId?: string;
   /** Segments to use instead of the live transcript store. */

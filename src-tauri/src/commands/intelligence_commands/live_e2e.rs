@@ -31,6 +31,13 @@ fn cuda_to_codex_live_meeting() {
     let mut cfg = state.cli_settings.config(kind);
     cfg.fast_model = std::env::var("NEXQ_TEST_FAST").unwrap();
     state.cli_settings.set_config(kind, cfg.clone());
+    let choice = std::env::var("NEXQ_TEST_ASSIST_MODEL").ok().map(|id| {
+        assert_ne!(id, cfg.fast_model);
+        let catalog = state.cli_settings.catalog(kind);
+        catalog.set(serde_json::from_str(&std::env::var("NEXQ_TEST_CATALOG").unwrap()).unwrap());
+        assert!(catalog.find(&cfg.fast_model).is_some());
+        catalog.find(&id).unwrap()
+    });
     let mut context = tauri::generate_context!();
     context.config_mut().app.windows.clear();
     let app = tauri::Builder::default()
@@ -58,8 +65,11 @@ fn cuda_to_codex_live_meeting() {
     });
     let sent = Arc::new(tokio::sync::Notify::new());
     let wake = sent.clone();
+    let starts = Arc::new(Mutex::new(Vec::new()));
+    let start_listener = starts.clone();
     app.listen("llm_stream_start", move |e| {
         let start: Value = serde_json::from_str(e.payload()).unwrap();
+        start_listener.lock().unwrap().push(start["model"].as_str().unwrap().to_owned());
         if start["request_id"] == "stop" {
             wake.notify_one();
         }
@@ -146,13 +156,21 @@ fn cuda_to_codex_live_meeting() {
                 &cfg,
             );
             let (selected, effort) = cfg.model_for(tier);
-            let target = AgentTarget {
+            let mut target = AgentTarget {
                 provider: kind,
                 selected: selected.into(),
                 effort: effort.into(),
                 thinking: cfg.thinking_for(tier),
                 listed: None,
+                pinned_revision: None,
             };
+            if let Some(entry) = choice.as_ref().filter(|_| id == "a") {
+                target.selected = entry.value.clone();
+                target.listed = Some(entry.value.clone());
+                target.pinned_revision = Some(entry.resolved_model.clone());
+                target.effort = std::env::var("NEXQ_TEST_ASSIST_EFFORT").unwrap();
+            }
+            let expected_model = target.selected.clone();
             let generate = generate_assist(
                 mode.into(),
                 None,
@@ -224,6 +242,9 @@ fn cuda_to_codex_live_meeting() {
             assert_eq!(totals.requests, if id == "a" { 1 } else { 2 });
             if id != "stop" {
                 assert!(!answer.trim().is_empty());
+                assert_eq!(std::mem::take(&mut *starts.lock().unwrap()), vec![expected_model.clone()]);
+                println!("NexQ-E2E {mode}: dispatched model {expected_model}");
+                assert_eq!(state().cli_settings.config(kind), cfg);
                 history["subjectId"] = json!(id);
                 // LiveDialogue is newest first, just like the overlay's branch.
                 history["turns"].as_array_mut().unwrap().insert(
