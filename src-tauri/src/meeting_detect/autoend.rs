@@ -29,9 +29,9 @@ pub enum AutoEndEvent {
     /// the meeting ended by itself).
     Cancelled,
     /// Time is up: end the meeting.
-    EndNow,
+    EndNow { meeting_id: String },
     /// Another call took over: end the meeting and offer the new call.
-    NewCall(DetectedMeeting),
+    NewCall { meeting_id: String, call: DetectedMeeting },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -116,6 +116,11 @@ impl AutoEnd {
         matches!(self.phase, Phase::Counting(_))
     }
 
+    /// A delayed button press can only decide the countdown it was shown for.
+    pub fn counting_for(&self, meeting_id: &str) -> bool {
+        self.is_counting() && self.link.as_ref().is_some_and(|link| link.meeting_id == meeting_id)
+    }
+
     /// Whether a meeting is linked.
     pub fn is_linked(&self) -> bool {
         self.link.is_some()
@@ -174,9 +179,9 @@ impl AutoEnd {
             Phase::Counting(since) => match other {
                 Some(call) => self.take_over(call),
                 None if now.duration_since(since) >= END_COUNTDOWN => {
-                    self.link = None;
-                    self.phase = Phase::Following;
-                    vec![AutoEndEvent::EndNow]
+                    let meeting_id = link.meeting_id.clone();
+                    self.unlink();
+                    vec![AutoEndEvent::EndNow { meeting_id }]
                 }
                 None => Vec::new(),
             },
@@ -184,9 +189,9 @@ impl AutoEnd {
     }
 
     fn take_over(&mut self, call: DetectedMeeting) -> Vec<AutoEndEvent> {
-        self.link = None;
+        let Some(Link { meeting_id, .. }) = self.link.take() else { return Vec::new() };
         self.phase = Phase::Following;
-        vec![AutoEndEvent::NewCall(call)]
+        vec![AutoEndEvent::NewCall { meeting_id, call }]
     }
 }
 
@@ -228,7 +233,7 @@ mod tests {
         assert!(ae.is_counting());
         assert_eq!(ae.remaining(t.at(23)), Some(Duration::from_secs(20)));
         assert!(ae.tick(t.at(42), &[], true, true).is_empty());
-        assert_eq!(ae.tick(t.at(43), &[], true, true), vec![AutoEndEvent::EndNow]);
+        assert_eq!(ae.tick(t.at(43), &[], true, true), vec![AutoEndEvent::EndNow { meeting_id: "m1".into() }]);
         assert!(!ae.is_linked());
         assert!(ae.tick(t.at(60), &[], true, true).is_empty());
     }
@@ -278,7 +283,7 @@ mod tests {
         ae.tick(t.at(0), &[], true, true);
         ae.tick(t.at(10), &[], true, true);
         let meet = call("google_meet", Some("Planning"));
-        assert_eq!(ae.tick(t.at(20), std::slice::from_ref(&meet), true, true), vec![AutoEndEvent::NewCall(meet)]);
+        assert_eq!(ae.tick(t.at(20), std::slice::from_ref(&meet), true, true), vec![AutoEndEvent::NewCall { meeting_id: "m1".into(), call: meet }]);
         assert!(!ae.is_linked());
     }
 
@@ -288,7 +293,7 @@ mod tests {
         ae.tick(t.at(0), &[], true, true);
         assert!(matches!(ae.tick(t.at(10), &[], true, true)[..], [AutoEndEvent::Countdown { .. }]));
         let next = call("zoom", Some("Retro"));
-        assert_eq!(ae.tick(t.at(15), std::slice::from_ref(&next), true, true), vec![AutoEndEvent::NewCall(next)]);
+        assert_eq!(ae.tick(t.at(15), std::slice::from_ref(&next), true, true), vec![AutoEndEvent::NewCall { meeting_id: "m1".into(), call: next }]);
     }
 
     #[test]
@@ -297,7 +302,7 @@ mod tests {
         let next = call("teams", Some("Retro"));
         assert!(ae.tick(t.at(0), std::slice::from_ref(&next), true, true).is_empty());
         assert!(ae.tick(t.at(9), std::slice::from_ref(&next), true, true).is_empty());
-        assert_eq!(ae.tick(t.at(10), std::slice::from_ref(&next), true, true), vec![AutoEndEvent::NewCall(next)]);
+        assert_eq!(ae.tick(t.at(10), std::slice::from_ref(&next), true, true), vec![AutoEndEvent::NewCall { meeting_id: "m1".into(), call: next }]);
     }
 
     #[test]
@@ -318,6 +323,22 @@ mod tests {
             assert!(ae.tick(t.at(s), &[call("zoom", Some(title))], true, true).is_empty(), "{title}");
         }
         assert!(!ae.is_counting());
+    }
+
+    #[test]
+    fn a_previous_countdown_cannot_decide_the_new_meeting() {
+        let (mut ae, t) = linked(None);
+        for (id, start) in [("m1", 0), ("m2", 50)] {
+            ae.link(id.into(), call("zoom", None));
+            assert!(!ae.counting_for(id));
+            ae.tick(t.at(start), &[], true, true);
+            ae.tick(t.at(start + 15), &[], true, true);
+            assert!(ae.counting_for(id));
+            assert_eq!(ae.counting_for("m1"), id == "m1");
+            assert_eq!(ae.tick(t.at(start + 49), &[], true, true),
+                vec![AutoEndEvent::EndNow { meeting_id: id.into() }]);
+            assert!(!ae.counting_for(id));
+        }
     }
 
     #[test]

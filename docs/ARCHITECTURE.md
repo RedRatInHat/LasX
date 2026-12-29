@@ -158,3 +158,7 @@ The app data directory is `%APPDATA%\com.nexq.app` on Windows, `~/Library/Applic
 ### Cancelling a live request
 
 A live stop carries the meeting and request IDs. A stop received before admission consumes that pair. A running provider and a stop compete for one terminal result. A late guard can only release its own token. The overlay keeps terminal IDs until meeting reset, including across a component remount. Past meeting requests and background summaries keep their existing routes.
+
+### Ending a live meeting
+
+Stop identifies the meeting when the user clicks, including in the tray and the automatic end prompt. The capture owner serializes start, swap and drain. Both windows can finish their own saves. An idle window acknowledges the requested ID without reporting a save. A failed drain or final write leaves the owner in place so End can retry. The first successful close detaches that owner. A late save cannot reset the next window or message history.

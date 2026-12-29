@@ -1238,6 +1238,9 @@ pub async fn generate_assist(
             SessionScope::Live(id) => Some(id.as_str()),
             _ => None,
         };
+        if let Some(id) = owner {
+            state.require_meeting(id)?;
+        }
         if owner != live_meeting_id.as_deref() {
             return Err(UserError::new("ai.cancelled"));
         }

@@ -18,6 +18,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useUpdaterStore } from "../stores/updaterStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { showToast } from "../stores/toastStore";
+import { MEETING_END_WINDOWS } from "../lib/postMeetingGate";
 import { meetingEndRoute } from "../lib/windows";
 import { compareVersions } from "../lib/changelog";
 import i18n from "../i18n";
@@ -47,8 +48,6 @@ const AUTO_UPDATE_KEY = "auto_update";
 const STARTUP_DELAY_MS = 10_000;
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
 
-/** Windows that each run endMeetingFlow and hold part of the meeting's data. */
-const MEETING_WINDOWS = ["launcher", "overlay"];
 export const MEETING_END_TIMEOUT_MS = 60_000;
 
 /** Never hold up an install for longer than this waiting on GitHub. */
@@ -221,7 +220,10 @@ export async function downloadUpdateNow(opts?: { explicit?: boolean }): Promise<
 export async function endMeetingInAllWindows(
   timeoutMs: number = MEETING_END_TIMEOUT_MS,
 ): Promise<boolean> {
-  const waiting = new Set(MEETING_WINDOWS);
+  const id = useMeetingStore.getState().activeMeeting?.id;
+  if (!id) return false;
+  const waiting = new Set(MEETING_END_WINDOWS);
+  let saved = false;
   let finish: (ok: boolean) => void = () => {};
   const done = new Promise<boolean>((resolve) => {
     finish = resolve;
@@ -231,11 +233,16 @@ export async function endMeetingInAllWindows(
   const timer = setTimeout(() => finish(false), timeoutMs);
   try {
     unlisten = await onWindowMeetingEnded((e) => {
-      waiting.delete(e.window);
-      if (waiting.size === 0) finish(true);
+      if ((e.meetingId ?? e.idleFor) !== id) return;
+      if (!waiting.delete(e.window)) return;
+      saved ||= e.meetingId === id;
+      if (waiting.size === 0) finish(saved);
     });
-    await emitStopMeeting();
-    return await done;
+    if (useMeetingStore.getState().activeMeeting?.id !== id) return false;
+    await emitStopMeeting(id);
+    if (!await done) return false;
+    const state = useMeetingStore.getState();
+    return !state.meetingStarting && (!state.activeMeeting || state.activeMeeting.id === id);
   } catch (err) {
     console.error("[updater] Failed to end the meeting:", err);
     return false;
@@ -290,13 +297,15 @@ async function installAfterEndingMeeting(): Promise<void> {
 
   // A demo's meeting is fake: nothing to save and no other window holds it.
   // Leave the demo and install, without the confirm or waiting on windows.
+  const id = useMeetingStore.getState().activeMeeting?.id;
   const { useDemoStore } = await import("../demo/demoStore");
+  if (useMeetingStore.getState().activeMeeting?.id !== id) return cancelled();
   const inDemo = useDemoStore.getState().isDemoActive;
   if (inDemo) {
     const { exitDemo } = await import("../demo/demoEngine");
     exitDemo();
   }
-  if (!inDemo && useMeetingStore.getState().activeMeeting) {
+  if (!inDemo && id) {
     const { confirm } = await import("@tauri-apps/plugin-dialog");
     const ok = await confirm(i18n.t("app:updater.endMeetingBody"), {
       title: i18n.t("app:updater.endMeetingTitle"),
@@ -304,7 +313,7 @@ async function installAfterEndingMeeting(): Promise<void> {
       okLabel: i18n.t("app:updater.endMeetingOk"),
       cancelLabel: i18n.t("common:cancel"),
     });
-    if (!ok) return cancelled();
+    if (!ok || useMeetingStore.getState().activeMeeting?.id !== id) return cancelled();
 
     if (!(await endMeetingInAllWindows())) {
       showToast(i18n.t("app:updater.saveFailed"), "error");
@@ -312,6 +321,8 @@ async function installAfterEndingMeeting(): Promise<void> {
     }
   }
 
+  const state = useMeetingStore.getState();
+  if (state.meetingStarting || (state.activeMeeting && state.activeMeeting.id !== id)) return cancelled();
   try {
     await installUpdateNow();
   } catch (err) {

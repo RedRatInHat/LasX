@@ -48,6 +48,7 @@ import type {
   UpdateInfo,
   UpdateDownloadFailed,
   UpdaterPrefsChangedEvent,
+  StopMeetingEvent,
   WindowMeetingEndedEvent,
   MeetingTitleChangedEvent,
   OverlayMeetingReadyEvent,
@@ -475,8 +476,8 @@ export function onOverlayMeetingReady(
 }
 
 /** Ask every window to end the meeting (same path as the tray's Stop). */
-export function emitStopMeeting(): Promise<void> {
-  return emit("tray_stop_meeting");
+export function emitStopMeeting(meetingId: string): Promise<void> {
+  return emit("tray_stop_meeting", { meetingId } satisfies StopMeetingEvent);
 }
 
 // == CLAUDE CLI EVENTS ==

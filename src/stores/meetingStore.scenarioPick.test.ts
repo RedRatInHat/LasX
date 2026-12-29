@@ -27,7 +27,7 @@ function backend() {
 /** The scenario the meeting was saved with, and the system prompt pushed for the live answers. */
 const startedWith = (b: ReturnType<typeof backend>) => ({
   scenario: b.called("update_meeting_mode")[0]?.args.aiScenario,
-  prompt: b.called("set_active_scenario")[0]?.args.systemPrompt,
+  prompt: b.called("start_meeting")[0]?.args.systemPrompt,
 });
 
 beforeEach(() => {
@@ -111,7 +111,7 @@ describe("starting a meeting never changes the Active Scenario of Settings", () 
 });
 
 describe("the flag for the unedited Team Meeting (its prompt is not put above the task of a stateless answer)", () => {
-  const flag = (b: ReturnType<typeof backend>) => b.called("set_active_scenario")[0]?.args.standardTeamMeeting;
+  const flag = (b: ReturnType<typeof backend>) => b.called("start_meeting")[0]?.args.standardTeamMeeting;
 
   it("is set for the built-in Team Meeting as it ships", async () => {
     const b = backend();

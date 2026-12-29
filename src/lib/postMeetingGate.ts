@@ -20,43 +20,48 @@ export interface EndedGate {
 /** Calls `ready(meetingId)` once per ended meeting, when its windows have reported (or the wait ran out). */
 export function createEndedGate(
   ready: (meetingId: string) => void,
-  timeoutMs: number = BOTH_WINDOWS_TIMEOUT_MS,
-  windows: readonly string[] = MEETING_END_WINDOWS,
+  { onSaved, timeoutMs = BOTH_WINDOWS_TIMEOUT_MS, windows = MEETING_END_WINDOWS }: {
+    onSaved?: (id: string) => void;
+    timeoutMs?: number;
+    windows?: readonly string[];
+  } = {},
 ): EndedGate {
-  let pendingId: string | null = null;
-  let seen = new Set<string>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const reset = () => {
-    if (timer) clearTimeout(timer);
-    timer = undefined;
-    pendingId = null;
-    seen = new Set();
-  };
-  const release = () => {
-    const id = pendingId;
-    reset();
-    if (id) ready(id);
+  const waiting = new Map<string, {
+    missing: Set<string>;
+    timer: ReturnType<typeof setTimeout>;
+    saved: boolean;
+  }>();
+  const released = new Set<string>();
+  const release = (id: string) => {
+    const entry = waiting.get(id);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    waiting.delete(id);
+    if (!entry.saved) return;
+    released.add(id);
+    ready(id);
   };
 
   return {
     handle(event) {
-      if (event.meetingId && pendingId && pendingId !== event.meetingId) release();
-
-      if (event.meetingId && !event.everyWindow) {
-        // Ended in this window alone: nothing else will report.
-        if (pendingId === event.meetingId) reset();
-        ready(event.meetingId);
-        return;
+      const id = event.meetingId ?? event.idleFor;
+      if (!id || released.has(id) || !windows.includes(event.window)) return;
+      let entry = waiting.get(id);
+      if (!entry) {
+        entry = { missing: new Set(windows), saved: false, timer: setTimeout(() => release(id), timeoutMs) };
+        waiting.set(id, entry);
       }
-      if (!event.everyWindow) return; // a demo, or a window with nothing to say
-
-      seen.add(event.window);
-      if (event.meetingId) pendingId = event.meetingId;
-      // Waiting at most this long, for the other window or for the meeting's own report.
-      timer ??= setTimeout(() => (pendingId ? release() : reset()), timeoutMs);
-      if (pendingId && windows.every((w) => seen.has(w))) release();
+      entry.missing.delete(event.window);
+      if (!entry.saved && event.meetingId) {
+        entry.saved = true;
+        onSaved?.(id);
+      }
+      if (!event.everyWindow || entry.missing.size === 0) release(id);
     },
-    dispose: reset,
+    dispose() {
+      for (const entry of waiting.values()) clearTimeout(entry.timer);
+      waiting.clear();
+      released.clear();
+    },
   };
 }

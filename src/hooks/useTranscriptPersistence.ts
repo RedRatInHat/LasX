@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useMeetingStore } from "../stores/meetingStore";
+import { meetingGuard, useMeetingStore } from "../stores/meetingStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { appendTranscriptSegment } from "../lib/ipc";
 import { markSegmentSaved, segmentForSave, segmentsToSave } from "../lib/transcriptPersistence";
@@ -13,13 +13,12 @@ const FLUSH_INTERVAL_MS = 30_000; // 30 seconds
  * lines that grew since (same id, longer text).
  */
 export function useTranscriptPersistence() {
-  const activeMeeting = useMeetingStore((s) => s.activeMeeting);
-  const lastPersistedIndex = useMeetingStore((s) => s.lastPersistedIndex);
+  const meetingId = useMeetingStore((s) => s.activeMeeting?.id);
   const setLastPersistedIndex = useMeetingStore((s) => s.setLastPersistedIndex);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    if (!activeMeeting) {
+    if (!meetingId) {
       // No active meeting — clear interval
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
@@ -28,9 +27,10 @@ export function useTranscriptPersistence() {
       return;
     }
 
-    const meetingId = activeMeeting.id;
+    const current = meetingGuard({ meetingId });
 
-    async function flushSegments() {
+    const flushSegments = async () => {
+      if (!current()) return;
       const segments = useTranscriptStore.getState().segments;
       const currentLastIndex = useMeetingStore.getState().lastPersistedIndex;
 
@@ -42,6 +42,7 @@ export function useTranscriptPersistence() {
       for (const segment of toSave) {
         try {
           await appendTranscriptSegment(meetingId, segmentForSave(segment));
+          if (!current()) return;
           markSegmentSaved(segment);
         } catch (err) {
           console.error("[transcriptPersistence] Failed to persist segment:", err);
@@ -51,7 +52,7 @@ export function useTranscriptPersistence() {
       }
 
       if (nextIndex !== currentLastIndex) setLastPersistedIndex(nextIndex);
-    }
+    };
 
     // Set up the 30-second interval
     intervalRef.current = setInterval(flushSegments, FLUSH_INTERVAL_MS);
@@ -65,5 +66,5 @@ export function useTranscriptPersistence() {
         intervalRef.current = null;
       }
     };
-  }, [activeMeeting, setLastPersistedIndex]);
+  }, [meetingId, setLastPersistedIndex]);
 }

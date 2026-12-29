@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { emit } from "@tauri-apps/api/event";
 import i18n from "../i18n";
-import { useMeetingStore } from "../stores/meetingStore";
+import { recordingActive, useMeetingStore } from "../stores/meetingStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useConfigStore } from "../stores/configStore";
 import { AUTO_STT_LANGUAGE, sideLanguage } from "../lib/sttLanguages";
@@ -88,7 +88,7 @@ function webSpeechLanguage(cfg: ReturnType<typeof useConfigStore.getState>["meet
  * YOU and THEM are treated identically.
  */
 export function useSpeechRecognition() {
-  const isRecording = useMeetingStore((s) => s.isRecording);
+  const isRecording = useMeetingStore(recordingActive);
   const meetingId = useMeetingStore((s) => s.activeMeeting?.id);
   // The live setup: in person, Them is the meeting's room microphone, whatever Them hears online.
   const liveConfig = useLiveAudioConfig();

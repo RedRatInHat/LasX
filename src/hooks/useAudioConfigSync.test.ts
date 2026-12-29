@@ -2,7 +2,11 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { emit } from "@tauri-apps/api/event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setPartyLanguage, startCapturePerParty, stopCapture } from "../lib/ipc";
-import type { MeetingAudioConfig } from "../lib/types";
+import * as ipc from "../lib/ipc";
+import { deferred } from "../test/deferred";
+import { segmentsToSave } from "../lib/transcriptPersistence";
+import { useTranscriptStore } from "../stores/transcriptStore";
+import type { Meeting, MeetingAudioConfig } from "../lib/types";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { BackendError } from "../lib/backendMessage";
@@ -55,7 +59,9 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   useMeetingStore.setState({ activeMeeting: null, isRecording: false });
-  useConfigStore.setState({ meetingAudioConfig: null });
+  const { speakers, speakerModelReady } = useConfigStore.getInitialState();
+  useConfigStore.setState({ meetingAudioConfig: null, speakers, speakerModelReady });
+  useTranscriptStore.getState().clearSegments();
 });
 
 async function change(next: MeetingAudioConfig) {
@@ -157,14 +163,14 @@ it("restarts only one side's speech-to-text for a language-only change", async (
 
   await change(spanishThem);
   expect(setPartyLanguage).toHaveBeenCalledTimes(1);
-  expect(setPartyLanguage).toHaveBeenCalledWith("them", spanishThem.them, { skipYouStt: false });
+  expect(setPartyLanguage).toHaveBeenCalledWith("them", spanishThem.them, { meetingId: "live", skipYouStt: false });
   expect(startCapturePerParty).not.toHaveBeenCalled();
 
   // The other side next: that is one side again, from the config now running.
   const spanishBoth: MeetingAudioConfig = { ...spanishThem, you: { ...spanishThem.you, language: "fr-FR" } };
   await change(spanishBoth);
   expect(setPartyLanguage).toHaveBeenCalledTimes(2);
-  expect(setPartyLanguage).toHaveBeenLastCalledWith("you", spanishBoth.you, { skipYouStt: false });
+  expect(setPartyLanguage).toHaveBeenLastCalledWith("you", spanishBoth.you, { meetingId: "live", skipYouStt: false });
   expect(startCapturePerParty).not.toHaveBeenCalled();
 
   // What runs now is the new config: going back to it later is no change.
@@ -177,7 +183,7 @@ it("tells Rust the room is an in-person meeting's other side", async () => {
   renderHook(() => useAudioConfigSync());
 
   await change(spanishThem);
-  expect(setPartyLanguage).toHaveBeenCalledWith("them", spanishThem.them, { skipYouStt: true });
+  expect(setPartyLanguage).toHaveBeenCalledWith("them", spanishThem.them, { meetingId: "live", skipYouStt: true });
 });
 
 it("restarts the whole capture when a side's provider changes along with a language", async () => {
@@ -316,7 +322,6 @@ it("words a refusal for both sides, in the order Rust gave them, each with its o
 
 // Joins ("All lines of Speaker 2 are Alice") hold while the speaker numbers do. A Them side told apart another way
 // (the engine's own way, or this PC's voice model) numbers people again, so the joins freeze after the swap.
-import { useTranscriptStore } from "../stores/transcriptStore";
 
 function joinedTranscript() {
   const store = useTranscriptStore.getState();
@@ -416,4 +421,94 @@ it("keeps the joins when the swap fails", async () => {
   joinedTranscript();
   await change({ ...config, them: { ...config.them, stt_provider: "groq_whisper" } });
   expect(Object.keys(useTranscriptStore.getState().speakerJoins)).toHaveLength(1);
+});
+
+it.each(["unsupported", "failed", "applied"])("a late language change in A leaves B's interim line alone (%s)", async outcome => {
+  const swap = deferred<boolean>();
+  vi.mocked(setPartyLanguage).mockReturnValueOnce(swap.promise);
+  const mounted = renderHook(() => useAudioConfigSync());
+  await change(spanishThem);
+  expect(setPartyLanguage).toHaveBeenCalledTimes(1);
+  mounted.unmount();
+  useMeetingStore.getState().setActiveMeeting({ id: "B" } as Meeting);
+  const interim = { id: "b", text: "Найдёшь проект?", is_final: false, timestamp_ms: 14, speaker: "Them", confidence: 0.2 } as const;
+  useTranscriptStore.setState({ segments: [interim] });
+  try {
+    await act(async () => {
+      if (outcome === "failed") swap.reject(new Error("device retired"));
+      else swap.resolve(outcome === "applied");
+    });
+    const { segments } = useTranscriptStore.getState();
+    expect(segments).toEqual([interim]);
+    expect(segmentsToSave(segments, 0).toSave).toEqual([]);
+    expect(startCapturePerParty).not.toHaveBeenCalled();
+  } finally {
+    useTranscriptStore.getState().clearSegments();
+  }
+});
+
+it("cannot restart capture from a queued reconfiguration while End is saving", async () => {
+  const saving = deferred();
+  const saved = deferred();
+  const save = vi.spyOn(ipc, "appendTranscriptSegment").mockImplementation(() => {
+    saving.resolve();
+    return saved.promise;
+  });
+  const end = vi.spyOn(ipc, "endMeeting").mockResolvedValue(undefined);
+  const cancel = vi.spyOn(ipc, "cancelGeneration").mockResolvedValue(false);
+  const recent = vi.spyOn(ipc, "listMeetings").mockResolvedValue([]);
+  const mounted = renderHook(() => useAudioConfigSync());
+  try {
+    act(() => {
+      useTranscriptStore.setState({ segments: [{ id: "final", speaker: "Them", text: "Готово.", is_final: true, timestamp_ms: 12, confidence: 1 }] });
+      useMeetingStore.setState({ lastPersistedIndex: 0 });
+      useConfigStore.setState({ meetingAudioConfig: changed });
+    });
+    const ending = useMeetingStore.getState().endMeetingFlow();
+    await saving.promise;
+    await act(() => vi.advanceTimersByTimeAsync(313));
+    saved.resolve();
+    await act(async () => { await ending; });
+    expect(stopCapture).toHaveBeenCalledOnce();
+    expect(end).toHaveBeenCalledWith("live");
+    expect(startCapturePerParty).not.toHaveBeenCalled();
+  } finally {
+    saved.resolve();
+    mounted.unmount();
+    for (const spy of [save, end, cancel, recent]) spy.mockRestore();
+    useTranscriptStore.getState().clearSegments();
+  }
+});
+
+it.each([true, false])("switches owners while a language swap is in flight, without unmounting (%s)", async applied => {
+  const first = deferred<boolean>();
+  const second = deferred<boolean>();
+  vi.mocked(setPartyLanguage).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  renderHook(() => useAudioConfigSync());
+  await change(spanishThem);
+  act(() => useMeetingStore.getState().setActiveMeeting({ id: "B" } as Meeting));
+  await change({ ...config, them: { ...config.them, language: "ru-RU" } });
+  expect(setPartyLanguage).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(setPartyLanguage).mock.calls[1][2]?.meetingId).toBe("B");
+  await act(async () => { first.resolve(applied); });
+  expect(startCapturePerParty).not.toHaveBeenCalled();
+  await act(async () => { second.resolve(true); });
+  await change(spanishThem);
+  expect(setPartyLanguage).toHaveBeenCalledTimes(3);
+  expect(startCapturePerParty).not.toHaveBeenCalled();
+});
+
+it.each([0, 300])("converges to the latest language after reverting during a restart (%i ms)", async delay => {
+  const swap = deferred<boolean>();
+  vi.mocked(setPartyLanguage).mockReturnValueOnce(swap.promise);
+  renderHook(() => useAudioConfigSync());
+  await change(spanishThem);
+  act(() => useConfigStore.setState({ meetingAudioConfig: config }));
+  await act(() => vi.advanceTimersByTimeAsync(delay));
+  expect(setPartyLanguage).toHaveBeenCalledTimes(1);
+  await act(async () => { swap.resolve(true); });
+  await act(() => vi.advanceTimersByTimeAsync(600));
+  expect(setPartyLanguage).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(setPartyLanguage).mock.calls[1][1].language).toBe(config.them.language);
+  expect(startCapturePerParty).not.toHaveBeenCalled();
 });

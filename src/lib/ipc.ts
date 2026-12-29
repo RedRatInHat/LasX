@@ -113,8 +113,8 @@ export async function startCapture(
 }
 
 /** `keepRecording`: a device change mid-meeting; the recording continues after the restart. */
-export async function stopCapture(keepRecording = false): Promise<void> {
-  return invoke("stop_capture", { keepRecording });
+export async function stopCapture(meetingId: string, keepRecording = false): Promise<void> {
+  return invoke("stop_capture", { meetingId, keepRecording });
 }
 
 export async function getAudioLevel(): Promise<string> {
@@ -203,11 +203,12 @@ export async function startCapturePerParty(
 export async function setPartyLanguage(
   party: "you" | "them",
   config: PartyAudioConfig,
-  options: { skipYouStt?: boolean } = {}
+  options: { meetingId: string; skipYouStt?: boolean }
 ): Promise<boolean> {
   return invoke<boolean>("set_party_language", {
     party,
     config: JSON.stringify(config),
+    meetingId: options.meetingId,
     skipYouStt: options.skipYouStt ?? false,
   });
 }
@@ -593,8 +594,9 @@ export async function hasApiKey(provider: string): Promise<boolean> {
 export async function startMeeting(
   title?: string,
   workspaceId?: string,
+  scenario?: { systemPrompt: string; standardTeamMeeting: boolean },
 ): Promise<Meeting> {
-  const result = await invoke<string>("start_meeting", { title, ...(workspaceId ? { workspaceId } : {}) });
+  const result = await invoke<string>("start_meeting", { title, ...(workspaceId ? { workspaceId } : {}), ...scenario });
   return JSON.parse(result);
 }
 
@@ -1346,13 +1348,13 @@ export async function detectedMeetingStarted(meetingId: string, detected: Detect
 }
 
 /** "Keep going": do not end this meeting when its call ends. */
-export async function keepMeetingGoing(): Promise<void> {
-  return invoke("keep_meeting_going");
+export async function keepMeetingGoing(meetingId: string): Promise<void> {
+  return invoke("keep_meeting_going", { meetingId });
 }
 
 /** "End now" on the "Call ended" countdown: ends the meeting through every window. */
-export async function endDetectedMeetingNow(): Promise<void> {
-  return invoke("end_detected_meeting_now");
+export async function endDetectedMeetingNow(meetingId: string): Promise<void> {
+  return invoke("end_detected_meeting_now", { meetingId });
 }
 
 /**

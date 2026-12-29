@@ -239,13 +239,13 @@ pub async fn list_audio_devices() -> Result<String, UserError> {
 /// Start dual audio capture (mic + system).
 #[command]
 pub async fn start_capture(
-    app: AppHandle,
     meeting_id: String,
+    app: AppHandle,
     mic_device_id: String,
     system_device_id: String,
 ) -> Result<(), UserError> {
     let state = app.state::<AppState>();
-    let _transition = state.capture_transition.lock().await;
+    let _transition = state.meeting_transition.lock().await;
     state.require_meeting(&meeting_id)?;
 
     // The legacy single-provider route also uses browser Web Speech for the
@@ -588,13 +588,55 @@ pub async fn start_capture(
 /// Stop all audio capture. `keep_recording` (a device change mid-meeting)
 /// keeps the meeting's recording open for the capture that follows.
 #[command]
-pub async fn stop_capture(app: AppHandle, keep_recording: Option<bool>) -> Result<(), UserError> {
+pub async fn stop_capture(
+    app: AppHandle,
+    keep_recording: Option<bool>,
+    meeting_id: String,
+) -> Result<(), UserError> {
     let state = app.state::<AppState>();
-    let _transition = state.capture_transition.lock().await;
-    let owner = state.capture_owner();
+    let _transition = state.meeting_transition.lock().await;
+    if keep_recording.unwrap_or(false) {
+        state.require_meeting(&meeting_id)?;
+        stop_devices(&app, &state, true, &meeting_id).await
+    } else {
+        finish_meeting_capture(&app, &state, &meeting_id)
+            .await
+            .map(|_| ())
+    }
+}
 
+/// Shared by stop_capture and end_meeting. Caller holds meeting_transition.
+/// Returns false if another window has already completed the whole close.
+pub(super) async fn finish_meeting_capture(
+    app: &AppHandle,
+    state: &AppState,
+    meeting_id: &str,
+) -> Result<bool, UserError> {
+    use crate::state::CloseStep;
+    match state.begin_close(meeting_id)? {
+        CloseStep::Finished => return Ok(false),
+        CloseStep::Save => return Ok(true),
+        CloseStep::Drain => {}
+    }
+    let _ = app.emit(
+        "nexq:meeting_closing",
+        serde_json::json!({ "meetingId": meeting_id }),
+    );
+    if state.intelligence.is_some() {
+        super::intelligence_commands::stop_request(state, app, None, Some(meeting_id))?;
+    }
+    stop_devices(app, state, false, meeting_id).await?;
+    Ok(true)
+}
+
+async fn stop_devices(
+    app: &AppHandle,
+    state: &AppState,
+    keep_recording: bool,
+    meeting_id: &str,
+) -> Result<(), UserError> {
     // Restore original default capture device if IPolicyConfig override was active
-    restore_default_device_if_overridden(&state, &app);
+    restore_default_device_if_overridden(state, app);
 
     let recording_info = {
         let mut guard = state
@@ -604,15 +646,15 @@ pub async fn stop_capture(app: AppHandle, keep_recording: Option<bool>) -> Resul
 
         match guard.as_mut() {
             Some(mgr) => {
-                let info = mgr.stop_capture(keep_recording.unwrap_or(false));
+                let info = mgr.stop_capture(keep_recording);
                 log::info!("Audio capture stopped via command");
                 // `keep_recording` means the meeting goes on (a device change), so the
                 // sides running without speech-to-text stay remembered; a real stop forgets them.
-                if !keep_recording.unwrap_or(false) {
+                if !keep_recording {
                     if let Ok(mut refusals) = state.auto_refusals.lock() {
                         *refusals = [None, None];
                     }
-                    crate::commands::them_source_commands::forget_meeting(&state);
+                    crate::commands::them_source_commands::forget_meeting(state);
                 }
                 info
             }
@@ -637,8 +679,8 @@ pub async fn stop_capture(app: AppHandle, keep_recording: Option<bool>) -> Resul
     // MAI closes the SDK stream asynchronously and may emit its last transcript
     // only after the capture device has stopped; SenseVoice only transcribes it then.
     // Keep the UI and meeting persistence behind that bounded drain barrier.
-    wait_for_capture_drain(&state, keep_recording.unwrap_or(false)).await?;
-    if let Some(owner) = owner { state.finish_capture(&owner); }
+    wait_for_capture_drain(state, keep_recording).await?;
+    state.finish_capture(meeting_id);
 
     // Every side's thread has stopped: the windows drop what they showed about reconnecting.
     let _ = app.emit("audio_capture_stopped", ());
@@ -1161,8 +1203,8 @@ fn sync_mute(provider: &mut Option<Box<dyn STTProvider>>, applied: &mut bool, fl
 /// Audio is still captured for levels, recording, and (optionally) the other party's STT.
 #[command]
 pub async fn start_capture_per_party(
-    app: AppHandle,
     meeting_id: String,
+    app: AppHandle,
     you_config: String,
     them_config: String,
     skip_you_stt: Option<bool>,
@@ -1176,7 +1218,7 @@ pub async fn start_capture_per_party(
     let skip_you_stt = skip_you_stt.unwrap_or(false);
 
     let state = app.state::<AppState>();
-    let _transition = state.capture_transition.lock().await;
+    let _transition = state.meeting_transition.lock().await;
     state.require_meeting(&meeting_id)?;
 
     // Validate provider/model combinations before stopping an existing meeting,
@@ -1257,15 +1299,15 @@ pub async fn start_capture_per_party(
     if stopped_existing_capture {
         // The old capture is already stopped. If its MAI transcripts don't
         // drain in time, drop the barrier and start the new capture anyway:
-        // a late transcript is better than a meeting left with no audio.
+        // discard any later results from the retired capture.
         if let Err(e) = wait_for_capture_drain(&state, true).await {
             log::warn!("start_capture_per_party: {e}; restarting capture anyway");
             state.capture_drain.lock().await.take();
         }
     }
     if stopped_existing_capture {
+        state.finish_capture(&meeting_id);
         // The old sides have stopped; the new capture starts with a clean slate.
-        if let Some(owner) = state.capture_owner() { state.finish_capture(&owner); }
         let _ = app.emit("audio_capture_stopped", ());
         // Give WASAPI time to release the previous stream before reopening the devices.
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -2918,6 +2960,7 @@ pub async fn set_source_muted(
 /// stopped, and the caller restarts the whole capture.
 #[command]
 pub async fn set_party_language(
+    meeting_id: String,
     app: AppHandle,
     party: String,
     config: String,
@@ -2929,6 +2972,8 @@ pub async fn set_party_language(
         serde_json::from_str(&config).map_err(|e| UserError::internal(format!("Invalid party config: {e}")))?;
     let skip_you_stt = skip_you_stt.unwrap_or(false);
     let state = app.state::<AppState>();
+    let _transition = state.meeting_transition.lock().await;
+    state.require_meeting(&meeting_id)?;
 
     // Question detection follows the side's language: right away when the browser runs its
     // speech recognition (no Rust provider restarts), else once the new provider is running.

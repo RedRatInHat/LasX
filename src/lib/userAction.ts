@@ -12,7 +12,7 @@ import { actionNameForMode } from "./actionNames";
 import i18n from "../i18n";
 import type { ImageAttachment, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
-import { useMeetingStore } from "../stores/meetingStore";
+import { meetingClosing, useMeetingStore } from "../stores/meetingStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 
@@ -41,6 +41,7 @@ export async function runUserAction(
     about?: SelectionAbout;
   } = {},
 ): Promise<void> {
+  if (meetingClosing(useMeetingStore.getState())) throw new Error(i18n.t("backend:ai.cancelled"));
   const config = useConfigStore.getState();
   const setting = config.contextScope ?? DEFAULT_CONTEXT_SCOPE;
   const stream = useStreamStore.getState();
@@ -64,7 +65,7 @@ export async function runUserAction(
     await generateAssist(mode, customQuestion, {
       liveMeetingId,
       beforeInvoke: () => {
-        if (!current() || useStreamStore.getState().pendingRequestId !== requestId) {
+        if (!current() || meetingClosing(useMeetingStore.getState()) || useStreamStore.getState().pendingRequestId !== requestId) {
           throw new Error(i18n.t("backend:ai.cancelled"));
         }
       },

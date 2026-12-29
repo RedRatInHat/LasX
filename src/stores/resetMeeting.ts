@@ -8,12 +8,13 @@
 // Anything that is per-meeting (not user config) belongs here. The mock for
 // `meetingStore` itself is handled by the callers (they set activeMeeting etc.).
 
+import { resetSavedSegments } from "../lib/transcriptPersistence";
 import type { AudioMode } from "../lib/types";
 import { chooseSpeakerMethod, methodNamesSpeakers } from "../lib/speakerMethod";
 import { useConfigStore } from "./configStore";
 import { useSpeakerStore } from "./speakerStore";
 
-export async function resetMeetingScopedStores(): Promise<void> {
+export async function resetMeetingScopedStores(current: () => boolean = () => true): Promise<boolean> {
   const [
     { useTranscriptStore },
     { useStreamStore },
@@ -44,6 +45,10 @@ export async function resetMeetingScopedStores(): Promise<void> {
     import("./liveBriefStore"),
   ]);
 
+  // Imports can complete after the next meeting took ownership of this window.
+  // Check once and reset synchronously, with no awaits between stores.
+  if (!current()) return false;
+  resetSavedSegments();
   // Transcript + live streaming AI response
   useTranscriptStore.getState().clearSegments();
   useStreamStore.getState().resetForMeeting();
@@ -65,6 +70,7 @@ export async function resetMeetingScopedStores(): Promise<void> {
   // Per-segment translations + any recording being replayed
   useTranslationStore.getState().clearTranslations();
   useAudioPlayerStore.getState().reset();
+  return true;
 }
 
 /**

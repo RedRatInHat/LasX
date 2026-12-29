@@ -736,6 +736,20 @@ pub async fn save_meeting_ai_interactions(
         .map_err(UserError::db_write)
 }
 
+/// Resolve the tray click at its source. An automatic end already carries
+/// the original call's meeting, which must still own the recording. Closing
+/// owners remain eligible so a failed save can be retried from the tray.
+pub(crate) fn request_stop(app: &AppHandle, expected: Option<&str>) -> bool {
+    let state = app.state::<AppState>();
+    let Ok(live) = state.live_meeting.lock() else { return false };
+    let id = live.as_ref().map(|meeting| meeting.id.clone());
+    drop(live);
+    if expected.is_some() && id.as_deref() != expected {
+        return false;
+    }
+    tauri::Emitter::emit(app, "tray_stop_meeting", serde_json::json!({ "meetingId": id })).is_ok()
+}
+
 #[command]
 pub fn get_live_meeting_id(state: State<'_, AppState>) -> Option<String> {
     state
@@ -743,16 +757,23 @@ pub fn get_live_meeting_id(state: State<'_, AppState>) -> Option<String> {
         .lock()
         .ok()?
         .as_ref()
+        .filter(|m| m.accepting())
         .map(|m| m.id.clone())
 }
 
 #[command]
 pub async fn start_meeting(
     title: Option<String>,
+    system_prompt: Option<String>,
+    standard_team_meeting: Option<bool>,
     workspace_id: Option<String>,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<String, UserError> {
+    let _transition = state.meeting_transition.lock().await;
+    if state.live_meeting.lock().map_err(|_| UserError::busy())?.is_some() {
+        return Err(UserError::busy());
+    }
     // Before anything starts (audio, recording): no database, no meeting, and a
     // sentence that says why. The page calls this before it opens the microphone.
     let db = state.database.as_ref().ok_or_else(|| match &state.db_problem {
@@ -788,13 +809,18 @@ pub async fn start_meeting(
     // meetings otherwise, leaking the previous meeting's transcript into
     // the first AI call of the new meeting.
     drop(db); // release DB lock before acquiring other locks
+
+    // Publish the prompt only for an admitted start, before opening its CLI
+    // session. A competing or failed start cannot replace another live prompt.
+    *state.active_scenario.write().map_err(|_| UserError::busy())? = crate::state::ActiveScenario {
+        system_prompt: system_prompt.unwrap_or_default(),
+        standard_team_meeting: standard_team_meeting.unwrap_or(false),
+        ..Default::default()
+    };
     // A voice note still being recorded is saved now. Off this thread: saving it takes the
     // database, and a start holding the note's lock may be opening the microphone.
     let note_app = app.clone();
     tauri::async_runtime::spawn_blocking(move || crate::voice_note::meeting_started(&note_app));
-    // Retire the old speech owner before resetting the engine. A worker
-    // waiting on that engine must revalidate its owner under the same lock.
-    *state.live_meeting.lock().map_err(|_| UserError::busy())? = None;
     if let Some(intel_arc) = state.intelligence.as_ref() {
         if let Ok(mut engine) = intel_arc.lock() {
             engine.clear_session();
@@ -810,16 +836,12 @@ pub async fn start_meeting(
     }
 
     // Live Claude session: start the Fast session now so the first request
-    // finds it warm (the frontend pushes the scenario before this call).
+    // finds it warm (the scenario is already bound to this start).
     let start_ms = chrono::DateTime::parse_from_rfc3339(&meeting.start_time)
         .map(|t| t.timestamp_millis())
         .unwrap_or_else(|_| chrono::Utc::now().timestamp_millis());
     if let Ok(mut live) = state.live_meeting.lock() {
-        *live = Some(LiveMeeting {
-            capture: None,
-            id: meeting.id.clone(),
-            start_ms,
-        });
+        *live = Some(LiveMeeting::new(meeting.id.clone(), start_ms));
     }
     // Notes and brief start by themselves where the user turned them on for every meeting.
     if let Some(rt) = crate::live_runtime::global() {
@@ -908,48 +930,13 @@ pub async fn end_meeting(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), UserError> {
-    state.meeting_active.store(false, Ordering::SeqCst);
-    // A voice note kept after a failure can be retried again: its card comes back.
-    let note_app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || crate::voice_note::show_kept(&note_app));
-    // An open screen area picker belongs to the meeting that just ended.
-    state.screen_picker.cancel();
-    if let Ok(mut live) = state.live_meeting.lock() {
-        if live.as_ref().map(|m| m.id == meeting_id).unwrap_or(true) {
-            *live = None;
-        }
+    let _transition = state.meeting_transition.lock().await;
+    // Both windows may end the same meeting, or retry after an IPC or
+    // storage failure. Keep the drained owner attached until the write
+    // succeeds. A stale end(A) may never stop B or take its recording.
+    if !super::audio_commands::finish_meeting_capture(&app, &state, &meeting_id).await? {
+        return Ok(());
     }
-    close_scope_in_background(&state, SessionScope::Live(meeting_id.clone()));
-    // The live transcript chunks belong to the meeting that just ended: no later
-    // request may search them, and they are not kept.
-    if let Some(rag_arc) = state.rag.as_ref() {
-        if let Ok(mut rag_mgr) = rag_arc.lock() {
-            if let Some(indexer) = rag_mgr.transcript_indexer_mut() {
-                if indexer.owner() == Some(meeting_id.as_str()) {
-                    indexer.set_owner(None);
-                }
-            }
-        }
-    }
-    if let Some(db) = state.database.as_ref() {
-        if let Ok(db) = db.lock() {
-            let _ = crate::workspace::purge::purge_transcript_chunks(db.connection(), &meeting_id);
-        }
-    }
-    if let Ok(mut warned) = state.material_warned.lock() {
-        warned.remove(&meeting_id);
-    }
-    state.restarts.forget(&format!("meeting:{meeting_id}"));
-    // Notes and brief: a bounded final pass in the background (never delays the end),
-    // then their sessions end after the turn they are in.
-    if let Some(rt) = crate::live_runtime::global() {
-        rt.on_meeting_end(&meeting_id);
-    } else if let Some(ai) = state.ai_runs.clone() {
-        let id = meeting_id.clone();
-        tauri::async_runtime::spawn(async move { ai.close_meeting(&id).await });
-    }
-    crate::workspace_chat::runtime::meeting_ended(&state.workspace_chat, &meeting_id);
-
     let db_arc = state
         .database
         .as_ref()
@@ -996,12 +983,6 @@ pub async fn end_meeting(
         (meeting.start_time, end_time, duration_seconds)
     };
 
-    // Local speaker detection: a second look at who is who, once the windows have saved the meeting.
-    crate::diarize::session::meeting_ended(&app, &meeting_id);
-
-    // ── Post-meeting recording pipeline ───────────────────────────────────────
-    // Take the pending recording info stored by stop_capture (if any).
-    // This is populated when recording_enabled was true for this meeting.
     let pending = {
         let mut lock = state
             .pending_recording
@@ -1010,6 +991,50 @@ pub async fn end_meeting(
         lock.take()
     };
 
+    // A delayed end(A) cannot clear the tools, devices or status of B.
+    state.detach_meeting(&meeting_id)?;
+    state.meeting_active.store(false, Ordering::SeqCst);
+    // A voice note kept after a failure can be retried again: its card comes back.
+    let note_app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::voice_note::show_kept(&note_app));
+    // An open screen area picker belongs to the meeting that just ended.
+    state.screen_picker.cancel();
+    close_scope_in_background(&state, SessionScope::Live(meeting_id.clone()));
+    // The live transcript chunks belong to the meeting that just ended: no later
+    // request may search them, and they are not kept.
+    if let Some(rag_arc) = state.rag.as_ref() {
+        if let Ok(mut rag_mgr) = rag_arc.lock() {
+            if let Some(indexer) = rag_mgr.transcript_indexer_mut() {
+                if indexer.owner() == Some(meeting_id.as_str()) {
+                    indexer.set_owner(None);
+                }
+            }
+        }
+    }
+    if let Some(db) = state.database.as_ref() {
+        if let Ok(db) = db.lock() {
+            let _ = crate::workspace::purge::purge_transcript_chunks(db.connection(), &meeting_id);
+        }
+    }
+    if let Ok(mut warned) = state.material_warned.lock() {
+        warned.remove(&meeting_id);
+    }
+    state.restarts.forget(&format!("meeting:{meeting_id}"));
+    // Notes and brief: a bounded final pass in the background (never delays the end),
+    // then their sessions end after the turn they are in.
+    if let Some(rt) = crate::live_runtime::global() {
+        rt.on_meeting_end(&meeting_id);
+    } else if let Some(ai) = state.ai_runs.clone() {
+        let id = meeting_id.clone();
+        tauri::async_runtime::spawn(async move { ai.close_meeting(&id).await });
+    }
+    crate::workspace_chat::runtime::meeting_ended(&state.workspace_chat, &meeting_id);
+
+    // Local speaker detection: a second look at who is who, once the windows have saved the meeting.
+    crate::diarize::session::meeting_ended(&app, &meeting_id);
+
+    // ── Post-meeting recording pipeline ───────────────────────────────────────
+    // This is populated when recording_enabled was true for this meeting.
     if let Some(recording) = pending {
         // Calculate offset: how many ms into the meeting did recording start?
         // meeting_start_epoch_ms is parsed from the ISO 8601 start_time.

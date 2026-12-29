@@ -1822,11 +1822,16 @@ export interface LineSpeakerChangedEvent {
   freeze?: boolean;
 }
 
+/** The tray captures the owner at the click. Null is reserved for the demo. */
+export interface StopMeetingEvent { meetingId: string | null }
+
 /** Frontend-only event: a window finished `endMeetingFlow`. */
 export interface WindowMeetingEndedEvent {
   window: string;
-  /** The meeting that ended (absent for a demo). */
+  /** A window that actually saved this meeting. Absent for demos or idle windows. */
   meetingId?: string;
+  /** An idle window has no meeting data to save. Only ack this exact command. */
+  idleFor?: string;
   /**
    * The meeting was ended in every window (tray Stop, update restart): the
    * overlay reports too, and what follows waits for both.

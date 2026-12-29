@@ -446,11 +446,11 @@ export function MeetingPromptWindow() {
         }}
         onKeepGoing={() => {
           setView(null);
-          keepMeetingGoing().catch(() => {});
+          if (pill) keepMeetingGoing(pill.meeting_id).catch(() => {});
         }}
         onEndNow={() => {
           setView(null);
-          endDetectedMeetingNow().catch(() => {});
+          if (pill) endDetectedMeetingNow(pill.meeting_id).catch(() => {});
         }}
         onDone={dismiss}
       />

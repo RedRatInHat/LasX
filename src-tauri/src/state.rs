@@ -138,8 +138,6 @@ pub struct AppState {
     /// Completion signal for a capture whose last words come after it stops (MAI, SenseVoice).
     /// Stop/restart waits for this before emitting stopped or persisting the recording.
     pub capture_drain: tokio::sync::Mutex<Option<CaptureDrain>>,
-    /// Starting and stopping devices also changes which generation may publish.
-    pub capture_transition: tokio::sync::Mutex<()>,
     /// In-memory cache for OpenRouter model catalog (TTL: 4 hours).
     pub openrouter_cache: Arc<Mutex<Option<OpenRouterModelCache>>>,
     /// Tray icon manager — initialized after the tray handle is available.
@@ -192,6 +190,9 @@ pub struct AppState {
     pub meeting_sessions: Arc<MeetingSessions>,
     /// The running meeting (set by `start_meeting`, cleared by `end_meeting`).
     pub live_meeting: Arc<Mutex<Option<LiveMeeting>>>,
+    /// Serializes changes to the shared device, its drain and the live meeting.
+    /// Workers do not take this lock (shutdown waits for those workers).
+    pub meeting_transition: tokio::sync::Mutex<()>,
     /// The fallback provider client last built (reused while unchanged).
     pub claude_fallback: Arc<Mutex<Option<CachedFallback>>>,
     /// Notes folders and MCP servers the user set up (`set_personal_sources`).
@@ -220,10 +221,42 @@ pub struct AppState {
 /// The meeting between `start_meeting` and `end_meeting`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiveMeeting {
-    pub capture: Option<u64>,
     pub id: String,
     /// Start time, Unix epoch milliseconds (transcript times are relative to it).
     pub start_ms: i64,
+    pub capture: Option<u64>,
+    phase: MeetingPhase,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MeetingPhase {
+    Open,
+    Draining,
+    Drained,
+}
+
+/// Next operation under the meeting transition lock. Two windows can end
+/// the same meeting. A retry resumes at the first unconfirmed operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CloseStep {
+    Drain,
+    Save,
+    Finished,
+}
+
+impl LiveMeeting {
+    pub(crate) fn new(id: String, start_ms: i64) -> Self {
+        Self {
+            id,
+            start_ms,
+            capture: None,
+            phase: MeetingPhase::Open,
+        }
+    }
+
+    pub(crate) fn accepting(&self) -> bool {
+        self.phase == MeetingPhase::Open
+    }
 }
 
 mod speech;
@@ -272,7 +305,6 @@ impl AppState {
             pending_recording: Arc::new(Mutex::new(None)),
             auto_refusals: Mutex::new([None, None]),
             side_swap: Mutex::new(None),
-            capture_transition: tokio::sync::Mutex::new(()),
             capture_drain: tokio::sync::Mutex::new(None),
             openrouter_cache: Arc::new(Mutex::new(None)),
             tray_manager: Arc::new(Mutex::new(None)),
@@ -302,6 +334,7 @@ impl AppState {
             claude_health: Arc::new(HealthTracker::default()),
             meeting_sessions: Arc::new(MeetingSessions::default()),
             live_meeting: Arc::new(Mutex::new(None)),
+            meeting_transition: tokio::sync::Mutex::new(()),
             claude_fallback: Arc::new(Mutex::new(None)),
             personal_sources: Arc::new(RwLock::new(PersonalSourcesConfig::default())),
             sources_secrets_rev: Arc::new(AtomicU64::new(0)),
