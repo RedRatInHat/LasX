@@ -1,0 +1,4 @@
+{
+  "answerActions": ["Shorten", "FollowUp"],
+  "continuationActions": ["AskQuestion", "WhatToSay"]
+}

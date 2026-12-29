@@ -1,6 +1,7 @@
 pub mod action_config;
 pub mod asker;
 pub mod context_builder;
+pub mod live_dialogue;
 pub mod context_scope;
 pub mod prompt_templates;
 pub mod question_detector;

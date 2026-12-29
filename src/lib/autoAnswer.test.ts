@@ -184,29 +184,29 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
   it("an action button sends the pills as the meeting has them", async () => {
     setUp("claude_cli");
     await runYourAction("Assist");
-    expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, { sources: { library: true, tools: false } });
+    expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, { history: { meetingId: "m1", turns: [] }, sources: { library: true, tools: false } });
   });
 
   it("Tools on with no server behind it in this workspace is sent as off", async () => {
     setUp("claude_cli", { library: true, tools: true }, { servers: [] });
     await runYourAction("WhatToSay");
-    expect(runUserAction).toHaveBeenCalledWith("WhatToSay", undefined, { sources: { library: true, tools: false } });
+    expect(runUserAction).toHaveBeenCalledWith("WhatToSay", undefined, { history: { meetingId: "m1", turns: [] }, sources: { library: true, tools: false } });
   });
 
   it("an API provider still sends Knowledge (it works everywhere) and never Tools", async () => {
     setUp("openai", { library: true, tools: true });
     await runYourAction("Assist", "q");
-    expect(runUserAction).toHaveBeenCalledWith("Assist", "q", { sources: { library: true, tools: false } });
+    expect(runUserAction).toHaveBeenCalledWith("Assist", "q", { history: { meetingId: "m1", turns: [] }, sources: { library: true, tools: false } });
   });
 
   it("each meeting has its own pills", async () => {
     setUp("claude_cli", { library: true, tools: true });
     useAssistSourcesStore.getState().setPill("m1", "library", false);
     await runYourAction("Assist");
-    expect(runUserAction).toHaveBeenLastCalledWith("Assist", undefined, { sources: { library: false, tools: true } });
+    expect(runUserAction).toHaveBeenLastCalledWith("Assist", undefined, { history: { meetingId: "m1", turns: [] }, sources: { library: false, tools: true } });
     meeting("m2");
     await runYourAction("Assist");
-    expect(runUserAction).toHaveBeenLastCalledWith("Assist", undefined, { sources: { library: true, tools: true } });
+    expect(runUserAction).toHaveBeenLastCalledWith("Assist", undefined, { history: { meetingId: "m2", turns: [] }, sources: { library: true, tools: true } });
   });
 
   it("a pill flipped after the click applies to the next answer only", async () => {
@@ -219,7 +219,7 @@ describe("runYourAction and the Knowledge / Tools pills", () => {
       useStreamStore.getState().endStream(0);
     });
     await runYourAction("Assist");
-    expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, { sources: { library: true, tools: false } });
+    expect(runUserAction).toHaveBeenCalledWith("Assist", undefined, { history: { meetingId: "m1", turns: [] }, sources: { library: true, tools: false } });
   });
 
 });

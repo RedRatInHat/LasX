@@ -8,6 +8,7 @@
 
 import { cancelGeneration } from "./ipc";
 import { logToFile } from "./logger";
+import { selectLiveHistory } from "./liveDialogue";
 import { runUserAction } from "./userAction";
 import { requestToggles } from "../stores/assistSourcesStore";
 import type { ImageAttachment, SelectionAbout, TurnSignal } from "./types";
@@ -124,9 +125,15 @@ export function runYourAction(mode: string, question?: string, images?: ImageAtt
   let answer: Promise<void> = Promise.resolve();
   // The pills as they are when you ask: a flip while this answer streams is for the next one.
   const sources = requestToggles();
+  const turns = useStreamStore.getState().turns;
+  // Freeze the user’s choice before a previous request releases the queue.
+  const history = selectLiveHistory(mode, false, !!about);
   return inTurn(async () => {
+    if (turns !== useStreamStore.getState().turns) return;
     if (autoAnswerRunning()) await makeWayForYou();
+    if (turns !== useStreamStore.getState().turns) return;
     const opts = {
+      ...(history ? { history } : {}),
       ...(images && images.length > 0 ? { images } : {}),
       ...(sources ? { sources } : {}),
       ...(about ? { about } : {}),

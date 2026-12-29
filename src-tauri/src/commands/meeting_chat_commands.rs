@@ -220,6 +220,7 @@ pub async fn ask_meeting(
 
     if let Route::ClaudeSession(key) = &route {
         let make_req = |key: SessionKey| SessionAssist {
+            dialogue: "",
             key,
             epoch,
             mode: MEETING_ASK_MODE,

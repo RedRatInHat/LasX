@@ -1,4 +1,4 @@
-import type { AIResponse, SourceActivity } from "../lib/types";
+import type { AIResponse, LiveDialogue, SourceActivity } from "../lib/types";
 
 export const RESPONSE_HISTORY_CAP = 100;
 const EARLY_ACTIVITY_KEPT = 16;
@@ -50,6 +50,19 @@ export class MeetingTurns {
       if (!this.pins.has(evicted)) this.answers.delete(evicted);
     }
     return true;
+  }
+
+  /** Follow only actual parent links. An evicted, unpinned answer ends a branch. */
+  branch(id: string | undefined, onlyHead: boolean): LiveDialogue["turns"] {
+    const rows: LiveDialogue["turns"] = [];
+    while (id && rows.length < 4) {
+      const answer = this.answers.get(id);
+      if (!answer || this.discarded.has(id) || answer.origin?.meetingId !== this.meetingId) break;
+      rows.push({ requestId: id, question: answer.origin?.question, answer: answer.content });
+      if (onlyHead) break;
+      id = answer.origin?.parentId;
+    }
+    return rows;
   }
 
   pin(id: string, pinned: boolean) {

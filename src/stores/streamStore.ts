@@ -84,7 +84,7 @@ interface StreamState {
   setStreaming: (streaming: boolean) => void;
   appendToken: (token: string) => void;
   /** A user action was invoked: show "Sending…" until its start event. No-op while streaming. */
-  setPending: (mode: IntelligenceMode | string, requestId: string, sources?: SourceToggles, about?: SelectionAbout, context?: Pick<LiveTurnOrigin, "question" | "scope">) => void;
+  setPending: (mode: IntelligenceMode | string, requestId: string, sources?: SourceToggles, about?: SelectionAbout, context?: Pick<LiveTurnOrigin, "question" | "scope" | "parentId">) => void;
   /** The pending action failed before starting (only clears that request). */
   clearPending: (requestId: string) => void;
   /** Whether `requestId` is the request being sent or streamed now. */
@@ -197,7 +197,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
         meetingId: get().turns.meetingId,
         question: context?.question,
         scope: context?.scope ? { ...context.scope } : context?.scope,
-        parentId: displayedAnswer(get())?.id,
+        parentId: context && "parentId" in context ? context.parentId : displayedAnswer(get())?.id,
         sources: sources ? { ...sources } : undefined,
       },
       requestStartedAt: Date.now(),

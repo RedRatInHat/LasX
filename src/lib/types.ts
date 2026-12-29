@@ -358,6 +358,13 @@ export interface StreamSource {
 }
 
 /** In-memory context of a live request. Do not put prompts or image bytes here. */
+/** Visible, completed exchanges. Newest first, never persisted with the meeting. */
+export interface LiveDialogue {
+  meetingId: string;
+  subjectId?: string;
+  turns: Array<{ requestId: string; question?: string; answer: string }>;
+}
+
 export interface LiveTurnOrigin {
   meetingId?: string;
   question?: string;
@@ -1225,6 +1232,7 @@ export interface AssistTranscriptSegment {
 }
 
 export interface GenerateAssistOptions {
+  dialogue?: LiveDialogue;
   /** Identifies the stream; defaults to crypto.randomUUID(). */
   requestId?: string;
   /** Segments to use instead of the live transcript store. */

@@ -4,11 +4,12 @@
 // Background generations (summary, action items, bookmarks) call
 // generateAssist directly and never carry a scope.
 
+import { selectLiveHistory } from "./liveDialogue";
 import { generateAssist } from "./ipc";
 import { resolveScope, DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { actionNameForMode } from "./actionNames";
 import i18n from "../i18n";
-import type { ImageAttachment, SelectionAbout, SourceToggles } from "./types";
+import type { LiveDialogue, ImageAttachment, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
@@ -29,6 +30,7 @@ export async function runUserAction(
   opts: {
     requestId?: string;
     images?: ImageAttachment[];
+    history?: LiveDialogue;
     /**
      * The Notes / Tools pills when the user asks. Only an answer the user asked
      * for passes this; an automatic answer (Auto-Answer) never does.
@@ -46,7 +48,13 @@ export async function runUserAction(
   // Another action is already on its way: the backend will refuse this one.
   const busy = stream.isStreaming || stream.phase === "sending";
 
-  stream.setPending(mode, requestId, opts.sources, opts.about, { question: customQuestion, scope });
+  const dialogue = opts.history ?? selectLiveHistory(mode, !!opts.requestId, !!opts.about);
+  if (dialogue && dialogue.meetingId !== stream.turns.meetingId) {
+    throw new Error(i18n.t("backend:ai.cancelled"));
+  }
+  stream.setPending(mode, requestId, opts.sources, opts.about, {
+    question: customQuestion, scope, parentId: dialogue?.subjectId,
+  });
   // A one-off scope is used up by this action (not by a click the running
   // stream will refuse).
   if (!config.contextScopeSticky && setting.kind !== "default" && !busy) {
@@ -56,6 +64,7 @@ export async function runUserAction(
   try {
     await generateAssist(mode, customQuestion, {
       requestId,
+      ...(dialogue ? { dialogue } : {}),
       scope,
       images: opts.images,
       ...(opts.sources ? { sources: opts.sources } : {}),
@@ -63,6 +72,7 @@ export async function runUserAction(
     });
   } catch (err) {
     const store = useStreamStore.getState();
+    if (stream.turns !== store.turns) throw err;
     store.clearPending(requestId);
     // The request failed after its stream started, and the backend's error event
     // didn't end it: don't leave the answer panel streaming forever.

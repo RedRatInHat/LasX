@@ -477,7 +477,14 @@ export async function generateAssist(
     );
   }
 
+  if (opts.dialogue) {
+    const { useStreamStore } = await import("../stores/streamStore");
+    if (opts.pastMeetingId || useStreamStore.getState().turns.meetingId !== opts.dialogue.meetingId) {
+      throw new Error((await import("../i18n")).default.t("backend:ai.cancelled"));
+    }
+  }
   return invoke("generate_assist", {
+    ...(opts.dialogue ? { dialogue: opts.dialogue } : {}),
     mode,
     customQuestion,
     transcriptSegments: JSON.stringify(segments),

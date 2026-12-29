@@ -121,3 +121,5 @@ While you browse history, the selected answer stays on screen as new answers arr
 - [AI Providers Guide](ai-providers.md): Compare all STT and LLM providers
 - [Using Context Intelligence (RAG)](rag-context.md): Advanced document loading
 - [Keyboard Shortcuts](keyboard-shortcuts.md): Full shortcut reference
+
+Open an answer in History to continue from it with Ask, Assist or What to say. Shorten and Follow-up use that answer alone. Selecting transcript lines starts a new subject. Auto-Answer follows the current conversation while you browse.
