@@ -96,6 +96,21 @@ export function autoAnswerRunning(): boolean {
   return !!ref && useStreamStore.getState().isRunning(ref.requestId);
 }
 
+/** The stop has to run now. Reserve its acknowledgement in the same queue
+ * as ordinary actions so a fast next press starts with the latest transcript. */
+const stopping = new WeakMap<Set<string>, string>();
+export function stopActiveAction(mode: string): Promise<boolean> | null {
+  const state = useStreamStore.getState();
+  const id = state.pendingRequestId ?? state.streamRequestId;
+  if (!id || state.currentMode !== mode || !state.isRunning(id) || stopping.get(state.settled) === id) return null;
+  stopping.set(state.settled, id);
+  const stopped = stopLiveRequest(id).finally(() => {
+    if (stopping.get(state.settled) === id) stopping.delete(state.settled);
+  });
+  void inTurn(() => stopped).catch(() => {});
+  return stopped;
+}
+
 /** The same, for a component: an automatic answer doesn't lock your actions. */
 export function useAutoAnswerRunning(): boolean {
   const requestId = useQuestionStore((s) => s.autoAnswer?.requestId);

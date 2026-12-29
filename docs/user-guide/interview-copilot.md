@@ -119,3 +119,5 @@ A question may not show up as a card, or it may run across several lines, or you
 - [AI Providers Guide](ai-providers.md): Compare all STT and LLM providers
 - [Using Context Intelligence (RAG)](rag-context.md): Advanced document loading
 - [Keyboard Shortcuts](keyboard-shortcuts.md): Full shortcut reference
+
+Press the same Assist shortcut again to stop a pending or streaming Assist answer. After a clarification, press once more to use the updated transcript. This works with the configured local and system-wide shortcuts. Holding the key does not repeat the action.

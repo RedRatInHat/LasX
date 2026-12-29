@@ -827,3 +827,49 @@ describe("on Wayland, through the desktop portal", () => {
     expect(bindCalls()).toEqual([]);
   });
 });
+
+it.each(["local", "global"])("toggles the same Assist request with the %s key and admits a fresh turn", async (kind) => {
+  const overlay = await mountWindow("overlay");
+  const { DEFAULT_ASSIST_SHORTCUT } = await import("../stores/configStore");
+  const { useTranscriptStore } = await import("../stores/transcriptStore");
+  act(() => overlay.setState({ activeMeeting: { id: "m" } as Meeting }));
+  await waitFor(() => expect(shortcuts.has(DEFAULT_ASSIST_SHORTCUT)).toBe(true));
+  const press = (held = false) => {
+    if (kind === "global") {
+      const key = shortcuts.get(DEFAULT_ASSIST_SHORTCUT)!;
+      if (!held) key({ state: "Released" });
+      key({ state: "Pressed" });
+    } else {
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " ", repeat: held }));
+    }
+  };
+  const segments = (words: string[]) => useTranscriptStore.setState({
+    segments: words.map((text, i) => ({
+      id: String(i), speaker: "Them", text, timestamp_ms: i, is_final: true, confidence: 1,
+    } as TranscriptSegment)),
+  });
+  const calls = (name: string) => invoked.filter(([cmd]) => cmd === name).map(([, args]) => args!);
+  await act(async () => { segments(["First question?"]); press(); press(true); });
+  await waitFor(() => expect(calls("generate_assist")).toHaveLength(1));
+  expect(calls("cancel_generation")).toHaveLength(0);
+  const first = calls("generate_assist")[0].requestId;
+  await act(async () => { press(); segments(["First question?", "Which version?"]); press(); });
+  await waitFor(() => expect(calls("generate_assist")).toHaveLength(2));
+  expect(calls("cancel_generation")).toEqual([{ meetingId: "m", requestId: first }]);
+  const next = calls("generate_assist")[1];
+  expect(next.requestId).not.toBe(first);
+  expect(JSON.parse(String(next.transcriptSegments)).map((row: {text: string}) => row.text))
+    .toEqual(["First question?", "Which version?"]);
+});
+
+it("the Assist key cannot cancel an unrelated answer", async () => {
+  const overlay = await mountWindow("overlay");
+  const { useStreamStore } = await import("../stores/streamStore");
+  act(() => overlay.setState({ activeMeeting: { id: "m" } as Meeting }));
+  await act(async () => {
+    useStreamStore.getState().setPending("AskQuestion", "other");
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " }));
+  });
+  expect(invoked.some(([cmd]) => cmd === "cancel_generation")).toBe(false);
+  expect(useStreamStore.getState().pendingRequestId).toBe("other");
+});

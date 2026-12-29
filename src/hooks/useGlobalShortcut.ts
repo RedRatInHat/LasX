@@ -6,7 +6,7 @@ import { useMeetingStore } from "../stores/meetingStore";
 import { useDemoStore } from "../demo/demoStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { isQuitPending } from "../lib/ipc";
-import { runYourAction } from "../lib/autoAnswer";
+import { runYourAction, stopActiveAction } from "../lib/autoAnswer";
 import { meetingIsStarting } from "../lib/meetingRuns";
 import { TOGGLE_SETTINGS_EVENT, isOverlayVisible, isWindowShown, meetingShortcutAction, showLauncherWindow, showMeetingOverlay, switchShortcutTarget } from "../lib/windows";
 import { endMeetingFromThisWindow } from "./useUpdater";
@@ -152,7 +152,13 @@ function pressStealth(): void {
 
 function pressAssist(): void {
   const visible = useAIActionsStore.getState().configs.actions["Assist"]?.visible !== false;
-  if (visible && !askAboutSelection("Assist")) runYourAction("Assist").catch(() => {});
+  if (!visible) return;
+  const stopped = stopActiveAction("Assist");
+  if (stopped) {
+    stopped.catch(() => showToast(i18n.t("common:genericError"), "error"));
+    return;
+  }
+  if (!askAboutSelection("Assist")) runYourAction("Assist").catch(() => {});
 }
 
 function pressCapture(): void {
@@ -177,9 +183,16 @@ function useSystemKey(id: GlobalActionId, key: string, active: boolean, onPress:
         // A stale registration (hot reload, a second window) goes first.
         await unregister(key).catch(() => {});
         if (cancelled) return;
+        // A held Assist shortcut must not alternate between run and stop.
+        const gate = id === "assistAnyApp" ? voiceNoteKeyGate() : null;
         await register(key, (event) => {
-          if (event.state === "Pressed") onPress(key);
-          else onRelease?.(key);
+          if (cancelled) return;
+          if (event.state === "Pressed") {
+            if (!gate || gate.press()) onPress(key);
+          } else {
+            gate?.release();
+            onRelease?.(key);
+          }
         });
         registered = true;
         // The meeting ended or the key changed while registering.
@@ -363,6 +376,7 @@ export function useGlobalShortcut() {
       e.preventDefault();
       // Holding the key must not start the action again and again.
       if (e.repeat) return;
+      if (mode === "Assist") return pressAssist();
       if (mode === "AskQuestion") {
         // Open/focus the Ask input instead of triggering generation directly
         window.dispatchEvent(new Event("nexq:toggle-ask-input"));
