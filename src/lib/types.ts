@@ -84,6 +84,8 @@ export interface TranscriptSegment {
    * Absent for providers without turn detection.
    */
   turn?: TurnSignal;
+  /** Detector evidence for these exact words, including accumulator flushes. */
+  detected_question?: string;
 }
 
 /** Mirrors `TurnSignal` in src-tauri/src/stt/provider.rs. */
@@ -1312,7 +1314,7 @@ export interface ResolvedScope {
   label: string;
 }
 
-export type QuestionDetectedEvent = DetectedQuestion & SpeechOwner;
+export type QuestionDetectedEvent = DetectedQuestion & SpeechOwner & { segment_id?: string; segment_text?: string };
 
 export interface AudioLevelEvent {
   source: AudioSource;

@@ -250,7 +250,7 @@ export function useSpeechRecognition() {
           updateInterimRef.current(finalSeg);
           // Broadcast to overlay window — it has its own Zustand store and needs events
           emit("transcript_final", { meeting_id: meetingId, segment: finalSeg }).catch(() => {});
-          pushTranscript(meetingId, transcript, speakerLabel, now, true).catch(() => {});
+          pushTranscript(meetingId, segId, transcript, speakerLabel, now, true).catch(() => {});
         } else {
           const speakerId = speakerLabel === "User" ? "you" : "them";
           const interimSeg = {

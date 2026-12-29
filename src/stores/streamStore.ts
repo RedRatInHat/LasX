@@ -219,7 +219,16 @@ export const useStreamStore = create<StreamState>((set, get) => ({
   },
 
   discardRequest: (requestId) => {
-    discarded.add(requestId);
+    if (get().isRunning(requestId)) discarded.add(requestId);
+    // An eager answer may finish before the provider retracts the question.
+    const state = get();
+    if (!state.responseHistory.some(row => row.id === requestId) &&
+        !state.pinnedResponses.some(row => row.id === requestId) && state.currentId !== requestId) return;
+    set({
+      responseHistory: state.responseHistory.filter(row => row.id !== requestId),
+      pinnedResponses: state.pinnedResponses.filter(row => row.id !== requestId),
+      ...(state.currentId === requestId ? { currentId: null, currentContent: "", _rawContent: "" } : {}),
+    });
   },
 
   setPhase: (phase) => set({ phase }),
@@ -290,7 +299,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     const now = Date.now();
     const started = state.requestStartedAt;
     const response: AIResponse = {
-      id: crypto.randomUUID(),
+      id: state.streamRequestId ?? crypto.randomUUID(),
       content,
       mode: state.currentMode!,
       timestamp: now,

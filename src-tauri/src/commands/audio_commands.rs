@@ -173,20 +173,33 @@ pub(super) fn publish_line(
     if !owner.current(&state) {
         return;
     }
-    if speaker == "Them" && (output.is_final || !output.text.is_empty()) {
-        let _ = owner.with_engine(&state, |engine| {
-            engine.note_them_line(id, &output.text, output.is_final);
-            if output.is_final {
-                engine.push_transcript(output.text.clone(), speaker.to_owned(), output.timestamp_ms, true);
-            }
+    let mut segment = accumulator_segment_json(id, speaker, output);
+    let remote = speaker == "Them" && (output.is_final || !output.text.is_empty());
+    if remote {
+        // Pair the detector result with exactly the words it scored. A
+        // separate IPC message could arrive behind a newer revision.
+        let hint = owner.with_engine(&state, |engine| {
+            engine.observe_remote_line(
+                id,
+                &output.text,
+                output.timestamp_ms,
+                output.is_final,
+                output.speaker_tag.as_deref(),
+            )
         });
-        if output.is_final {
-            if let Some(rt) = crate::live_runtime::global() {
-                rt.feed(&owner.meeting_id, speaker, &output.text, output.timestamp_ms);
-            }
+        if let Ok(Some(question)) = hint {
+            segment["detected_question"] = serde_json::Value::String(question);
         }
     }
-    publish_segment(app, owner, accumulator_segment_json(id, speaker, output), output.is_final);
+    publish_segment(app, owner, segment, output.is_final);
+    if !remote {
+        return;
+    }
+    if output.is_final {
+        if let Some(rt) = crate::live_runtime::global() {
+            rt.feed(&owner.meeting_id, speaker, &output.text, output.timestamp_ms);
+        }
+    }
 }
 
 fn accumulator_segment_json(id: &str, speaker: &str, output: &AccumulatorOutput) -> serde_json::Value {

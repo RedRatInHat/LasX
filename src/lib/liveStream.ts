@@ -1,3 +1,4 @@
+import { useQuestionStore } from "../stores/questionStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useStreamStore } from "../stores/streamStore";
 import { cancelGeneration } from "./ipc";
@@ -29,7 +30,11 @@ export function settleLiveRequest(id: string, outcome: Outcome) {
   const state = useStreamStore.getState();
   if (state.settled.has(id)) return;
   state.settled.add(id);
-  if (!state.isRunning(id)) return;
+  const answered = () => useStreamStore.getState().currentId === id;
+  if (!state.isRunning(id)) {
+    useQuestionStore.getState().settleRequest(id, false);
+    return;
+  }
   if (state.pendingRequestId === id) {
     state.clearPending(id);
   } else if (outcome.kind === "failed") {
@@ -37,6 +42,9 @@ export function settleLiveRequest(id: string, outcome: Outcome) {
   } else {
     if (outcome.kind === "cancelled") state.discardRequest(id);
     state.endStream(outcome.latencyMs);
+  }
+  if (state.settled === useStreamStore.getState().settled) {
+    useQuestionStore.getState().settleRequest(id, outcome.kind === "complete" && answered());
   }
 }
 

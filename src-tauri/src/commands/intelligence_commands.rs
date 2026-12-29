@@ -1763,6 +1763,7 @@ pub async fn set_context_window_seconds(
 #[command]
 pub async fn push_transcript(
     meeting_id: String,
+    segment_id: String,
     text: String,
     speaker: String,
     timestamp_ms: u64,
@@ -1771,28 +1772,22 @@ pub async fn push_transcript(
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), UserError> {
-    let intel = state
-        .intelligence
-        .as_ref()
-        .ok_or_else(UserError::not_ready)?;
-
-    let mut engine = intel
-        .lock()
-        .map_err(|_| UserError::busy())?;
-
     let owner = crate::state::SpeechOwner::browser(meeting_id);
-    if !owner.current(&state) {
-        return Err(UserError::new("ai.cancelled"));
-    }
-    // Clone text and speaker before they are moved into push_transcript
-    let text_clone = text.clone();
-    let speaker_clone = speaker.clone();
-
-    let questions = engine.push_tagged_transcript(text, speaker, timestamp_ms, is_final, speaker_tag.as_deref());
-
-    // Emit question detected events (with `speaker_tag` when the line had one)
+    let questions = owner.with_engine(&state, |engine| {
+        engine.observe_line(
+            Some(&segment_id),
+            &text,
+            &speaker,
+            timestamp_ms,
+            is_final,
+            speaker_tag.as_deref(),
+        )
+    })?;
     for q in questions {
-        let _ = app_handle.emit("question_detected", owner.event(q));
+        let mut event = serde_json::json!(q);
+        event["segment_id"] = serde_json::json!(segment_id);
+        event["segment_text"] = serde_json::json!(text);
+        let _ = app_handle.emit("question_detected", owner.event(event));
     }
 
     // Feed transcript to RAG indexer if enabled
@@ -1801,14 +1796,14 @@ pub async fn push_transcript(
             if let Ok(mut rag_mgr) = rag_arc.lock() {
                 if rag_mgr.config().enabled && rag_mgr.config().include_transcript {
                     if let Some(indexer) = rag_mgr.transcript_indexer_mut() {
-                        indexer.push_segment(&text_clone, &speaker_clone, timestamp_ms);
+                        indexer.push_segment(&text, &speaker, timestamp_ms);
                     }
                 }
             }
         }
         // Live notes and the brief take the same final line (two channel sends, never blocking).
         if let Some(rt) = crate::live_runtime::global() {
-            rt.feed(&owner.meeting_id, &speaker_clone, &text_clone, timestamp_ms);
+            rt.feed(&owner.meeting_id, &speaker, &text, timestamp_ms);
         }
     }
 

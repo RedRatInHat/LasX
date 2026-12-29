@@ -1,3 +1,5 @@
+import { inTurn } from "../lib/autoAnswer";
+import { settleLiveRequest } from "../lib/liveStream";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -105,6 +107,8 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
     // The quiet wait doesn't answer it a second time.
     await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS * 3); });
     expect(runUserAction).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Answered")).toBeNull();
+    finishAnswer();
     expect(screen.getByText("Answered")).toBeTruthy();
   });
 
@@ -172,7 +176,9 @@ describe("Auto-Answer with the provider's turn signals (Cartesia, Deepgram Flux)
     answersRunUntilStopped();
     useQuestionStore.getState().addQuestion(
       { text: "Which database did you pick?", confidence: 1, timestamp_ms: 1, source: "Them" }, "them_old");
-    useQuestionStore.getState().markAssisted(0);
+    const card = useQuestionStore.getState().questions[0];
+    useQuestionStore.getState().beginAnswer(card, card.segmentId, "earlier");
+    useQuestionStore.getState().settleRequest("earlier", true);
     useQuestionStore.getState().holdBack("them_old", "Which database did you pick?");
     render(<QuestionDetector />);
     send(turnLine("What would you do first?", "end"));
@@ -310,7 +316,7 @@ describe("QuestionPanel", () => {
     expect(runUserAction).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Get AI assistance for this question" }));
-    expect(runUserAction).toHaveBeenCalledWith("Assist", "What would you do first?", { sources: expect.objectContaining({ library: true }) });
+    expect(runUserAction).toHaveBeenCalledWith("Assist", "What would you do first?", { requestId: expect.any(String), sources: expect.objectContaining({ library: true }) });
   });
 
   it("shows nothing and answers nothing with detection off", () => {
@@ -336,6 +342,7 @@ describe("QuestionPanel coming back (layout switch, Settings)", () => {
     act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS));
     expect(runUserAction).toHaveBeenCalledTimes(1);
 
+    finishAnswer();
     unmount();
     render(<QuestionPanel />);
     act(() => vi.advanceTimersByTime(AUTO_TRIGGER_DELAY_MS * 3));
@@ -499,7 +506,7 @@ describe("Personal sources and automatic answers", () => {
     fireEvent.click(screen.getByText(/Which database did you pick\?/));
     await settle();
     expect(vi.mocked(runUserAction)).toHaveBeenCalledWith(
-      "Assist", "Which database did you pick?", { sources: { library: true, tools: true } },
+      "Assist", "Which database did you pick?", { requestId: expect.any(String), sources: { library: true, tools: true } },
     );
   });
 });
@@ -583,6 +590,86 @@ describe("who asked", () => {
     render(<QuestionDetector />);
     send(line);
     await settle();
+    finishAnswer();
     expect(useQuestionStore.getState().questions[0]).toMatchObject({ speakerKey: "them:S1", assisted: true });
+  });
+});
+
+/** The mocked IPC acceptance deliberately comes before the first stream token. */
+function finishAnswer(index = 0) {
+  const requestId = requestOf(index)!;
+  const stream = useStreamStore.getState;
+  act(() => {
+    stream().startStream("Assist", "model", "provider", { requestId });
+    stream().appendToken("An answer");
+    settleLiveRequest(requestId, { kind: "complete", latencyMs: 5 });
+  });
+}
+
+describe("ordering of live speech, corrections and answer events", () => {
+  function start() {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    useTranscriptStore.setState({ segments: [] });
+    render(<QuestionDetector />);
+  }
+
+  it("withdraws a completed speculative answer and its pin when speech resumes", async () => {
+    start();
+    send(turnLine("Which type?", "eager_end"));
+    await settle();
+    finishAnswer();
+    const stream = useStreamStore.getState;
+    expect(stream().responseHistory).toHaveLength(1);
+    act(() => stream().pinResponse(stream().responseHistory[0].id));
+    send(turnLine("Which type?", "resumed"));
+    await settle();
+    expect(stream().responseHistory).toEqual([]);
+    expect(stream().pinnedResponses).toEqual([]);
+    expect(stream().currentId).toBeNull();
+    expect(screen.queryByText("Answered")).toBeNull();
+  });
+
+  it("replaces a final revision once and ignores duplicate deliveries and a stale replay", async () => {
+    start();
+    send(turnLine("How does C work?", "end"));
+    await settle();
+    finishAnswer();
+    for (let i = 0; i < 8; i++) send(turnLine("How does C++ work?", "end"));
+    await settle();
+    finishAnswer(1);
+    send(turnLine("How does C work?", "end"));
+    await settle();
+    expect(askedFor()).toEqual(["How does C work?", "How does C++ work?"]);
+    expect(useStreamStore.getState().responseHistory.map(a => a.id)).toEqual([requestOf(1)]);
+    expect(useQuestionStore.getState().questions[0].text).toBe("How does C++ work?");
+  });
+
+  it("a timer that fired while queued is superseded by more speech", async () => {
+    start();
+    let release!: () => void;
+    const busy = inTurn(() => new Promise<void>(resolve => { release = resolve; }));
+    send(seg("What is it?"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    send({ ...seg("What is it?"), pending_text: "and" });
+    release();
+    await busy;
+    await settle();
+    expect(runUserAction).not.toHaveBeenCalled();
+    send(seg("What is it and why?"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS); });
+    expect(askedFor()).toEqual(["What is it and why?"]);
+  });
+
+  it("a rejected generation can never mark a newer card answered", async () => {
+    start();
+    send(turnLine("What is X?", "end"));
+    await settle();
+    send(turnLine("What is Y?", "end"));
+    await settle();
+    act(() => useQuestionStore.getState().settleRequest(requestOf(0)!, true));
+    expect(useQuestionStore.getState().questions[0]).toMatchObject({
+      text: "What is Y?", pendingId: requestOf(1), assisted: false,
+    });
   });
 });

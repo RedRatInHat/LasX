@@ -119,3 +119,5 @@ A question may not show up as a card, or it may run across several lines, or you
 - [AI Providers Guide](ai-providers.md): Compare all STT and LLM providers
 - [Using Context Intelligence (RAG)](rag-context.md): Advanced document loading
 - [Keyboard Shortcuts](keyboard-shortcuts.md): Full shortcut reference
+
+A clock on the question card means that an answer is pending. The check appears only after a non-empty answer finishes. If speech recognition revises a question, the obsolete automatic answer is withdrawn. A manual request keeps priority.

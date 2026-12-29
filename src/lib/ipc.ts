@@ -517,13 +517,14 @@ export async function setContextWindowSeconds(seconds: number): Promise<void> {
 
 export async function pushTranscript(
   meetingId: string,
+  segmentId: string,
   text: string,
   speaker: string,
   timestampMs: number,
   isFinal: boolean,
   speakerTag?: string
 ): Promise<void> {
-  return invoke("push_transcript", { meetingId, text, speaker, timestampMs, isFinal, ...(speakerTag ? { speakerTag } : {}) });
+  return invoke("push_transcript", { meetingId, segmentId, text, speaker, timestampMs, isFinal, ...(speakerTag ? { speakerTag } : {}) });
 }
 
 // == IPC: Action Configs ==

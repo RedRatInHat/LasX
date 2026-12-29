@@ -24,11 +24,8 @@ export function isRefused(err: unknown): boolean {
   return isBackendCode(err, "ai.generationRunning");
 }
 
-/** The same words, whatever the punctuation or case ("…first" and "…first?"). */
-export function sameQuestion(a: string | null | undefined, b: string | null | undefined): boolean {
-  const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  return a != null && b != null && words(a) === words(b);
-}
+import { sameQuestion } from "../stores/questionStore";
+export { sameQuestion } from "../stores/questionStore";
 
 export type TurnStep =
   /** Answer `question` now; first stop the line's early answer when `replaces`. */
@@ -84,8 +81,8 @@ export function answerRunning(): boolean {
  */
 export async function stopAutoAnswer(ref: AutoAnswerRef): Promise<void> {
   const stream = useStreamStore.getState();
-  if (!stream.isRunning(ref.requestId)) return;
   stream.discardRequest(ref.requestId);
+  if (!stream.isRunning(ref.requestId)) return;
   await stopLiveRequest(ref.requestId);
   await Promise.race([ref.done, new Promise((resolve) => setTimeout(resolve, RELEASE_WAIT_MS))]);
 }
@@ -107,7 +104,7 @@ export async function makeWayForYou(): Promise<void> {
   const store = useQuestionStore.getState();
   const ref = store.autoAnswer;
   if (!ref || !useStreamStore.getState().isRunning(ref.requestId)) return;
-  store.setAutoAnswer(null);
+  store.releaseAnswer(ref);
   // Its answer is dropped, so the question goes back to a card to click.
   store.holdBack(ref.segmentId, ref.question);
   logAutoAnswer("stoppedForYou");
@@ -119,7 +116,7 @@ export async function makeWayForYou(): Promise<void> {
  * stops for it; an answer you asked for earlier doesn't, so this one is refused.
  * Settles with your answer, without holding up the Auto-Answer steps meanwhile.
  */
-export function runYourAction(mode: string, question?: string, images?: ImageAttachment[], about?: SelectionAbout): Promise<void> {
+export function runYourAction(mode: string, question?: string, images?: ImageAttachment[], about?: SelectionAbout, requestId?: string): Promise<void> {
   let answer: Promise<void> = Promise.resolve();
   // The pills as they are when you ask: a flip while this answer streams is for the next one.
   const sources = requestToggles();
@@ -129,6 +126,7 @@ export function runYourAction(mode: string, question?: string, images?: ImageAtt
     if (autoAnswerRunning()) await makeWayForYou();
     if (owner !== useMeetingStore.getState().activeMeeting?.id || ledger !== useStreamStore.getState().settled) return;
     const opts = {
+      ...(requestId ? { requestId } : {}),
       ...(images && images.length > 0 ? { images } : {}),
       ...(sources ? { sources } : {}),
       ...(about ? { about } : {}),
