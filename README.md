@@ -1,6 +1,4 @@
-<img align="left" src="public/lasx.svg" width="42" height="42" alt="">
-
-# LasX
+# <img src="public/lasx.svg" width="40" height="40" align="top" alt=""> LasX
 
 **A desktop meeting assistant by [RedRatInHat](https://github.com/RedRatInHat).** Follow both sides of a call, ask about a document or a screen selection, and decide whether an agent can read or change files.
 
