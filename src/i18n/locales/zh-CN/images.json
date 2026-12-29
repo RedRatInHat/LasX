@@ -7,6 +7,7 @@
   "wrongType": "只能附加 PNG、JPEG、GIF 和 WebP 图片",
   "tooLarge": "图片太大。请粘贴较小的区域。",
   "ask": {
+    "history": "来自历史记录",
     "attachPlaceholder": "提问或粘贴截图",
     "placeholder": "询问有关会议的问题…",
     "readFailed": "无法读取图片",

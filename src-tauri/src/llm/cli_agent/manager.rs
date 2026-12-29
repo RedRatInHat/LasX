@@ -902,7 +902,7 @@ impl AgentSessionManager {
         on_delta: OnDelta,
         cancel: Arc<CancelToken>,
     ) -> Result<TurnResult, AgentError> {
-        self.ask_with_images(key, prompt, &[], on_delta, cancel).await
+        self.ask_with_images(key, prompt, &[], None, on_delta, cancel).await
     }
 
     /// [`AgentSessionManager::ask`] with `images` sent along with `prompt`.
@@ -911,6 +911,7 @@ impl AgentSessionManager {
         key: &SessionKey,
         prompt: &str,
         images: &[ImageAttachment],
+        recipient: Option<CliAgentKind>,
         on_delta: OnDelta,
         cancel: Arc<CancelToken>,
     ) -> Result<TurnResult, AgentError> {
@@ -921,6 +922,14 @@ impl AgentSessionManager {
             })?;
             if entry.draining {
                 return Err(AgentError::Crashed("this session is restarting; try again in a moment".into()));
+            }
+            // Check the actual target while borrowing the very handle that
+            // receives the bytes. A provider switch may replace it mid-request.
+            if !images.is_empty() && (recipient != Some(entry.kind) || entry.kind != self.settings.active()) {
+                return Err(AgentError::Cli(
+                    AgentErrorKind::Other,
+                    "The image provider changed. Please ask again.".into(),
+                ));
             }
             entry.in_flight += 1;
             entry.last_used = Instant::now();
@@ -1881,6 +1890,20 @@ mod tests {
                 (CliAgentKind::OpenCode, false)
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn a_replacement_handle_cannot_receive_an_earlier_providers_image() {
+        let (mgr, _, _) = setup();
+        let k = key(SessionScope::Live("meeting".into()), Tier::Fast);
+        mgr.ensure(&k, init(&[])).await.unwrap();
+        let original = mgr.settings().active();
+        assert!(mgr.settings().set_active(CliAgentKind::OpenCode));
+        mgr.ensure(&k, init(&[])).await.unwrap();
+        let images = [ImageAttachment { media_type: "image/png".into(), data: "AAAA".into() }];
+        let r = mgr.ask_with_images(&k, "q", &images, Some(original), no_delta(), Arc::new(CancelToken::new())).await;
+        assert!(matches!(r, Err(AgentError::Cli(_, message)) if message.contains("provider changed")));
+        assert_eq!(mgr.turns(&k), 0);
     }
 
     #[tokio::test]

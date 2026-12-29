@@ -357,15 +357,17 @@ export interface StreamSource {
   url: string;
 }
 
-/** In-memory context of a live request. Do not put prompts or image bytes here. */
 /** Visible, completed exchanges. Newest first, never persisted with the meeting. */
 export interface LiveDialogue {
   meetingId: string;
   subjectId?: string;
-  turns: Array<{ requestId: string; question?: string; answer: string }>;
+  imageProvider?: string;
+  turns: Array<{ requestId: string; question?: string; answer: string; hadImages?: boolean }>;
 }
 
+/** Only the in-memory history owns attachments. Never serialize this with a meeting. */
 export interface LiveTurnOrigin {
+  snapshot?: { provider: string; images: ImageAttachment[] };
   meetingId?: string;
   question?: string;
   parentId?: string;

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { ImageAttachment } from "../lib/types";
 import {
@@ -14,6 +14,8 @@ import {
 } from "../lib/imageAttachments";
 import { showToast } from "../stores/toastStore";
 import { useConfigStore } from "../stores/configStore";
+import { useMeetingStore } from "../stores/meetingStore";
+import { selectLiveHistory, type LiveHistory } from "../lib/liveDialogue";
 import i18n, { useT } from "../i18n";
 import { Tooltip } from "../ui";
 
@@ -27,17 +29,34 @@ export function askPlaceholder(canAttach: boolean): string {
 
 /**
  * Images pasted (Ctrl+V) into an Ask box. A paste that carries text, or no
- * image, is left alone, so plain text pastes as usual. Only the Claude
- * (subscription) provider can read images: with another one a pasted image is
- * refused with a hint instead of being attached and failing on send.
+ * image, is left alone, so plain text pastes as usual. Unsupported providers
+ * and text-only models get a hint before anything is sent.
  */
-export function useAskImages() {
+export function useAskImages(visible = false, hasText = false, locked = false) {
   const t = useT("images");
   const [images, setImages] = useState<ImageAttachment[]>([]);
+  const [preparing, setPreparing] = useState(0);
+  const generation = useRef(0);
   // A request with these images is on its way: they aren't shown meanwhile.
   const [sending, setSending] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const canAttach = useConfigStore((s) => canAttachImages(s));
+  const provider = useConfigStore((s) => s.llmProvider);
+  const meetingId = useMeetingStore((s) => s.activeMeeting?.id);
+  // A draft owns one selection, even while another answer changes the panel.
+  // Closing an empty composer releases it. A failed send retains the selection.
+  const [history, setHistory] = useState<LiveHistory>();
+  const [omitted, setOmitted] = useState<number[] | null>(null);
+  useLayoutEffect(() => {
+    if (visible && !locked && !sending && !history) setHistory(selectLiveHistory("AskQuestion"));
+    if (!visible && !sending && !hasText && !images.length && !preparing) {
+      setHistory(undefined);
+      setOmitted(null);
+    }
+  }, [visible, locked, history, sending, hasText, images.length, preparing]);
+  const previous = canAttach && !preparing && !images.length && history?.meetingId === meetingId
+    && history?.snapshot?.provider === provider ? history.snapshot.images : undefined;
+  const kept = previous && omitted ? previous.filter((_, i) => !omitted.includes(i)) : previous;
   // Selected as plain strings: an object built per call would never compare equal.
   const noteText = useConfigStore((s) => imageNote(s)?.text ?? "");
   const noteTone = useConfigStore((s) => imageNote(s)?.tone ?? "info");
@@ -69,8 +88,13 @@ export function useAskImages() {
       accepted.push(file);
     }
     if (accepted.length === 0) return false;
+    // Never send a previous frame while the new one is still being decoded.
+    const draft = generation.current;
+    setPreparing((n) => n + 1);
     void (async () => {
       const prepared = await Promise.allSettled(accepted.map(prepareImage));
+      if (draft !== generation.current) return;
+      setPreparing((n) => n - 1);
       const added: ImageAttachment[] = [];
       for (const result of prepared) {
         if (result.status === "fulfilled") {
@@ -81,6 +105,8 @@ export function useAskImages() {
         }
       }
       if (added.length > 0) {
+        // Removing the new file later must not silently bring the old one back.
+        setOmitted(Array.from({ length: MAX_IMAGES }, (_, i) => i));
         setImages((prev) => [...prev, ...added]);
         setAnnouncement(t("ask.attached", { count: count.current, max: MAX_IMAGES }));
       }
@@ -101,17 +127,27 @@ export function useAskImages() {
   );
 
   const remove = useCallback((index: number) => {
+    if (previous && kept?.[index]) {
+      const slot = previous.indexOf(kept[index]);
+      setOmitted((old) => [...(old ?? []), slot]);
+      setAnnouncement(t("ask.removed"));
+      return;
+    }
     // One slot back; images still being prepared keep theirs.
     count.current = Math.max(0, count.current - 1);
     setImages((prev) => prev.filter((_, i) => i !== index));
     setAnnouncement(t("ask.removed"));
-  }, [t]);
+  }, [t, previous, kept]);
 
   /**
    * Drops the images that were just sent (by identity) and frees their slots;
    * one attached while the request was on its way stays.
    */
   const removeSent = useCallback((sent: ImageAttachment[]) => {
+    // Only this successfully submitted draft is consumed. A queued file
+    // belongs to the next draft, bound when its composer actually opens.
+    setHistory(undefined);
+    setOmitted(null);
     if (sent.length === 0) return;
     count.current = Math.max(0, count.current - sent.length);
     setImages((prev) => prev.filter((image) => !sent.includes(image)));
@@ -120,11 +156,20 @@ export function useAskImages() {
 
   const clear = useCallback(() => {
     count.current = 0;
+    generation.current++;
+    setHistory(undefined);
+    setSending(false);
+    setPreparing(0);
+    setOmitted(null);
     setImages([]);
     setAnnouncement("");
   }, []);
 
-  return { images, sending, setSending, canAttach, note: noteText ? { text: noteText, tone: noteTone } : null, announcement, onPaste, attach, remove, removeSent, clear };
+  return {
+    history, images: kept ?? images, fromHistory: !!kept?.length, preparing: preparing > 0,
+    sending, setSending, canAttach, note: noteText ? { text: noteText, tone: noteTone } : null,
+    announcement, onPaste, attach, remove, removeSent, clear,
+  };
 }
 
 /**
@@ -133,11 +178,13 @@ export function useAskImages() {
  */
 export function AskImageChips({
   images,
+  fromHistory = false,
   onRemove,
   announcement = "",
   note = null,
 }: {
   images: ImageAttachment[];
+  fromHistory?: boolean;
   onRemove: (index: number) => void;
   announcement?: string;
   note?: { text: string; tone: "warning" | "info" } | null;
@@ -153,6 +200,7 @@ export function AskImageChips({
       )}
       {images.length > 0 && (
         <div role="group" className="flex flex-wrap items-center gap-1.5" aria-label={t("ask.group")}>
+          {fromHistory && <span className="text-meta text-info">{t("ask.history")}</span>}
           {images.map((image, i) => (
             <div key={i} className="relative h-8 w-12 overflow-hidden rounded-md border border-border/30 bg-black/20">
               <img src={previewSrc(image)} alt={t("ask.imageN", { n: i + 1 })} className="h-full w-full object-cover" />

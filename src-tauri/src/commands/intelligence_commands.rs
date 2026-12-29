@@ -651,6 +651,7 @@ pub(crate) struct SessionAssist<'a> {
     pub cancel: Arc<CancelToken>,
     /// Images pasted into Ask, sent with the question.
     pub images: &'a [ImageAttachment],
+    pub image_recipient: Option<crate::llm::cli_agent::CliAgentKind>,
     /// What the sources note tells a with-sources session this answer may use
     /// (all off when the pills are not known, as for Shorten and FollowUp).
     pub sources: Option<SourceToggles>,
@@ -930,6 +931,7 @@ pub(crate) async fn session_assist(state: &AppState, app: &AppHandle, req: Sessi
         make_on_delta,
         cancel.clone(),
         req.images,
+        req.image_recipient,
     )
     .await;
 
@@ -1200,9 +1202,11 @@ pub async fn generate_assist(
     let request_id = request_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
     let (scope, epoch) = request_scope(&state, past_meeting_id.as_deref());
+    // Hold the recipient through async setup, retries and session replacement.
+    let image_recipient = (!images.is_empty()).then(|| state.cli_settings.active());
     let dialogue = match dialogue {
         Some(history) => {
-            let text = history.render(&mode, live_owner(&scope))?;
+            let text = history.render(&mode, live_owner(&scope), image_recipient.filter(|_| !has_selection))?;
             if has_selection { String::new() } else { text }
         }
         None => String::new(),
@@ -1347,6 +1351,7 @@ pub async fn generate_assist(
             },
             cancel: cancel_token.clone(),
             images: &images,
+            image_recipient,
             sources: Some(plan_toggles(&plan)),
             workspace: Some(&scoped),
         };

@@ -139,7 +139,10 @@ export function ModeButtons() {
   );
 
   const {
+    history: askHistory,
     images: askImages,
+    fromHistory,
+    preparing: preparingImage,
     sending: askSending,
     setSending: setAskSending,
     canAttach: canAttachImage,
@@ -150,7 +153,7 @@ export function ModeButtons() {
     remove: removeAskImage,
     removeSent: removeSentImages,
     clear: clearAskImages,
-  } = useAskImages();
+  } = useAskImages(askInputVisible, !!askInputText, locked);
 
   // The overlay stays mounted between meetings: each meeting starts with an
   // empty Ask box (no leftover text or screenshots from the last one).
@@ -246,9 +249,8 @@ export function ModeButtons() {
   };
 
   const handleAskSubmit = useCallback(() => {
-    if (locked) return;
-    // A screenshot taken while this request is on its way is not part of it.
-    const carried = askSending ? [] : askImages;
+    if (locked || askSending || preparingImage || (fromHistory && !askInputText.trim())) return;
+    const carried = askImages;
     // The model may have changed since the image was attached: say so before sending, not after.
     const refusal = carried.length > 0 ? imageRefusal(useConfigStore.getState()) : null;
     if (refusal) {
@@ -258,16 +260,17 @@ export function ModeButtons() {
     const sent = sendAsk({
       typed: askInputText,
       images: carried,
+      draft: askHistory ? { history: askHistory, fromHistory } : undefined,
       fallbackError: t("modeButtons.sendFailed"),
       onSending: setAskSending,
-      onSent: () => removeSentImages(carried),
+      onSent: () => removeSentImages(fromHistory ? [] : carried),
       // A failed send keeps the typed text and the images, to send again.
       onFailed: (typed) => setAskInputText((current) => current || typed),
     });
     if (!sent) return;
     setAskInputText("");
     setAskInputVisible(false);
-  }, [askInputText, askImages, askSending, locked, removeSentImages, setAskSending, t]);
+  }, [askInputText, askHistory, askImages, askSending, fromHistory, preparingImage, locked, removeSentImages, setAskSending, t]);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -323,7 +326,7 @@ export function ModeButtons() {
             }
           }}
         >
-          <AskImageChips images={askSending ? [] : askImages} onRemove={removeAskImage} announcement={askAnnouncement} note={askImageNote} />
+          <AskImageChips images={askSending ? [] : askImages} fromHistory={fromHistory} onRemove={removeAskImage} announcement={askAnnouncement} note={askImageNote} />
           {/* Wraps in a narrow panel: the buttons drop under the box instead of squeezing it to a few letters. */}
           <div className="flex flex-wrap items-center gap-1.5">
           <textarea
@@ -381,7 +384,7 @@ export function ModeButtons() {
           <Tooltip content={<ActionTip name={t("modeButtons.send")} shortcut="Enter" help={t("modeButtons.help.send")} />}>
             <button
               onClick={handleAskSubmit}
-              disabled={!askInputText.trim() && (askImages.length === 0 || askSending)}
+              disabled={preparingImage || askSending || (!askInputText.trim() && (askImages.length === 0 || fromHistory))}
               className="rounded-md p-1 text-info/60 hover:bg-info/10 hover:text-info disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
               aria-label={t("modeButtons.send")}
             >

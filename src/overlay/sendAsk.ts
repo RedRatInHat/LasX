@@ -1,3 +1,5 @@
+import { useStreamStore } from "../stores/streamStore";
+import type { AskDraft } from "../lib/liveDialogue";
 import { runYourAction } from "../lib/autoAnswer";
 import type { ImageAttachment } from "../lib/types";
 import { showToast } from "../stores/toastStore";
@@ -20,6 +22,7 @@ interface SendAskOptions {
   /** What was typed in the Ask box. */
   typed: string;
   images: ImageAttachment[];
+  draft?: AskDraft;
   /** Toast text when the send fails without a message of its own. */
   fallbackError: string;
   /** The request is on its way (true) or finished either way (false). */
@@ -35,19 +38,25 @@ interface SendAskOptions {
  * images, a question that makes the image the task. Shared by both Ask boxes.
  * Returns false when there is nothing to send.
  */
-export function sendAsk({ typed, images, fallbackError, onSending, onSent, onFailed }: SendAskOptions): boolean {
+export function sendAsk({ typed, images, draft, fallbackError, onSending, onSent, onFailed }: SendAskOptions): boolean {
+  if (draft?.fromHistory && !typed.trim()) return false;
+  const turns = useStreamStore.getState().turns;
+  const current = () => useStreamStore.getState().turns === turns;
   const text = typed.trim() || (images.length > 0 ? DEFAULT_IMAGE_QUESTION : "");
   if (!text) return false;
   const withImages = images.length > 0;
   onSending?.(true);
-  runYourAction("AskQuestion", text, images)
+  const answer = draft ? runYourAction("AskQuestion", text, images, undefined, draft)
+    : runYourAction("AskQuestion", text, images);
+  answer
     .then(
-      () => onSent?.(),
+      () => { if (current()) onSent?.(); },
       (err) => {
+        if (!current()) return;
         showToast(askErrorMessage(err, withImages, fallbackError), "error");
         onFailed?.(typed);
       },
     )
-    .finally(() => onSending?.(false));
+    .finally(() => { if (current()) onSending?.(false); });
   return true;
 }

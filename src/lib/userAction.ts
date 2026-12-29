@@ -4,12 +4,13 @@
 // Background generations (summary, action items, bookmarks) call
 // generateAssist directly and never carry a scope.
 
-import { selectLiveHistory } from "./liveDialogue";
+import { canAttachImages } from "./imageAttachments";
+import { selectLiveHistory, usesDisplayedContext, type LiveHistory } from "./liveDialogue";
 import { generateAssist } from "./ipc";
 import { resolveScope, DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { actionNameForMode } from "./actionNames";
 import i18n from "../i18n";
-import type { LiveDialogue, ImageAttachment, SelectionAbout, SourceToggles } from "./types";
+import type { ImageAttachment, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
@@ -30,7 +31,8 @@ export async function runUserAction(
   opts: {
     requestId?: string;
     images?: ImageAttachment[];
-    history?: LiveDialogue;
+    history?: LiveHistory;
+    fromHistory?: boolean;
     /**
      * The Notes / Tools pills when the user asks. Only an answer the user asked
      * for passes this; an automatic answer (Auto-Answer) never does.
@@ -48,12 +50,25 @@ export async function runUserAction(
   // Another action is already on its way: the backend will refuse this one.
   const busy = stream.isStreaming || stream.phase === "sending";
 
-  const dialogue = opts.history ?? selectLiveHistory(mode, !!opts.requestId, !!opts.about);
-  if (dialogue && dialogue.meetingId !== stream.turns.meetingId) {
+  const history = opts.history ?? selectLiveHistory(mode, !!opts.requestId, !!opts.about);
+  const provider = config.llmProvider;
+  const prior = history?.snapshot;
+  const dialogue = history && {
+    meetingId: history.meetingId, turns: history.turns, subjectId: history.subjectId,
+    ...(opts.fromHistory ? { imageProvider: provider } : {}),
+  };
+  if ((history && history.meetingId !== stream.turns.meetingId) ||
+      (opts.fromHistory && (!prior || prior.provider !== provider || !canAttachImages(config) ||
+        !dialogue?.turns[0]?.hadImages || !opts.images?.length ||
+        !opts.images.every(image => prior.images.includes(image))))) {
     throw new Error(i18n.t("backend:ai.cancelled"));
   }
+  // A text-only transformation can keep the evidence for a later question.
+  const snapshot = opts.images?.length
+    ? { provider, images: opts.images.map(image => ({ ...image })) }
+    : mode !== "AskQuestion" && usesDisplayedContext(mode) ? prior : undefined;
   stream.setPending(mode, requestId, opts.sources, opts.about, {
-    question: customQuestion, scope, parentId: dialogue?.subjectId,
+    question: customQuestion, scope, parentId: dialogue?.subjectId, snapshot,
   });
   // A one-off scope is used up by this action (not by a click the running
   // stream will refuse).

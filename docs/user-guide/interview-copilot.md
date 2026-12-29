@@ -123,3 +123,5 @@ While you browse history, the selected answer stays on screen as new answers arr
 - [Keyboard Shortcuts](keyboard-shortcuts.md): Full shortcut reference
 
 Open an answer in History to continue from it with Ask, Assist or What to say. Shorten and Follow-up use that answer alone. Selecting transcript lines starts a new subject. Auto-Answer follows the current conversation while you browse.
+
+During a live meeting, an answer can keep its images in memory. On the same image-capable provider, Say, Shorten and Follow-up reuse them. Ask shows the previous images before sending. Remove a thumbnail to omit it from this question, or paste a new image to replace the old ones. Ask needs a question when reusing a picture. Auto-Answer never attaches an earlier frame. Ending the meeting clears this history.

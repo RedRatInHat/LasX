@@ -875,6 +875,7 @@ pub async fn ask_meeting_session(
     make_on_delta: impl Fn() -> OnDelta,
     cancel: Arc<CancelToken>,
     images: &[ImageAttachment],
+    image_recipient: Option<CliAgentKind>,
 ) -> Result<TurnResult, AskFailure> {
     let mut compose = Some(compose);
     let mut on_sent = Some(on_sent);
@@ -936,7 +937,7 @@ pub async fn ask_meeting_session(
                 })
             };
             let result = manager
-                .ask_with_images(key, &text, images, on_delta, cancel.clone())
+                .ask_with_images(key, &text, images, image_recipient, on_delta, cancel.clone())
                 .await;
             // An image Claude refused (too big, unreadable) is not in a usable
             // history: roll the request back like an undelivered one.
@@ -1782,6 +1783,7 @@ mod tests {
             },
             Arc::new(CancelToken::new()),
             &[],
+            None,
         )
         .await
     }
@@ -1813,6 +1815,7 @@ mod tests {
             || Box::new(|_: &str| {}),
             Arc::new(CancelToken::new()),
             &images,
+            Some(CliAgentKind::Claude),
         )
         .await
         .unwrap();
@@ -2147,6 +2150,7 @@ mod tests {
             || Box::new(|_: &str| {}),
             Arc::new(CancelToken::new()),
             &images,
+            Some(CliAgentKind::Claude),
         )
         .await
         .unwrap_err();
@@ -2188,6 +2192,7 @@ mod tests {
             || Box::new(|_: &str| {}),
             cancel,
             &[],
+            None,
         )
         .await
         .unwrap_err();

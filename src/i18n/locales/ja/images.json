@@ -7,6 +7,7 @@
   "wrongType": "添付できるのは、PNG、JPEG、GIF、WebPの画像のみです",
   "tooLarge": "画像が大きすぎます。範囲を小さくして貼り付けてください。",
   "ask": {
+    "history": "履歴から",
     "attachPlaceholder": "質問するか、スクリーンショットを貼り付け",
     "placeholder": "会議について質問…",
     "readFailed": "画像を読み取れませんでした",

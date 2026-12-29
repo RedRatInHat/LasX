@@ -9,6 +9,7 @@
   "wrongType": "Seules les images PNG, JPEG, GIF et WebP peuvent être jointes",
   "tooLarge": "Cette image est trop grande. Collez une zone plus petite.",
   "ask": {
+    "history": "Depuis l’historique",
     "attachPlaceholder": "Posez une question ou collez une capture d'écran",
     "placeholder": "Posez une question sur la réunion…",
     "readFailed": "Impossible de lire l'image",

@@ -58,7 +58,8 @@ export class MeetingTurns {
     while (id && rows.length < 4) {
       const answer = this.answers.get(id);
       if (!answer || this.discarded.has(id) || answer.origin?.meetingId !== this.meetingId) break;
-      rows.push({ requestId: id, question: answer.origin?.question, answer: answer.content });
+      rows.push({ requestId: id, question: answer.origin?.question, answer: answer.content,
+        ...(answer.origin?.snapshot ? { hadImages: true } : {}) });
       if (onlyHead) break;
       id = answer.origin?.parentId;
     }

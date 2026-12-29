@@ -239,6 +239,7 @@ pub async fn ask_meeting(
             params: params.clone(),
             cancel: cancel.clone(),
             images: &[],
+            image_recipient: None,
             workspace: None,
             sources: Some(plan_toggles(&plan)),
         };

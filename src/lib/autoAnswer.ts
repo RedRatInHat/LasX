@@ -8,7 +8,9 @@
 
 import { cancelGeneration } from "./ipc";
 import { logToFile } from "./logger";
-import { selectLiveHistory } from "./liveDialogue";
+import { useConfigStore } from "../stores/configStore";
+import { canAttachImages } from "./imageAttachments";
+import { selectLiveHistory, type AskDraft } from "./liveDialogue";
 import { runUserAction } from "./userAction";
 import { requestToggles } from "../stores/assistSourcesStore";
 import type { ImageAttachment, SelectionAbout, TurnSignal } from "./types";
@@ -121,20 +123,25 @@ export async function makeWayForYou(): Promise<void> {
  * stops for it; an answer you asked for earlier doesn't, so this one is refused.
  * Settles with your answer, without holding up the Auto-Answer steps meanwhile.
  */
-export function runYourAction(mode: string, question?: string, images?: ImageAttachment[], about?: SelectionAbout): Promise<void> {
+export function runYourAction(mode: string, question?: string, images?: ImageAttachment[], about?: SelectionAbout, draft?: AskDraft): Promise<void> {
   let answer: Promise<void> = Promise.resolve();
   // The pills as they are when you ask: a flip while this answer streams is for the next one.
   const sources = requestToggles();
   const turns = useStreamStore.getState().turns;
   // Freeze the user’s choice before a previous request releases the queue.
-  const history = selectLiveHistory(mode, false, !!about);
+  const history = draft?.history ?? selectLiveHistory(mode, false, !!about);
+  const config = useConfigStore.getState();
+  const reuse = !about && images === undefined &&
+    history?.snapshot?.provider === config.llmProvider && canAttachImages(config);
+  const attachments = reuse ? history?.snapshot?.images : images;
   return inTurn(async () => {
     if (turns !== useStreamStore.getState().turns) return;
     if (autoAnswerRunning()) await makeWayForYou();
     if (turns !== useStreamStore.getState().turns) return;
     const opts = {
       ...(history ? { history } : {}),
-      ...(images && images.length > 0 ? { images } : {}),
+      ...(reuse || draft?.fromHistory ? { fromHistory: true } : {}),
+      ...(attachments?.length ? { images: attachments } : {}),
       ...(sources ? { sources } : {}),
       ...(about ? { about } : {}),
     };

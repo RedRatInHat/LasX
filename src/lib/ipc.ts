@@ -479,7 +479,11 @@ export async function generateAssist(
 
   if (opts.dialogue) {
     const { useStreamStore } = await import("../stores/streamStore");
-    if (opts.pastMeetingId || useStreamStore.getState().turns.meetingId !== opts.dialogue.meetingId) {
+    const provider = opts.dialogue.imageProvider;
+    const config = provider ? (await import("../stores/configStore")).useConfigStore : undefined;
+    const canRead = provider ? (await import("./imageAttachments")).canAttachImages : undefined;
+    if (opts.pastMeetingId || useStreamStore.getState().turns.meetingId !== opts.dialogue.meetingId ||
+        (provider && config && canRead && (config.getState().llmProvider !== provider || !canRead(config.getState())))) {
       throw new Error((await import("../i18n")).default.t("backend:ai.cancelled"));
     }
   }
