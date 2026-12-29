@@ -10,8 +10,8 @@
 //! Platform library names:
 //!   - Windows:  `onnxruntime.dll` (bundled next to the executable)
 //!   - macOS:    `libonnxruntime.dylib` (bundled in `Contents/Resources`)
-//!   - Linux:    `libonnxruntime.so` (bundled in `/usr/lib/NexQ`, or
-//!     `$APPDIR/usr/lib/NexQ` in the AppImage)
+//!   - Linux:    `libonnxruntime.so` (bundled in `/usr/lib/LasX`, or
+//!     `$APPDIR/usr/lib/LasX` in the AppImage)
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -37,7 +37,9 @@ fn library_candidates(exe_dir: &Path) -> Vec<PathBuf> {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         // Bundled layout (deb, rpm and AppImage alike): <prefix>/bin/<exe> →
-        // <prefix>/lib/NexQ/libonnxruntime.so, Tauri's resource directory.
+        // <prefix>/lib/LasX/libonnxruntime.so, Tauri's resource directory.
+        candidates.push(exe_dir.join("../lib/LasX/libonnxruntime.so"));
+        // Existing packages may still use the original resource directory.
         candidates.push(exe_dir.join("../lib/NexQ/libonnxruntime.so"));
         // A portable installation can also place the library beside the executable.
         candidates.push(exe_dir.join("libonnxruntime.so"));
@@ -93,7 +95,7 @@ pub fn ensure_loaded() -> Result<(), String> {
                     .collect::<Vec<_>>()
                     .join(", ");
                 format!(
-                    "ONNX Runtime not found. Looked in: {} — reinstall NexQ to restore it",
+                    "ONNX Runtime not found. Looked in: {} — reinstall LasX to restore it",
                     searched
                 )
             })?;

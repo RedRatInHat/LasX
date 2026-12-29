@@ -265,7 +265,7 @@ describe("numbered actions from any app", () => {
     expect([...keys, "Alt+F8"].some((key) => shortcuts.has(key))).toBe(false);
   });
 
-  it("runs 1–4 once each without focusing NexQ and keeps selected lines for selection-aware modes", async () => {
+  it("runs 1–4 once each without focusing LasX and keeps selected lines for selection-aware modes", async () => {
     vi.spyOn(document, "hasFocus").mockReturnValue(false);
     const overlay = await mountHook("overlay", { globalShortcutsOn: enabled });
     const { useTranscriptStore } = await import("../stores/transcriptStore");

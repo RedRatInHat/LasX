@@ -78,7 +78,7 @@ const API_BILLED: ClaudeCliStatus = {
   auth: { logged_in: true, auth_method: "api_key", subscription_type: null, email: "me@example.com", login: "api_billed" },
 };
 
-/** A Claude Code older than NexQ can launch, signed in. */
+/** A Claude Code older than LasX can launch, signed in. */
 const OUTDATED: ClaudeCliStatus = { ...LOGGED_IN, version: "2.1.206 (Claude Code)", required_version: "2.1.259" };
 
 const ALL_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -183,7 +183,7 @@ describe("CliAgentSettings", () => {
     claudeStatus(NPM_ONLY);
     renderSettings();
     expect(
-      await screen.findByText("Found an npm install of Claude Code. NexQ needs the native installer."),
+      await screen.findByText("Found an npm install of Claude Code. LasX needs the native installer."),
     ).toBeInTheDocument();
     expect(screen.getByTestId("claude-status-dot")).toHaveAttribute("data-state", "npm_only");
     expect(screen.getByRole("link", { name: /install claude code/i })).toHaveAttribute(
@@ -198,10 +198,10 @@ describe("CliAgentSettings", () => {
     const toggle = await screen.findByRole("switch", { name: "Separate CLI profile" });
     fireEvent.click(toggle);
     expect(useConfigStore.getState().cliAgentConfigs.codex_cli.isolated_profile).toBe(true);
-    expect(screen.getByText(/Restart NexQ to switch profiles/)).toBeInTheDocument();
+    expect(screen.getByText(/Restart LasX to switch profiles/)).toBeInTheDocument();
     expect(useConfigStore.getState().cliAgentConfigs.claude_cli.isolated_profile).toBeUndefined();
     fireEvent.click(toggle);
-    expect(screen.queryByText(/Restart NexQ to switch profiles/)).toBeNull();
+    expect(screen.queryByText(/Restart LasX to switch profiles/)).toBeNull();
   });
 
   it("says plainly that Claude Code is too old, never connected, with the update command", async () => {
@@ -211,7 +211,7 @@ describe("CliAgentSettings", () => {
     expect(screen.getByTestId("claude-status-dot")).toHaveAttribute("data-state", "outdated");
     expect(screen.getByText("Needs update")).toBeInTheDocument();
     expect(
-      screen.getByText("NexQ needs Claude Code 2.1.259 or newer. Update it, then check the connection."),
+      screen.getByText("LasX needs Claude Code 2.1.259 or newer. Update it, then check the connection."),
     ).toBeInTheDocument();
     expect(screen.getByTestId("update-command")).toHaveTextContent(
       "& 'C:\\Users\\me\\.local\\bin\\claude.exe' update",
@@ -387,7 +387,7 @@ describe("CliAgentSettings", () => {
     expect(screen.getByText("Beta")).toBeInTheDocument();
     expect(
       // The agents the UI offers (all four in tests; OpenCode is left out on macOS and Linux).
-      screen.getByText("Uses your own Claude, Antigravity, Codex, or OpenCode sign-in on this PC. NexQ never sees your credentials."),
+      screen.getByText("Uses your own Claude, Antigravity, Codex, or OpenCode sign-in on this PC. LasX never sees your credentials."),
     ).toBeInTheDocument();
     await screen.findByText(/me@example\.com/);
   });
@@ -644,7 +644,7 @@ describe("CliAgentSettings: Antigravity and Codex", () => {
     expect(await screen.findByText("me@openai.example · Plus")).toBeInTheDocument();
     expect(screen.getByText(/0\.171\.0/)).toBeInTheDocument();
     expect(screen.queryByText(/me@example\.com/)).not.toBeInTheDocument();
-    expect(screen.getByText("Viewing Codex. NexQ is using another provider.")).toBeInTheDocument();
+    expect(screen.getByText("Viewing Codex. LasX is using another provider.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Use Codex" })).toBeEnabled();
     expect(screen.getByText("Answers while Codex is unavailable (not logged in, usage limit, crash).")).toBeInTheDocument();
   });
@@ -980,7 +980,7 @@ describe("CliAgentSettings: Antigravity and Codex", () => {
       tier: "fast",
       state: "error",
       model: "",
-      detail: "OpenCode has no model picked for NexQ. Pick a model in Settings.",
+      detail: "OpenCode has no model picked for LasX. Pick a model in Settings.",
       error_kind: "no_model",
       with_sources: false,
       sources_notice: null,
@@ -992,10 +992,10 @@ describe("CliAgentSettings: Antigravity and Codex", () => {
     expect(screen.queryByText("Session error")).not.toBeInTheDocument();
   });
 
-  it("OpenCode: a release NexQ is not tested with says what to install, with the command", async () => {
+  it("OpenCode: a release LasX is not tested with says what to install, with the command", async () => {
     statusOf.opencode_cli = { ...OC_SIGNED_IN, version: "1.20.1", required_version: "1.19.x" };
     renderSettings({ selectedProvider: "opencode_cli" });
-    expect(await screen.findByText(/NexQ is tested with OpenCode 1\.19\.x/)).toBeInTheDocument();
+    expect(await screen.findByText(/LasX is tested with OpenCode 1\.19\.x/)).toBeInTheDocument();
     expect(screen.getByTestId("update-command")).toHaveTextContent("npm i -g opencode-ai@1.19");
     expect(screen.getAllByText("Needs OpenCode 1.19.x").length).toBeGreaterThan(0);
     // The tile says it too, and a status that names a minimum version (Claude's) is not read as a release line.

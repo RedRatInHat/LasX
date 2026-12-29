@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { APP_ICON } from "../../lib/brand";
 import { listAudioDevices } from "../../lib/ipc";
 import type { AudioDeviceList } from "../../lib/types";
 import { useT } from "../../i18n";
@@ -8,7 +9,6 @@ import {
   CheckCircle,
   XCircle,
   Loader2,
-  Sparkles,
 } from "lucide-react";
 
 interface DetectionResult {
@@ -144,10 +144,8 @@ export function WelcomeStep({ onDetectionComplete }: WelcomeStepProps) {
   return (
     <div className="flex flex-col items-center text-center">
       {/* Welcome header */}
-      <div className="mb-10">
-        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
-          <Sparkles className="h-8 w-8 text-primary" />
-        </div>
+      <div className="mb-7">
+        <img src={APP_ICON} alt="" className="mx-auto mb-4 h-14 w-14" />
         <h2 className="text-2xl font-semibold text-foreground">
           {t("welcome.title")}
         </h2>

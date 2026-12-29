@@ -418,7 +418,7 @@ impl CodexSession {
             return Err(AgentError::Cli(
                 AgentErrorKind::Other,
                 format!(
-                    "Codex started an MCP server NexQ did not configure (`{}`), so the session was closed.",
+                    "Codex started an MCP server LasX did not configure (`{}`), so the session was closed.",
                     server.name
                 ),
             ));
@@ -886,7 +886,7 @@ async fn run_turn(
                     shared.terminate(&format!("unexpected MCP server {name} started"));
                     return Err(AgentError::Cli(
                         AgentErrorKind::Other,
-                        format!("Codex started an MCP server NexQ did not configure (`{name}`), which NexQ does not allow. The session was closed."),
+                        format!("Codex started an MCP server LasX did not configure (`{name}`), which LasX does not allow. The session was closed."),
                     ));
                 }
                 // The host-tool exception exists only on an explicitly negotiated live thread.
@@ -897,7 +897,7 @@ async fn run_turn(
                         shared.terminate(&format!("{what} started"));
                         return Err(AgentError::Cli(
                             AgentErrorKind::Other,
-                            format!("Codex tried to use {what}, which NexQ does not allow. The session was closed."),
+                            format!("Codex tried to use {what}, which LasX does not allow. The session was closed."),
                         ));
                     }
                 }

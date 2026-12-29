@@ -40,7 +40,7 @@ pub(super) fn initialize_client(id: u64, client_version: &str, experimental: boo
         id,
         "initialize",
         json!({
-            "clientInfo": { "name": CLIENT_NAME, "title": "NexQ", "version": client_version },
+            "clientInfo": { "name": CLIENT_NAME, "title": "LasX", "version": client_version },
             "capabilities": { "experimentalApi": experimental },
         }),
     )

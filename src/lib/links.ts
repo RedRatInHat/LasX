@@ -1,5 +1,6 @@
-/** NexQ's public GitHub pages, shared by the screens that link to them. */
-export const NEXQ_REPO_URL = "https://github.com/naxhq/NexQ";
-
-/** The same page Settings -> About opens for "report a problem". */
-export const NEXQ_NEW_ISSUE_URL = `${NEXQ_REPO_URL}/issues/new/choose`;
+/** The fork publishes previews independently. Upstream is linked only for attribution. */
+export const REPO_SLUG = "RedRatInHat/LasX";
+export const REPO_URL = `https://github.com/${REPO_SLUG}`;
+export const SUPPORT_URL = `${REPO_URL}/blob/main/SUPPORT.md`;
+export const RELEASES_URL = `${REPO_URL}/releases`;
+export const UPSTREAM_URL = "https://github.com/naxhq/NexQ";

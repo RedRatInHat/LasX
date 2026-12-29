@@ -31,8 +31,8 @@ pub const STATUS_EVENT: &str = "portal_shortcuts_changed";
 /// Event: a bound shortcut was pressed (payload: [`PortalShortcutPressed`]).
 pub const ACTIVATED_EVENT: &str = "portal_shortcut_pressed";
 
-/// The desktop file the .deb and .rpm install (`/usr/share/applications/NexQ.desktop`).
-const PACKAGE_APP_ID: &str = "NexQ";
+/// The desktop file the .deb and .rpm install (`/usr/share/applications/LasX.desktop`).
+const PACKAGE_APP_ID: &str = "LasX";
 /// The app id an AppImage registers, with a hidden desktop file of its own.
 const APPIMAGE_APP_ID: &str = "com.nexq.app";
 
@@ -192,7 +192,7 @@ async fn connect() -> Result<ashpd::zbus::Connection, String> {
     if portal.version() == 0 {
         return Err("no GlobalShortcuts portal".into());
     }
-    if register(&connection, PACKAGE_APP_ID).await.is_ok() {
+    if register(&connection, PACKAGE_APP_ID).await.is_ok() || register(&connection, "NexQ").await.is_ok() {
         return Ok(connection);
     }
     // An AppImage that isn't installed has no desktop file: it gets a hidden one of its own.
@@ -235,7 +235,7 @@ fn applications_dir() -> Option<std::path::PathBuf> {
 pub fn appimage_desktop_entry(appimage: &str) -> String {
     let exec = appimage.replace('\\', "\\\\").replace('"', "\\\"");
     format!(
-        "[Desktop Entry]\nType=Application\nName=NexQ\nComment=Lets the desktop keep NexQ's global shortcuts\nExec=\"{exec}\"\nIcon=nexq\nTerminal=false\nNoDisplay=true\nStartupWMClass=nexq\n"
+        "[Desktop Entry]\nType=Application\nName=LasX\nComment=Lets the desktop keep LasX's global shortcuts\nExec=\"{exec}\"\nIcon=nexq\nTerminal=false\nNoDisplay=true\nStartupWMClass=nexq\n"
     )
 }
 

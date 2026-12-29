@@ -1262,7 +1262,7 @@ pub fn run() {
             mcp_commands::remove_mcp_app,
         ]))
         .build(context)
-        .expect("error while building NexQ")
+        .expect("error while building LasX")
         .run(|app, event| {
             // How NexQ ends up quitting, for bug reports (a window closing,
             // an exit request, or the OS terminating the app).

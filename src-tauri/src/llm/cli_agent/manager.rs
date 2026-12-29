@@ -1643,7 +1643,7 @@ pub fn is_scope_changed(err: &AgentError) -> bool {
 }
 
 fn shut_down_error() -> AgentError {
-    AgentError::Spawn("NexQ is shutting down".into())
+    AgentError::Spawn("LasX is shutting down".into())
 }
 
 #[cfg(test)]

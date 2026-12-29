@@ -284,7 +284,7 @@ fn permission_json(policy: &PermissionPolicy) -> String {
 pub fn config_content(model: &str, prompt: Option<&str>, policy: &PermissionPolicy) -> String {
     let permission = permission_json(policy);
     let mut agent = format!(
-        "{{\"mode\":\"primary\",\"description\":\"NexQ meeting assistant\",\"permission\":{permission}"
+        "{{\"mode\":\"primary\",\"description\":\"LasX meeting assistant\",\"permission\":{permission}"
     );
     if let Some(prompt) = prompt.filter(|p| !p.trim().is_empty()) {
         agent.push_str(&format!(",\"prompt\":{}", json_string(prompt)));
@@ -482,7 +482,7 @@ pub fn check_tested_version(version_output: Option<&str>) -> Result<(), String> 
     match found {
         Some(v) if v == TESTED_VERSION => Ok(()),
         Some((major, minor)) => Err(format!(
-            "OpenCode {major}.{minor} hasn't been tested with NexQ, which works with OpenCode {}.{}.x. Install that version (for example `{}`), then check the connection.",
+            "OpenCode {major}.{minor} hasn't been tested with LasX, which works with OpenCode {}.{}.x. Install that version (for example `{}`), then check the connection.",
             TESTED_VERSION.0,
             TESTED_VERSION.1,
             install_command()

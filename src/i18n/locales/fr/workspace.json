@@ -126,7 +126,7 @@
     "startMeeting": "Démarrer la réunion : ouvre une réunion dans cet espace de travail avec le mode audio et le scénario utilisés la dernière fois. Raccourci : {{shortcut}}.",
     "startMeetingNoKey": "Démarrer la réunion : ouvre une réunion dans cet espace de travail avec le mode audio et le scénario utilisés la dernière fois.",
     "addFromLibrary": "Utiliser des fichiers, notes, dossiers ou outils déjà dans votre bibliothèque.",
-    "addFolder": "L'IA peut utiliser les fichiers de ce dossier. NexQ suit les changements.",
+    "addFolder": "L'IA peut utiliser les fichiers de ce dossier. LasX suit les changements.",
     "addTool": "Connecter un serveur MCP que l'IA peut consulter.",
     "addPaste": "Saisir ou coller du texte et le garder ici comme note.",
     "recordNote": "Dicter une note. Elle est transcrite et enregistrée dans cet espace de travail.",
@@ -137,20 +137,20 @@
   "dbProblem": {
     "kind": {
       "unreadable": {
-        "title": "NexQ n'a pas pu ouvrir vos réunions",
+        "title": "LasX n'a pas pu ouvrir vos réunions",
         "what": "Le fichier qui les contient n'a pas pu être lu."
       },
       "newer": {
-        "title": "Vos réunions ont été enregistrées par une version plus récente de NexQ",
+        "title": "Vos réunions ont été enregistrées par une version plus récente de LasX",
         "what": "Cette version est plus ancienne que celle qui les a utilisées en dernier, elle les laisse donc intactes."
       },
       "upgrade_failed": {
-        "title": "NexQ n'a pas pu terminer la mise à jour de vos données",
+        "title": "LasX n'a pas pu terminer la mise à jour de vos données",
         "what": "La mise à niveau de vos réunions vers cette version n'a pas abouti."
       },
       "locked": {
         "title": "Vos réunions sont en cours d'utilisation",
-        "what": "Un autre NexQ ou un autre programme utilise le fichier en ce moment."
+        "what": "Un autre LasX ou un autre programme utilise le fichier en ce moment."
       }
     },
     "notCounted": "Réunions non comptées",
@@ -161,24 +161,24 @@
     "restoreLabel": "Restaurer la copie du {{when}}, {{counted}}",
     "restore": "Restaurer",
     "reopened": "Vos réunions sont de nouveau ouvertes",
-    "restartTitle": "NexQ doit redémarrer",
+    "restartTitle": "LasX doit redémarrer",
     "restartCanOpen": "Vos réunions peuvent maintenant être ouvertes. Redémarrez pour les ouvrir.",
     "restartCopyBack": "La copie est remise en place. Redémarrez pour ouvrir vos réunions.",
     "restartFreshReady": "Une nouvelle base de données vide est prête. Votre fichier endommagé a été mis de côté. Redémarrez pour ouvrir vos réunions.",
-    "restartNexq": "Redémarrer NexQ",
+    "restartNexq": "Redémarrer LasX",
     "nothingDeleted": "Rien n'a été supprimé. Vos réunions sont toujours dans ce fichier :",
     "details": "Détails : ",
     "restoreTitle": "Restaurer une copie",
     "copiesLabel": "Copies de vos réunions",
     "noCopies": "Aucune copie n'a été trouvée. Votre fichier reste intact et vous pouvez toujours ouvrir son dossier.",
-    "installNewer": "Installer la version plus récente de NexQ",
+    "installNewer": "Installer la version plus récente de LasX",
     "tryAgain": "Réessayer",
     "openFolder": "Ouvrir le dossier de données",
     "startEmpty": "Démarrer avec une base de données vide",
     "stillInUse": "Il est toujours utilisé. Fermez l'autre programme, puis réessayez.",
     "failed": "Cela n'a pas fonctionné : {{text}}",
     "emptyTitle": "Démarrer avec une base de données vide ?",
-    "emptyBody": "NexQ va en créer une nouvelle, vide. Le fichier endommagé, {{fileName}}, n'est pas supprimé : il est mis de côté sous son nom, dans le même dossier, et peut donc encore être récupéré.",
+    "emptyBody": "LasX va en créer une nouvelle, vide. Le fichier endommagé, {{fileName}}, n'est pas supprimé : il est mis de côté sous son nom, dans le même dossier, et peut donc encore être récupéré.",
     "emptyConfirm": "Démarrer à vide",
     "shellLabel": "Vos réunions n'ont pas pu être ouvertes",
     "working": {
@@ -576,7 +576,7 @@
     "expand": "Développer l'en-tête",
     "waveHelp": "Chaque barre représente une réunion, selon sa durée.",
     "noMeetings": "Aucune réunion pour le moment. Chaque réunion tenue ici devient une barre.",
-    "unavailable": "Les espaces de travail ne sont pas disponibles pour le moment. Tout est dans Général et NexQ fonctionne comme avant.",
+    "unavailable": "Les espaces de travail ne sont pas disponibles pour le moment. Tout est dans Général et LasX fonctionne comme avant.",
     "startHint": "{{mode}}, {{scenario}}",
     "customScenario": "scénario personnalisé"
   },

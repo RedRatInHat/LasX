@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# build-linux.sh — one-command Linux build + install for NexQ.
+# build-linux.sh — one-command Linux build + install for LasX.
 #
 #   ./build-linux.sh                 Build (deb + rpm + AppImage) and install the AppImage
 #   ./build-linux.sh --no-install    Build only, don't install anything
@@ -22,7 +22,7 @@
 
 set -euo pipefail
 
-APP_NAME="NexQ"
+APP_NAME="LasX"
 BIN_NAME="nexq"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -110,7 +110,7 @@ if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
 fi
 
 # ── Build ────────────────────────────────────────────────────────────────────
-echo "▶ Building NexQ ($PROFILE) ..."
+echo "▶ Building LasX ($PROFILE) ..."
 if [[ ${#BUILD_ARGS[@]} -gt 0 ]]; then
   npm run tauri build -- "${BUILD_ARGS[@]}"
 else

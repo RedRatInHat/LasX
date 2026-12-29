@@ -676,7 +676,7 @@ fn build_window(app: &AppHandle, id: u64, index: usize, rect: Rect, live: bool) 
     // The page is a small entry of its own (picker.html), not the app: it
     // loads in a fraction of the time.
     let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("picker.html".into()))
-        .title("NexQ")
+        .title("LasX")
         .decorations(false)
         .resizable(false)
         .shadow(false)
@@ -719,7 +719,7 @@ fn build_window(app: &AppHandle, id: u64, index: usize, rect: Rect) -> Result<()
     let label = picker_label(id, index);
     // Resizable: a fixed size makes some window managers refuse full screen.
     let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("picker.html".into()))
-        .title("NexQ")
+        .title("LasX")
         .decorations(false)
         .shadow(false)
         .skip_taskbar(true)
@@ -754,7 +754,7 @@ fn build_window(app: &AppHandle, id: u64, index: usize, rect: Rect) -> Result<()
 
     let label = picker_label(id, index);
     let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("picker.html".into()))
-        .title("NexQ")
+        .title("LasX")
         .decorations(false)
         .resizable(false)
         .shadow(false)
@@ -1334,7 +1334,7 @@ mod tests {
                 tauri::async_runtime::spawn(async move {
                     let state = handle.state::<AppState>();
                     let slot = &state.screen_picker;
-                    let pick = pick_with_bounds(&handle, slot, "NexQ · Проверка выделения".into(), true);
+                    let pick = pick_with_bounds(&handle, slot, "LasX · Проверка выделения".into(), true);
                     let inspect = async {
                         for _ in 0..200 {
                             tokio::time::sleep(Duration::from_millis(50)).await;

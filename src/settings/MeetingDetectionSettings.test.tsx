@@ -194,7 +194,7 @@ describe("MeetingDetectionSettings on macOS and Linux", () => {
     expect(await screen.findByText(/Needs macOS 14/)).toBeInTheDocument();
   });
 
-  it("asks again when NexQ comes back to the front (a permission granted meanwhile)", async () => {
+  it("asks again when LasX comes back to the front (a permission granted meanwhile)", async () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(MAC);
     answer({ browser_tabs: false, browser_note: "macos_permission" });
     render(<MeetingDetectionSettings />);

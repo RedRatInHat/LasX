@@ -2,7 +2,8 @@
 name = "nexq"
 version = "3.10.0"
 description = "AI Meeting Assistant & Real-Time Interview Copilot"
-authors = ["NexQ"]
+authors = ["Vahid Alizadeh", "RedRatInHat"]
+homepage = "https://github.com/RedRatInHat/LasX"
 edition = "2021"
 
 [lib]

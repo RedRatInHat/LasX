@@ -50,11 +50,11 @@ pub fn is_too_old(v: ClaudeVersion) -> bool {
 }
 
 /// What a session, model list or connection test says instead of starting a
-/// Claude Code that is too old. The phrase "is too old for NexQ" is what
-/// `classify_error` reads as `Outdated`.
+/// Claude Code that is too old. `classify_error` recognizes the version and
+/// update instruction independently of the application name.
 pub fn outdated_message(found: ClaudeVersion) -> String {
     format!(
-        "Claude Code {} is too old for NexQ. Update it to {} or newer.",
+        "Claude Code {} is too old for LasX. Update it to {} or newer.",
         format_version(found),
         format_version(MIN_CLAUDE_VERSION)
     )
@@ -575,7 +575,7 @@ mod tests {
     fn the_refusal_names_both_versions_and_reads_as_outdated() {
         use crate::llm::cli_agent::protocol::{classify_error, AgentErrorKind};
         let message = outdated_message((2, 1, 206));
-        assert_eq!(message, "Claude Code 2.1.206 is too old for NexQ. Update it to 2.1.259 or newer.");
+        assert_eq!(message, "Claude Code 2.1.206 is too old for LasX. Update it to 2.1.259 or newer.");
         assert_eq!(classify_error(&message), AgentErrorKind::Outdated);
     }
 

@@ -226,13 +226,13 @@ fn refuse_model(model: &str) -> Result<(), AgentError> {
     if model.is_empty() {
         return Err(AgentError::Cli(
             NoModel,
-            "OpenCode has no model picked for NexQ. Pick a model in Settings (sign in first with `opencode auth login` if none is listed).".into(),
+            "OpenCode has no model picked for LasX. Pick a model in Settings (sign in first with `opencode auth login` if none is listed).".into(),
         ));
     }
     if super::acp::opencode::is_opencode_hosted(model) {
         return Err(AgentError::Cli(
             NoModel,
-            format!("NexQ doesn't run OpenCode's own hosted models ({model}). Pick a model of a provider you signed in to."),
+            format!("LasX doesn't run OpenCode's own hosted models ({model}). Pick a model of a provider you signed in to."),
         ));
     }
     Ok(())
@@ -411,7 +411,7 @@ mod tests {
         // No model picked: refused here too, so no session/new is sent and no MCP server starts.
         let err = refuse_model("").unwrap_err();
         assert_eq!(err.kind(), crate::llm::cli_agent::protocol::AgentErrorKind::NoModel);
-        assert!(err.to_string().contains("no model picked for NexQ"), "{err}");
+        assert!(err.to_string().contains("no model picked for LasX"), "{err}");
     }
 
     #[test]
@@ -486,7 +486,7 @@ mod tests {
         let refusal = outdated_message((2, 1, 206));
         let err = claude_binary_for_spawn(Some(Err(ClaudeBinaryError::TooOld(refusal.clone())))).unwrap_err();
         assert_eq!(err.kind(), AgentErrorKind::Outdated);
-        assert!(err.to_string().contains("Claude Code 2.1.206 is too old for NexQ. Update it to 2.1.259 or newer."), "{err}");
+        assert!(err.to_string().contains("Claude Code 2.1.206 is too old for LasX. Update it to 2.1.259 or newer."), "{err}");
         // Missing stays not installed; a usable binary passes.
         let missing = claude_binary_for_spawn(Some(Err(ClaudeBinaryError::NotFound))).unwrap_err();
         assert_eq!(missing.kind(), AgentErrorKind::NotInstalled);

@@ -1,3 +1,4 @@
+import { APP_ICON, APP_NAME } from "../lib/brand";
 import { useEffect, useState, type ReactNode } from "react";
 import { getCurrentWindow, type Window } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
@@ -81,8 +82,8 @@ export function TitleBar({
       className="flex h-10 shrink-0 select-none items-stretch border-b border-border bg-background"
     >
       <div className={cn("flex min-w-0 flex-1 basis-0 items-center gap-2.5 pl-4", mac && MAC_LIGHTS_PAD)}>
-        <img src="/nexq-icon.png" alt="NexQ" draggable={false} className="h-6 w-6 rounded-md" />
-        <span className="text-sm font-bold tracking-tight text-foreground">NexQ</span>
+        <img src={APP_ICON} alt="" draggable={false} className="h-6 w-6 rounded-md" />
+        <span className="text-sm font-semibold tracking-tight text-foreground">{APP_NAME}</span>
       </div>
 
       {center && <div className="flex min-w-0 items-center px-2">{center}</div>}

@@ -393,7 +393,7 @@ pub fn claude_support_for_version(version: Option<super::detect::ClaudeVersion>)
             super::detect::format_version(v),
             super::detect::format_version(CLAUDE_ASK_MIN_VERSION)
         )),
-        None => ApprovalSupport::Unsupported("NexQ couldn't read Claude's version, so it can't ask before a tool runs.".into()),
+        None => ApprovalSupport::Unsupported("LasX couldn't read Claude's version, so it can't ask before a tool runs.".into()),
     }
 }
 
@@ -949,7 +949,7 @@ pub fn refusal_text(why: &str, tool: &str) -> String {
     match why {
         "the tool is not allowed" => format!("{tool} is turned off for this server. Turn it on in Settings > Personal Sources."),
         "an unknown tool" => {
-            format!("{tool} is not a tool NexQ has checked for this server. Check the server again in Settings > Personal Sources.")
+            format!("{tool} is not a tool LasX has checked for this server. Check the server again in Settings > Personal Sources.")
         }
         other => format!("{tool} was refused: {other}."),
     }

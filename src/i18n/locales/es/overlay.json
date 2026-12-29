@@ -8,11 +8,11 @@
     "allow": "Permitir una vez",
     "title": "Modo de agente",
     "scope": "{{harness}} · Para Assist, Ask y las respuestas automáticas.",
-    "remember": "NexQ recuerda el modo, los permisos y la carpeta de este proveedor. Los comandos de voz solo se activan para esta reunión.",
+    "remember": "LasX recuerda el modo, los permisos y la carpeta de este proveedor. Los comandos de voz solo se activan para esta reunión.",
     "sandboxSetup": "Configura el entorno aislado de Windows en el perfil activo del agente y vuelve a comprobarlo para ejecutar comandos locales.",
     "restoreFailed": "No se pudo verificar el acceso del agente. Se ha activado Interview. Revisa el proveedor, la carpeta y los permisos.",
     "saveFailed": "No se pudo guardar el modo del agente. Revisa los permisos antes de la próxima reunión.",
-    "interview": "Respuestas habituales de NexQ con las fuentes actuales.",
+    "interview": "Respuestas habituales de LasX con las fuentes actuales.",
     "assistant": "Leer archivos accesibles del equipo y explicar código.",
     "autonomous": "Ejecutar comandos y editar archivos a petición tuya.",
     "permissions": "Permisos",
@@ -38,7 +38,7 @@
     "enableFull": "Activar acceso total",
     "cancel": "Cancelar",
     "voice": "Comandos de voz por micrófono",
-    "wake": "Empieza con «NexQ, …». Comprueba la transcripción antes de permitir cambios.",
+    "wake": "Empieza con «LasX, …». Comprueba la transcripción antes de permitir cambios.",
     "data": "Con las respuestas automáticas activadas, las preguntas de otros participantes ejecutan el agente con los permisos seleccionados. El contenido de los archivos se puede enviar al proveedor."
   },
   "aiResponse": {
@@ -238,7 +238,7 @@
   },
   "noTranscript": {
     "title": "Sin transcripción: {{who}}.",
-    "body": "NexQ ha oído {{seconds}} s de audio, pero {{provider}} no ha devuelto ningún texto.",
+    "body": "LasX ha oído {{seconds}} s de audio, pero {{provider}} no ha devuelto ningún texto.",
     "you": "Tú",
     "them": "Otros",
     "theProvider": "El proveedor",
@@ -281,12 +281,12 @@
       "close": "Cierra el cuadro de pregunta sin enviar. Pulsa Esc."
     },
     "readScreenText": "Leer texto de la pantalla",
-    "screenTextFailed": "NexQ no pudo leer el texto de la pantalla.",
+    "screenTextFailed": "LasX no pudo leer el texto de la pantalla.",
     "readScreenTextHelp": "Lee una vez el texto de un área de la pantalla que elijas. Revisa el texto reconocido antes de enviarlo.",
     "screenshot": "Hacer captura de pantalla",
-    "screenshotHelp": "Hace una captura de un área de la pantalla que elijas y la adjunta a tu pregunta. Las ventanas de NexQ no aparecen en ella.",
-    "screenshotHelpMac": "Hace una captura de un área de la pantalla que elijas y la adjunta a tu pregunta. En macOS 14 o posterior, las ventanas de NexQ no aparecen en ella.",
-    "screenshotHelpSeen": "Hace una captura de un área de la pantalla que elijas y la adjunta a tu pregunta. En este escritorio, las ventanas de NexQ pueden aparecer en ella.",
+    "screenshotHelp": "Hace una captura de un área de la pantalla que elijas y la adjunta a tu pregunta. Las ventanas de LasX no aparecen en ella.",
+    "screenshotHelpMac": "Hace una captura de un área de la pantalla que elijas y la adjunta a tu pregunta. En macOS 14 o posterior, las ventanas de LasX no aparecen en ella.",
+    "screenshotHelpSeen": "Hace una captura de un área de la pantalla que elijas y la adjunta a tu pregunta. En este escritorio, las ventanas de LasX pueden aparecer en ella.",
     "screenTextTrimmed": "El texto de la pantalla se recortó para que quepa en el cuadro de pregunta."
   },
   "focusTooltip": {
@@ -372,10 +372,10 @@
       "bookmarks": "Muestra las líneas que marcaste. Pulsa B para marcar la última línea.",
       "callLog": "Muestra cada solicitud enviada a la IA, con su duración y tamaño.",
       "devLog": "Muestra mensajes técnicos de la aplicación. Es útil cuando algo no funciona.",
-      "stealthHidden": "NexQ está oculto al compartir pantalla y en las grabaciones, y solo tú lo ves. Haz clic para mostrarlo de nuevo.",
+      "stealthHidden": "LasX está oculto al compartir pantalla y en las grabaciones, y solo tú lo ves. Haz clic para mostrarlo de nuevo.",
       "stealthVisible": "Oculta esta ventana al compartir pantalla y en las grabaciones, para que solo tú la veas. Haz clic para activarlo.",
-      "keepOnTopOn": "Mantiene NexQ por encima de tus otras apps, para que puedas leerlo mientras trabajas en ellas. Haz clic para que otras apps lo cubran.",
-      "keepOnTopOff": "Tus otras apps pueden cubrir NexQ. Haz clic para mantenerlo por encima de ellas.",
+      "keepOnTopOn": "Mantiene LasX por encima de tus otras apps, para que puedas leerlo mientras trabajas en ellas. Haz clic para que otras apps lo cubran.",
+      "keepOnTopOff": "Tus otras apps pueden cubrir LasX. Haz clic para mantenerlo por encima de ellas.",
       "transparency": "Recorre los niveles de transparencia de esta ventana. Cada clic pasa al siguiente nivel.",
       "settings": "Abre Configuración. Tu reunión sigue en marcha y vuelves a ella después.",
       "minimize": "Aparta esta ventana sin finalizar la reunión.",
@@ -427,7 +427,7 @@
     "help": {
       "assist": "Responde a esta pregunta usando la transcripción reciente. Hacer clic en la pregunta hace lo mismo.",
       "dismiss": "Quita esta pregunta de la lista. No detiene una respuesta que ya está en curso.",
-      "asker": "La persona que hizo esta pregunta. El nombre sigue al hablante: si lo renombras en la transcripción, cambia aquí también. NexQ también le dice a la IA quién preguntó, para que la respuesta se adapte a esa persona."
+      "asker": "La persona que hizo esta pregunta. El nombre sigue al hablante: si lo renombras en la transcripción, cambia aquí también. LasX también le dice a la IA quién preguntó, para que la respuesta se adapte a esa persona."
     }
   },
   "responseFormat": {
@@ -541,11 +541,11 @@
   },
   "liveNames": {
     "maybe": "¿{{name}}?",
-    "maybeHelp": "NexQ cree que podría ser {{name}}, por una voz que recuerda. Responde sí o no.",
+    "maybeHelp": "LasX cree que podría ser {{name}}, por una voz que recuerda. Responde sí o no.",
     "yes": "Sí, es {{name}}",
     "no": "No, no es {{name}}",
     "question": "¿{{speaker}} es {{name}}?",
-    "recognized": "NexQ nombró a este hablante por una voz que recuerda. Cámbiale el nombre si es incorrecto.",
+    "recognized": "LasX nombró a este hablante por una voz que recuerda. Cámbiale el nombre si es incorrecto.",
     "dismissHelp": "Cierra esta tarjeta. La pregunta se queda en el nombre del hablante."
   },
   "transcriptPanel": {

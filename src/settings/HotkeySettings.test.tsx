@@ -91,7 +91,7 @@ it("shows each action with the key it really has and where it works", async () =
   expect(screen.queryByText("Ctrl+1")).toBeNull();
   // Every row says where its key works.
   expect(screen.getAllByText("Any app").length).toBeGreaterThanOrEqual(6);
-  expect(screen.getAllByText("In NexQ")).toHaveLength(10); // six actions, three workspace keys and the dev log
+  expect(screen.getAllByText("In LasX")).toHaveLength(10); // six actions, three workspace keys and the dev log
   expect(screen.getAllByText("Overlay").length).toBeGreaterThanOrEqual(4);
   expect(screen.getByText("Meeting window")).toBeTruthy();
 });
@@ -327,7 +327,7 @@ it("a key an action gave up is free for another", async () => {
   expect(store.getState().stealthShortcut).toBe("CmdOrCtrl+M");
 });
 
-it("a key NexQ keeps for itself, such as the dev log, is refused", async () => {
+it("a key LasX keeps for itself, such as the dev log, is refused", async () => {
   const store = await mount();
   await record("Hide from screen share", { code: "KeyL", key: "L", ctrlKey: true, shiftKey: true });
   expect(store.getState().stealthShortcut).toBe("CmdOrCtrl+Shift+H");

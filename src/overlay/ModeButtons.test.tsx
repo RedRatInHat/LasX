@@ -682,10 +682,10 @@ describe("ModeButtons screenshot button", () => {
   });
 
   it.each([
-    ["Windows and KDE Plasma 6.6+", false, true, /NexQ's own windows are left out\.$/],
-    ["macOS", true, true, /On macOS 14 or later, NexQ's own windows are left out\.$/],
-    ["other Linux desktops", false, false, /NexQ's own windows can show in the picture\.$/],
-  ])("the hover help says whether NexQ is in the picture: %s", async (_name, mac, hides, text) => {
+    ["Windows and KDE Plasma 6.6+", false, true, /LasX's own windows are left out\.$/],
+    ["macOS", true, true, /On macOS 14 or later, LasX's own windows are left out\.$/],
+    ["other Linux desktops", false, false, /LasX's own windows can show in the picture\.$/],
+  ])("the hover help says whether LasX is in the picture: %s", async (_name, mac, hides, text) => {
     Object.assign(platform, { mac, hides });
     useConfigStore.setState({ llmProvider: "claude_cli" });
     render(<ModeButtons />);

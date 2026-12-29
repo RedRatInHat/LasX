@@ -61,11 +61,11 @@ pub fn launched_hidden() -> bool {
     is_launched_hidden()
 }
 
-/// The name of the `Run` value. The real app uses the product name, which is also the value the
-/// installer's uninstaller deletes; another identifier gets a name of its own.
+/// Keep the original Run value and Linux autostart filename across display-name changes.
+/// Other app identifiers retain their own names. This matches INSTALL_ID in the installer.
 pub fn entry_name(product_name: &str, identifier: &str) -> String {
     if identifier == crate::app_paths::DEFAULT_IDENTIFIER {
-        product_name.to_string()
+        "NexQ".to_string()
     } else {
         format!("{product_name} ({identifier})")
     }
@@ -125,17 +125,17 @@ fn startup_file() -> Result<std::path::PathBuf, String> {
     if let Some(appimage) = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from).filter(|p| p.is_absolute() && p.is_file()) {
         return Ok(appimage);
     }
-    std::env::current_exe().map_err(|e| format!("cannot find NexQ's own file: {e}"))
+    std::env::current_exe().map_err(|e| format!("cannot find LasX's own file: {e}"))
 }
 
 #[cfg(not(target_os = "linux"))]
 fn startup_file() -> Result<std::path::PathBuf, String> {
-    std::env::current_exe().map_err(|e| format!("cannot find NexQ's own file: {e}"))
+    std::env::current_exe().map_err(|e| format!("cannot find LasX's own file: {e}"))
 }
 
 /// The value name and exe of this run.
 fn this_run(app: &tauri::AppHandle) -> Result<(String, std::path::PathBuf), String> {
-    let product = app.config().product_name.clone().unwrap_or_else(|| "NexQ".to_string());
+    let product = app.config().product_name.clone().unwrap_or_else(|| "LasX".to_string());
     let exe = startup_file()?;
     Ok((entry_name(&product, &app.config().identifier), exe))
 }
@@ -238,14 +238,15 @@ mod xdg_autostart {
     /// refused rather than escaped: no real install path has one.
     fn check_command(command: &str) -> Result<(), String> {
         if command.chars().any(|c| matches!(c, '`' | '$' | '\\' | '%' | '\n' | '\r')) || command.matches('"').count() != 2 {
-            return Err("the path of NexQ has a character a login item cannot hold".to_string());
+            return Err("the path of LasX has a character a login item cannot hold".to_string());
         }
         Ok(())
     }
 
     fn contents(name: &str, command: &str) -> String {
+        let name = if name == "NexQ" { "LasX" } else { name };
         format!(
-            "[Desktop Entry]\nType=Application\nName={name}\nComment=Starts NexQ in the tray when you log in\nExec={command}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
+            "[Desktop Entry]\nType=Application\nName={name}\nComment=Starts LasX in the tray when you log in\nExec={command}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
         )
     }
 
@@ -317,7 +318,7 @@ mod xdg_autostart {
             assert_eq!(apply(&mut folder, "NexQ", exe, true), Ok(Applied::Written));
             let text = fs::read_to_string(tmp.0.join("autostart").join("NexQ.desktop")).unwrap();
             assert!(text.starts_with("[Desktop Entry]\n"));
-            assert!(text.contains("Name=NexQ\n"));
+            assert!(text.contains("Name=LasX\n"));
             assert!(text.contains("Exec=\"/opt/NexQ App/nexq\" --autostart\n"));
             assert_eq!(folder.read("NexQ").unwrap(), Some(entry_value(exe)));
             // Already right: left alone. Moved: rewritten (paths are case-sensitive here).
@@ -528,15 +529,21 @@ mod tests {
     }
 
     #[test]
-    fn the_real_app_uses_the_product_name_the_uninstaller_deletes() {
+    fn rebranding_preserves_the_install_directory_and_login_entry() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["productName"], "LasX");
+        assert_eq!(conf["identifier"], crate::app_paths::DEFAULT_IDENTIFIER);
+        assert_eq!(entry_name(conf["productName"].as_str().unwrap(), crate::app_paths::DEFAULT_IDENTIFIER), "NexQ");
         assert_eq!(entry_name("NexQ", "com.nexq.app"), "NexQ");
         let nsis = include_str!("../nsis/installer.nsi");
         assert!(
-            nsis.contains(r#"DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}""#),
-            "the uninstaller must delete the value named like the product"
+            nsis.contains(r#"DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${INSTALL_ID}""#),
+            "the uninstaller must delete the same legacy entry"
         );
-        let conf = include_str!("../tauri.conf.json");
-        assert!(conf.contains(r#""productName": "NexQ""#));
+        assert!(nsis.contains(r#"!define INSTALL_ID "NexQ""#));
+        assert!(nsis.contains(r#"!define INSTALL_VENDOR "nexq""#));
+        assert!(nsis.contains(r#"!define MANUPRODUCTKEY "${MANUKEY}\${INSTALL_ID}""#));
+        assert!(nsis.contains(r#"$LOCALAPPDATA\${INSTALL_ID}""#));
     }
 
     #[test]

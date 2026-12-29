@@ -642,15 +642,16 @@ FunctionEnd
 
 Function NqChooseFolder
   Pop $0
-  nsDialogs::SelectFolderDialog "Install NexQ in" "$INSTDIR"
+  nsDialogs::SelectFolderDialog "Install ${PRODUCTNAME} in" "$INSTDIR"
   Pop $0
   ${If} $0 != error
   ${AndIf} $0 != ""
     ${GetFileName} $0 $1
     ${If} $1 == "${PRODUCTNAME}"
+    ${OrIf} $1 == "${INSTALL_ID}"
       StrCpy $INSTDIR $0
     ${Else}
-      StrCpy $INSTDIR "$0\${PRODUCTNAME}"
+      StrCpy $INSTDIR "$0\${INSTALL_ID}"
     ${EndIf}
     SendMessage $NqFolderLabel ${WM_SETTEXT} 0 "STR:$INSTDIR"
   ${EndIf}

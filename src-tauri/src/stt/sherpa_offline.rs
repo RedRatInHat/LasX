@@ -424,8 +424,8 @@ pub const OFFLINE_BINARY: &str = if cfg!(windows) { "sherpa-onnx-offline.exe" } 
 /// download the program those models run through.
 pub fn missing_binary_message(models_base_dir: &std::path::Path) -> String {
     format!(
-        "This model runs through the sherpa-onnx offline program ({OFFLINE_BINARY}), which NexQ doesn't download. \
-         Use Parakeet TDT 0.6B v3, which runs inside NexQ, or place {OFFLINE_BINARY} in {}",
+        "This model runs through the sherpa-onnx offline program ({OFFLINE_BINARY}), which LasX doesn't download. \
+         Use Parakeet TDT 0.6B v3, which runs inside LasX, or place {OFFLINE_BINARY} in {}",
         models_base_dir.join("sherpa_onnx").join("sherpa-onnx-v<version>").join("bin").display()
     )
 }

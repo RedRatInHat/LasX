@@ -8,11 +8,11 @@
     "allow": "Allow once",
     "title": "Agent mode",
     "scope": "{{harness}} · Applies to Assist, Ask and Auto-Answer.",
-    "remember": "NexQ remembers the mode, permissions and folder for this provider. Microphone commands apply to this meeting only.",
+    "remember": "LasX remembers the mode, permissions and folder for this provider. Microphone commands apply to this meeting only.",
     "sandboxSetup": "Set up the Windows sandbox in the active agent profile and check again to enable local commands.",
     "restoreFailed": "Agent access could not be verified. Using Interview. Check your provider, folder and permissions.",
     "saveFailed": "Could not save agent mode. Check permissions before your next meeting.",
-    "interview": "Standard NexQ answers with your current sources.",
+    "interview": "Standard LasX answers with your current sources.",
     "assistant": "Read accessible files on this computer and explain code.",
     "autonomous": "Run commands and edit files when asked.",
     "permissions": "Permissions",
@@ -38,7 +38,7 @@
     "enableFull": "Enable full access",
     "cancel": "Cancel",
     "voice": "Microphone commands",
-    "wake": "Start with “NexQ, …”. Check transcription before enabling edits.",
+    "wake": "Start with “LasX, …”. Check transcription before enabling edits.",
     "data": "With Auto-Answer on, other speakers’ questions run the agent with these permissions. File contents may be sent to the provider."
   },
   "aiResponse": {
@@ -236,7 +236,7 @@
   },
   "noTranscript": {
     "title": "No transcript from {{who}}.",
-    "body": "NexQ has heard {{seconds}}s of audio, but {{provider}} hasn't returned any text.",
+    "body": "LasX has heard {{seconds}}s of audio, but {{provider}} hasn't returned any text.",
     "you": "You",
     "them": "Them",
     "theProvider": "The provider",
@@ -278,12 +278,12 @@
       "close": "Closes the question box without sending. Press Esc."
     },
     "readScreenText": "Read screen text",
-    "screenTextFailed": "NexQ couldn't read text from the screen.",
+    "screenTextFailed": "LasX couldn't read text from the screen.",
     "readScreenTextHelp": "Pick an area of the screen and read its text once. Review the recognized text before sending.",
     "screenshot": "Take screenshot",
-    "screenshotHelp": "Pick an area of the screen and attach it to your question as a screenshot. NexQ's own windows are left out.",
-    "screenshotHelpMac": "Pick an area of the screen and attach it to your question as a screenshot. On macOS 14 or later, NexQ's own windows are left out.",
-    "screenshotHelpSeen": "Pick an area of the screen and attach it to your question as a screenshot. On this desktop, NexQ's own windows can show in the picture.",
+    "screenshotHelp": "Pick an area of the screen and attach it to your question as a screenshot. LasX's own windows are left out.",
+    "screenshotHelpMac": "Pick an area of the screen and attach it to your question as a screenshot. On macOS 14 or later, LasX's own windows are left out.",
+    "screenshotHelpSeen": "Pick an area of the screen and attach it to your question as a screenshot. On this desktop, LasX's own windows can show in the picture.",
     "screenTextTrimmed": "Screen text was trimmed to fit the question box."
   },
   "focusTooltip": {
@@ -369,10 +369,10 @@
       "bookmarks": "Shows the lines you bookmarked. Press B to bookmark the latest line.",
       "callLog": "Shows every request sent to the AI, with its timing and size.",
       "devLog": "Shows technical messages from the app. Useful when something does not work.",
-      "stealthHidden": "NexQ is hidden from screen sharing and recordings, and only you see it. Click to show it again.",
+      "stealthHidden": "LasX is hidden from screen sharing and recordings, and only you see it. Click to show it again.",
       "stealthVisible": "Hides this window from screen sharing and recordings, so only you see it. Click to turn it on.",
-      "keepOnTopOn": "Keeps NexQ above your other apps, so you can read it while you work in them. Click to let other apps cover it.",
-      "keepOnTopOff": "Your other apps can cover NexQ. Click to keep it above them.",
+      "keepOnTopOn": "Keeps LasX above your other apps, so you can read it while you work in them. Click to let other apps cover it.",
+      "keepOnTopOff": "Your other apps can cover LasX. Click to keep it above them.",
       "transparency": "Moves through the see-through levels of this window. Each click goes to the next level.",
       "settings": "Opens Settings. Your meeting keeps running and you come back to it afterwards.",
       "minimize": "Moves this window out of the way without ending the meeting.",
@@ -424,7 +424,7 @@
     "help": {
       "assist": "Answers this question using the recent transcript. Clicking the question does the same.",
       "dismiss": "Removes this question from the list. It does not stop an answer that is already running.",
-      "asker": "The person who asked this question. The name follows the speaker: rename them in the transcript and it changes here. NexQ also tells the AI who asked, so the answer can fit them."
+      "asker": "The person who asked this question. The name follows the speaker: rename them in the transcript and it changes here. LasX also tells the AI who asked, so the answer can fit them."
     }
   },
   "responseFormat": {
@@ -535,11 +535,11 @@
   },
   "liveNames": {
     "maybe": "{{name}}?",
-    "maybeHelp": "NexQ thinks this may be {{name}}, from a voice it remembers. Say yes or no.",
+    "maybeHelp": "LasX thinks this may be {{name}}, from a voice it remembers. Say yes or no.",
     "yes": "Yes, this is {{name}}",
     "no": "No, this is not {{name}}",
     "question": "Is {{speaker}} {{name}}?",
-    "recognized": "NexQ named this speaker from a voice it remembers. Rename it if it is wrong.",
+    "recognized": "LasX named this speaker from a voice it remembers. Rename it if it is wrong.",
     "dismissHelp": "Closes this card. The question stays on the speaker's name."
   },
   "transcriptPanel": {

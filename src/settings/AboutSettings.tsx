@@ -1,3 +1,5 @@
+import { APP_ICON, APP_NAME, MAINTAINER, MANUAL_UPDATES, UPSTREAM_NAME } from "../lib/brand";
+import { RELEASES_URL, REPO_URL, SUPPORT_URL, UPSTREAM_URL } from "../lib/links";
 import { FileText, AlertCircle, HelpCircle, FolderOpen, Copy, Check } from "lucide-react";
 import { GithubMark } from "../components/icons/GithubMark";
 import { NEXQ_VERSION, NEXQ_BUILD_DATE, NEXQ_DEVELOPER } from "../lib/version";
@@ -22,8 +24,6 @@ import { Button, SettingRow, Switch, Tooltip } from "../ui";
 import { SettingsSection } from "./SettingsSection";
 import { TruncatedText } from "../ui/TruncatedText";
 import { hostArch, platformLabel } from "../lib/hostPlatform";
-
-const GITHUB_URL = "https://github.com/naxhq/NexQ";
 
 function formatBuildDate(dateStr: string): string {
   try {
@@ -167,10 +167,10 @@ export function AboutSettings() {
   const canSkip = !!version && phase !== "checking" && phase !== "downloading" && skippedVersion !== version;
 
   const links: Array<{ id: string; icon: ReactNode; url: string }> = [
-    { id: "github", icon: <GithubMark className="h-4 w-4 text-muted-foreground" />, url: GITHUB_URL },
-    { id: "changelog", icon: <FileText className="h-4 w-4 text-muted-foreground" aria-hidden />, url: `${GITHUB_URL}/blob/main/CHANGELOG.md` },
-    { id: "issue", icon: <AlertCircle className="h-4 w-4 text-muted-foreground" aria-hidden />, url: `${GITHUB_URL}/issues/new/choose` },
-    { id: "docs", icon: <HelpCircle className="h-4 w-4 text-muted-foreground" aria-hidden />, url: `${GITHUB_URL}/tree/main/docs/user-guide` },
+    { id: "github", icon: <GithubMark className="h-4 w-4 text-muted-foreground" />, url: REPO_URL },
+    { id: "changelog", icon: <FileText className="h-4 w-4 text-muted-foreground" aria-hidden />, url: RELEASES_URL },
+    { id: "issue", icon: <AlertCircle className="h-4 w-4 text-muted-foreground" aria-hidden />, url: SUPPORT_URL },
+    { id: "docs", icon: <HelpCircle className="h-4 w-4 text-muted-foreground" aria-hidden />, url: `${REPO_URL}/tree/main/docs/user-guide` },
   ];
 
   return (
@@ -178,9 +178,9 @@ export function AboutSettings() {
       {/* App identity */}
       <div className="rounded-xl border border-border/30 bg-card/50 p-6">
         <div className="flex items-start gap-5">
-          <img src="/nexq-icon.png" alt="NexQ" className="h-14 w-14 shrink-0 rounded-2xl" />
+          <img src={APP_ICON} alt="" className="h-14 w-14 shrink-0 rounded-2xl" />
           <div>
-            <h3 className="text-lg font-bold text-foreground">NexQ</h3>
+            <h3 className="text-lg font-semibold text-foreground">{APP_NAME}</h3>
             <p className="text-xs text-muted-foreground">v{NEXQ_VERSION}</p>
             <p className="mt-2 text-sm text-muted-foreground">{t("about.tagline")}</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -196,27 +196,33 @@ export function AboutSettings() {
 
       <div className="grid grid-cols-2 gap-3">
         <Fact label={t("about.facts.buildDate")}>{formatBuildDate(NEXQ_BUILD_DATE)}</Fact>
-        <Fact label={t("about.facts.developer")}>{NEXQ_DEVELOPER}</Fact>
+        <Fact label={t("about.facts.developer")}>{MAINTAINER}</Fact>
         <Fact label={t("about.facts.architecture")}>{hostArch() ?? "—"}</Fact>
         <Fact label={t("about.facts.license")}>{t("about.facts.licenseValue")}</Fact>
       </div>
 
       {/* Updates */}
       <SettingsSection title={t("about.updates.title")}>
-        <SettingRow
-          label={title}
-          description={detail}
-          help={{ body: t("about.updates.help"), defaultValue: t("common:on") }}
-        >
-          <span className="flex items-center gap-3">
-            <span className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`} aria-hidden />
-            {action && (
-              <Button variant={action.primary ? "primary" : "quiet"} onClick={action.onClick} disabled={action.disabled}>
-                {action.label}
-              </Button>
-            )}
-          </span>
-        </SettingRow>
+        {MANUAL_UPDATES && !version ? (
+          <SettingRow label={t("about.updates.manual")} help={{ body: t("about.updates.manualHelp") }}>
+            <Button variant="quiet" onClick={() => void open(RELEASES_URL)}>{t("about.updates.openRelease")}</Button>
+          </SettingRow>
+        ) : (
+          <SettingRow
+            label={title}
+            description={detail}
+            help={{ body: t("about.updates.help"), defaultValue: t("common:on") }}
+          >
+            <span className="flex items-center gap-3">
+              <span className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`} aria-hidden />
+              {action && (
+                <Button variant={action.primary ? "primary" : "quiet"} onClick={action.onClick} disabled={action.disabled}>
+                  {action.label}
+                </Button>
+              )}
+            </span>
+          </SettingRow>
+        )}
 
         {canSkip && version && (
           <SettingRow label={t("about.updates.skip.label")} help={{ body: t("about.updates.skip.help") }}>
@@ -227,7 +233,7 @@ export function AboutSettings() {
         )}
 
         {/* Nothing to download automatically for a .deb or .rpm install. */}
-        {!packageInstall && (
+        {!MANUAL_UPDATES && !packageInstall && (
           <SettingRow
             label={t("about.updates.auto.label")}
             description={t("about.updates.auto.description")}
@@ -257,11 +263,20 @@ export function AboutSettings() {
       </div>
 
       <div className="rounded-xl border border-border/30 bg-card/50 p-5">
-        <p className="text-xs leading-relaxed text-muted-foreground/60">{t("about.footer")}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{t("about.footer")}</p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t("about.basedOn")}{" "}
+          <Tooltip content={UPSTREAM_URL}>
+            <button type="button" onClick={() => void open(UPSTREAM_URL)} className="ui-focus rounded underline underline-offset-2">
+              {UPSTREAM_NAME}
+            </button>
+          </Tooltip>{" "}
+          © 2026 {NEXQ_DEVELOPER}
+        </p>
         <Tooltip content={t("about.licenses.help")}>
           <button
             type="button"
-            onClick={() => open(`${GITHUB_URL}/blob/main/THIRD_PARTY_NOTICES.md`)}
+            onClick={() => open(`${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md`)}
             className="ui-focus mt-2 cursor-pointer rounded text-xs text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
           >
             {t("about.licenses.label")}

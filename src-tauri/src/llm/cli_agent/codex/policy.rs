@@ -54,7 +54,7 @@ pub fn decide(req: &ServerRequest, policy: &CodexPolicy) -> Verdict {
         ServerRequest::McpElicitation { server, message, meta } => decide_mcp(server, message, meta, policy),
         ServerRequest::UserInput => Verdict::Deny("no one to ask"),
         ServerRequest::DynamicToolCall => Verdict::Deny("no client tools"),
-        ServerRequest::AuthTokensRefresh => Verdict::Deny("NexQ does not manage Codex sign-in"),
+        ServerRequest::AuthTokensRefresh => Verdict::Deny("LasX does not manage Codex sign-in"),
         ServerRequest::Unknown { .. } => Verdict::Deny("unknown request"),
     }
 }

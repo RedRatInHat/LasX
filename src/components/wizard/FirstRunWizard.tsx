@@ -123,14 +123,9 @@ export function FirstRunWizard() {
     <div className="flex h-full flex-col bg-background">
       {/* Header with progress */}
       <header className="flex items-center justify-between border-b border-border/20 px-8 py-4">
-        <div className="flex items-center gap-2.5">
-          <span className="text-base font-bold tracking-tight text-foreground">
-            NexQ
-          </span>
-          <span className="text-sm text-muted-foreground/60 font-medium">
-            {t("chrome.setup")}
-          </span>
-        </div>
+        <span className="text-sm font-medium text-foreground">
+          {t("chrome.setup")}
+        </span>
 
         {/* Step indicator dots */}
         <div className="flex items-center gap-2">

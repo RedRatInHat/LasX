@@ -460,7 +460,7 @@ pub fn classify_error(text: &str) -> AgentErrorKind {
     let t = text.to_lowercase();
     // First: the refusal text of `detect::outdated_message`, and before the
     // crash pattern ("exited") that an old binary's own error would match.
-    if t.contains("is too old for nexq") {
+    if t.contains("claude code ") && t.contains(" is too old for ") && t.contains(". update it to ") {
         AgentErrorKind::Outdated
     } else if t.contains("not logged in") || t.contains("/login") || t.contains("please log in") {
         AgentErrorKind::NotLoggedIn
@@ -737,8 +737,10 @@ pub(crate) mod tests {
 
     #[test]
     fn classify_outdated() {
-        let refusal = "Claude Code 2.1.206 is too old for NexQ. Update it to 2.1.259 or newer.";
+        let refusal = "Claude Code 2.1.206 is too old for LasX. Update it to 2.1.259 or newer.";
         assert_eq!(classify_error(refusal), AgentErrorKind::Outdated);
+        assert_eq!(classify_error(&refusal.replace("LasX", "NexQ")), AgentErrorKind::Outdated);
+        assert_eq!(classify_error("your token is too old for LasX"), AgentErrorKind::Other);
         assert_eq!(classify_error(&format!("could not start the CLI agent: {refusal}")), AgentErrorKind::Outdated);
         // Before the crash pattern.
         assert_eq!(classify_error(&format!("claude exited unexpectedly: {refusal}")), AgentErrorKind::Outdated);

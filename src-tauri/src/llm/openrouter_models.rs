@@ -207,8 +207,8 @@ pub async fn fetch_openrouter_models(
     let response = client
         .get("https://openrouter.ai/api/v1/models")
         .header("Authorization", format!("Bearer {}", api_key))
-        .header("HTTP-Referer", "https://nexq.app")
-        .header("X-Title", "NexQ")
+        .header("HTTP-Referer", env!("CARGO_PKG_HOMEPAGE"))
+        .header("X-Title", "LasX")
         .send()
         .await
         .map_err(|e| UserError::because("ai.openRouterUnreachable", e))?;

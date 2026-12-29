@@ -1,3 +1,4 @@
+import { APP_NAME } from "../lib/brand";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OVERLAY_MOTION_CSS } from "./overlayMotion";
 import { useIsLight } from "../lib/themeText";
@@ -380,7 +381,7 @@ export function OverlayView() {
     showLauncherWindow().catch(() => {});
   }, [stealthHide]);
 
-  const meetingTitle = activeMeeting?.title || "NexQ";
+  const meetingTitle = activeMeeting?.title || APP_NAME;
 
   // A narrow window gives the header two rows, not three: the view toggles move into one menu
   // (every one still reachable, with its key and state).

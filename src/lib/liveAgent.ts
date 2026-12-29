@@ -78,5 +78,5 @@ export function requestForAction(action: string): AgentRequest | undefined {
 /** A voice command must be a new final microphone line, never loopback or an interim hypothesis. */
 export function voiceTask(line: TranscriptSegment): string | undefined {
   if (line.speaker !== "User" || !line.is_final || line.pending_text) return;
-  return /^(?:nex\s*q|некс\s*кью)[\s,:;.!?—、，-]+(.+)$/iu.exec(line.text.trim())?.[1]?.trim() || undefined;
+  return /^(?:las\s*x|лас\s*икс|nex\s*q|некс\s*кью)[\s,:;.!?—、，-]+(.+)$/iu.exec(line.text.trim())?.[1]?.trim() || undefined;
 }

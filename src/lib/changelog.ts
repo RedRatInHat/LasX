@@ -1,3 +1,4 @@
+import { REPO_SLUG } from "./links";
 // Release notes for the update dialog. An update can jump several versions, so
 // the dialog shows every release between the running version and the update.
 
@@ -28,7 +29,7 @@ export function releasesBetween(
 }
 
 export function changelogUrl(version: string): string {
-  return `https://raw.githubusercontent.com/naxhq/NexQ/v${version}/CHANGELOG.md`;
+  return `https://raw.githubusercontent.com/${REPO_SLUG}/v${version}/CHANGELOG.md`;
 }
 
 const FETCH_LIMIT_MS = 8_000;

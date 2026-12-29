@@ -217,12 +217,12 @@ mod tests {
         let old: serde_json::Value = serde_json::from_str(r#"{"theme":"dark","modelIdleMinutes":10}"#).unwrap();
         assert_eq!(seed_language(old.get("uiLanguage")), "en");
         assert_eq!(text(Msg::Settings), "Settings");
-        assert_eq!(text(Msg::WindowMeetingDetected), "NexQ: meeting detected");
+        assert_eq!(text(Msg::WindowMeetingDetected), "LasX: meeting detected");
         // A config saved with German.
         let german: serde_json::Value = serde_json::from_str(r#"{"theme":"dark","uiLanguage":"de"}"#).unwrap();
         assert_eq!(seed_language(german.get("uiLanguage")), "de");
         assert_eq!(text(Msg::Settings), "Einstellungen");
-        assert_eq!(text(Msg::WindowMeetingDetected), "NexQ: Meeting erkannt");
+        assert_eq!(text(Msg::WindowMeetingDetected), "LasX: Meeting erkannt");
         // A value that is not a language NexQ has, or not text, falls back to English.
         assert_eq!(seed_language(Some(&serde_json::json!("xx"))), "en");
         assert_eq!(seed_language(Some(&serde_json::json!(5))), "en");
@@ -234,11 +234,11 @@ mod tests {
         let _g = LOCK.lock().unwrap();
         set_language("en");
         assert_eq!(text(Msg::OpenDashboard), "Open Dashboard");
-        assert_eq!(text(Msg::Quit), "Quit NexQ");
-        assert_eq!(fmt(Msg::TipIdleWithText, &[("text", "3 meetings")]), "NexQ: Idle · 3 meetings");
+        assert_eq!(text(Msg::Quit), "Quit LasX");
+        assert_eq!(fmt(Msg::TipIdleWithText, &[("text", "3 meetings")]), "LasX: Idle · 3 meetings");
         assert_eq!(
             fmt(Msg::TipRecordingMicMuted, &[("elapsed", "01:02")]),
-            "NexQ: Recording (Mic Muted) · 01:02 elapsed"
+            "LasX: Recording (Mic Muted) · 01:02 elapsed"
         );
     }
 
@@ -455,7 +455,7 @@ mod tests {
         for lang in other_languages() {
             for msg in [Msg::TipIdle, Msg::TipRecording, Msg::TipAiProcessing, Msg::TipIndexing] {
                 if let Some(t) = translated(lang, msg) {
-                    assert!(t.starts_with("NexQ"), "{lang} {msg:?}");
+                    assert!(t.starts_with("LasX"), "{lang} {msg:?}");
                 }
             }
         }

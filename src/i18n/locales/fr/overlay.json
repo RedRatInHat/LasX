@@ -8,11 +8,11 @@
     "allow": "Autoriser une fois",
     "title": "Mode agent",
     "scope": "{{harness}} · Pour Assist, Ask et les réponses automatiques.",
-    "remember": "NexQ mémorise le mode, les autorisations et le dossier de ce fournisseur. Les commandes vocales s’appliquent uniquement à cette réunion.",
+    "remember": "LasX mémorise le mode, les autorisations et le dossier de ce fournisseur. Les commandes vocales s’appliquent uniquement à cette réunion.",
     "sandboxSetup": "Configurez le bac à sable Windows dans le profil actif de l’agent et relancez la vérification pour exécuter des commandes locales.",
     "restoreFailed": "Impossible de vérifier l’accès de l’agent. Le mode Interview est actif. Vérifiez le fournisseur, le dossier et les autorisations.",
     "saveFailed": "Impossible d’enregistrer le mode de l’agent. Vérifiez les autorisations avant la prochaine réunion.",
-    "interview": "Réponses habituelles de NexQ avec les sources actuelles.",
+    "interview": "Réponses habituelles de LasX avec les sources actuelles.",
     "assistant": "Lire les fichiers accessibles sur cet ordinateur et expliquer le code.",
     "autonomous": "Exécuter des commandes et modifier les fichiers sur demande.",
     "permissions": "Autorisations",
@@ -38,7 +38,7 @@
     "enableFull": "Activer l’accès complet",
     "cancel": "Annuler",
     "voice": "Commandes vocales au micro",
-    "wake": "Commencez par « NexQ, … ». Vérifiez la transcription avant d’autoriser les modifications.",
+    "wake": "Commencez par « LasX, … ». Vérifiez la transcription avant d’autoriser les modifications.",
     "data": "Si les réponses automatiques sont activées, les questions des autres participants lancent l’agent avec les autorisations choisies. Le contenu des fichiers peut être envoyé au fournisseur."
   },
   "aiResponse": {
@@ -238,7 +238,7 @@
   },
   "noTranscript": {
     "title": "Aucune transcription : {{who}}.",
-    "body": "NexQ a entendu {{seconds}} s d'audio, mais {{provider}} n'a renvoyé aucun texte.",
+    "body": "LasX a entendu {{seconds}} s d'audio, mais {{provider}} n'a renvoyé aucun texte.",
     "you": "Vous",
     "them": "Autres",
     "theProvider": "Le fournisseur",
@@ -281,12 +281,12 @@
       "close": "Ferme la zone de question sans l'envoyer. Appuyez sur Esc."
     },
     "readScreenText": "Lire le texte à l’écran",
-    "screenTextFailed": "NexQ n’a pas pu lire le texte à l’écran.",
+    "screenTextFailed": "LasX n’a pas pu lire le texte à l’écran.",
     "readScreenTextHelp": "Lit une fois le texte d’une zone de l’écran que vous choisissez. Vérifiez le texte reconnu avant de l’envoyer.",
     "screenshot": "Prendre une capture d’écran",
-    "screenshotHelp": "Prend une capture d’une zone de l’écran de votre choix et la joint à votre question. Les fenêtres de NexQ n’y figurent pas.",
-    "screenshotHelpMac": "Prend une capture d’une zone de l’écran de votre choix et la joint à votre question. Sous macOS 14 ou version ultérieure, les fenêtres de NexQ n’y figurent pas.",
-    "screenshotHelpSeen": "Prend une capture d’une zone de l’écran de votre choix et la joint à votre question. Sur ce bureau, les fenêtres de NexQ peuvent y figurer.",
+    "screenshotHelp": "Prend une capture d’une zone de l’écran de votre choix et la joint à votre question. Les fenêtres de LasX n’y figurent pas.",
+    "screenshotHelpMac": "Prend une capture d’une zone de l’écran de votre choix et la joint à votre question. Sous macOS 14 ou version ultérieure, les fenêtres de LasX n’y figurent pas.",
+    "screenshotHelpSeen": "Prend une capture d’une zone de l’écran de votre choix et la joint à votre question. Sur ce bureau, les fenêtres de LasX peuvent y figurer.",
     "screenTextTrimmed": "Le texte de l’écran a été raccourci pour tenir dans la zone de question."
   },
   "focusTooltip": {
@@ -372,10 +372,10 @@
       "bookmarks": "Affiche les lignes que vous avez marquées. Appuyez sur B pour marquer la dernière ligne.",
       "callLog": "Affiche chaque requête envoyée à l'IA, avec sa durée et sa taille.",
       "devLog": "Affiche les messages techniques de l'application. Utile quand quelque chose ne fonctionne pas.",
-      "stealthHidden": "NexQ est masqué lors du partage d'écran et des enregistrements, et vous seul le voyez. Cliquez pour l'afficher de nouveau.",
+      "stealthHidden": "LasX est masqué lors du partage d'écran et des enregistrements, et vous seul le voyez. Cliquez pour l'afficher de nouveau.",
       "stealthVisible": "Masque cette fenêtre lors du partage d'écran et des enregistrements, pour que vous seul la voyiez. Cliquez pour l'activer.",
-      "keepOnTopOn": "Garde NexQ au-dessus de vos autres applications, pour que vous puissiez le lire pendant que vous travaillez dans celles-ci. Cliquez pour laisser d'autres applications le couvrir.",
-      "keepOnTopOff": "Vos autres applications peuvent couvrir NexQ. Cliquez pour le garder au-dessus d'elles.",
+      "keepOnTopOn": "Garde LasX au-dessus de vos autres applications, pour que vous puissiez le lire pendant que vous travaillez dans celles-ci. Cliquez pour laisser d'autres applications le couvrir.",
+      "keepOnTopOff": "Vos autres applications peuvent couvrir LasX. Cliquez pour le garder au-dessus d'elles.",
       "transparency": "Passe par les niveaux de transparence de cette fenêtre. Chaque clic passe au niveau suivant.",
       "settings": "Ouvre les paramètres. Votre réunion continue et vous y revenez ensuite.",
       "minimize": "Écarte cette fenêtre sans terminer la réunion.",
@@ -407,7 +407,7 @@
     "notes": "Notes",
     "region": "Points à aborder : {{title}}",
     "readerHelp": "Enter coche la ligne en cours, ou passe au point suggéré. Retour arrière revient après un grand saut. Plus et moins changent la taille du texte. Space lance ou met en pause le défilement automatique.",
-    "saveFailed": "Votre dernière modification n'est pas encore enregistrée. NexQ continue d'essayer.",
+    "saveFailed": "Votre dernière modification n'est pas encore enregistrée. LasX continue d'essayer.",
     "empty": "Cette note est vide"
   },
   "questions": {
@@ -427,7 +427,7 @@
     "help": {
       "assist": "Répond à cette question d'après la transcription récente. Cliquer sur la question fait la même chose.",
       "dismiss": "Retire cette question de la liste. Cela n'arrête pas une réponse déjà en cours.",
-      "asker": "La personne qui a posé cette question. Le nom suit l'intervenant : si vous le renommez dans la transcription, il change aussi ici. NexQ indique aussi à l'IA qui a posé la question, pour que la réponse convienne à cette personne."
+      "asker": "La personne qui a posé cette question. Le nom suit l'intervenant : si vous le renommez dans la transcription, il change aussi ici. LasX indique aussi à l'IA qui a posé la question, pour que la réponse convienne à cette personne."
     }
   },
   "responseFormat": {
@@ -541,11 +541,11 @@
   },
   "liveNames": {
     "maybe": "{{name}} ?",
-    "maybeHelp": "NexQ pense qu'il pourrait s'agir de {{name}}, d'après une voix mémorisée. Répondez par oui ou non.",
+    "maybeHelp": "LasX pense qu'il pourrait s'agir de {{name}}, d'après une voix mémorisée. Répondez par oui ou non.",
     "yes": "Oui, c'est {{name}}",
     "no": "Non, ce n'est pas {{name}}",
     "question": "{{speaker}} est-il {{name}} ?",
-    "recognized": "NexQ a nommé cet intervenant d'après une voix mémorisée. Renommez-le si c'est faux.",
+    "recognized": "LasX a nommé cet intervenant d'après une voix mémorisée. Renommez-le si c'est faux.",
     "dismissHelp": "Ferme cette carte. La question reste sur le nom de l'intervenant."
   },
   "transcriptPanel": {

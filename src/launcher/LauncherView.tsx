@@ -1,3 +1,4 @@
+import { APP_NAME, MAINTAINER } from "../lib/brand";
 import { Suspense, useState, useCallback, useEffect, useRef } from "react";
 import { useShortcutLabel } from "../hooks/useShortcutLabel";
 import { useMeetingStore } from "../stores/meetingStore";
@@ -10,7 +11,7 @@ import { useT } from "../i18n";
 // Past meetings open in their own chunk.
 const MeetingDetails = lazyNamed(() => import("./meeting-details/MeetingDetailsContainer"), "MeetingDetails");
 import { MeetingSetupModal, type MeetingSetupChoice } from "./MeetingSetupModal";
-import { NEXQ_VERSION, NEXQ_DEVELOPER } from "../lib/version";
+import { NEXQ_VERSION } from "../lib/version";
 import { ServiceStatusBar } from "../components/ServiceStatusBar";
 import { showMeetingOverlay } from "../lib/windows";
 import { meetingIsStarting } from "../lib/meetingRuns";
@@ -228,9 +229,9 @@ export function LauncherView() {
         <footer id="region-footer" data-region tabIndex={-1} aria-label={t("view.status")} className="flex items-center justify-between border-t border-border outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60">
           <ServiceStatusBar />
           <div className="flex shrink-0 items-center gap-2 whitespace-nowrap pr-5 ui-meta text-muted-foreground">
-            <span className="hidden min-[900px]:inline">&copy; {new Date().getFullYear()} {NEXQ_DEVELOPER}</span>
+            <span className="hidden min-[900px]:inline">{MAINTAINER}</span>
             <span className="hidden text-muted-foreground/60 min-[900px]:inline">|</span>
-            <span className="font-medium">NexQ v{NEXQ_VERSION}</span>
+            <span className="font-medium">{APP_NAME} v{NEXQ_VERSION}</span>
           </div>
         </footer>
 

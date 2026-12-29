@@ -26,6 +26,17 @@ const calls: Record<string, unknown>[] = [];
 const line = (id: string, text = "Некс Кью, открой demo.cpp"): TranscriptSegment => ({
   id, text, speaker: "User", is_final: true, timestamp_ms: 20, confidence: 0.98,
 });
+
+it.each(["LasX", "Las X", "Лас Икс", "Ласикс", "NexQ", "Некс Кью"])("accepts %s only at the start of a final mic line", (word) => {
+  const command = line("cmd", `${word}, explain the code`);
+  expect(voiceTask(command)).toBe("explain the code");
+  expect(voiceTask({ ...command, speaker: "Them" })).toBeUndefined();
+  expect(voiceTask({ ...command, is_final: false })).toBeUndefined();
+  expect(voiceTask({ ...command, pending_text: "partial" })).toBeUndefined();
+  expect(voiceTask(line("later", "We use " + command.text))).toBeUndefined();
+  expect(voiceTask(line("prefix", word + "yz, do it"))).toBeUndefined();
+});
+
 beforeEach(() => {
   caps = { assistant: ["inherit", "ask", "full"], autonomous: ["inherit", "ask", "review", "full"],
     inherited: "full" };

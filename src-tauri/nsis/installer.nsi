@@ -73,6 +73,14 @@ ${StrLoc}
 !define MAINBINARYNAME "{{main_binary_name}}"
 !define MAINBINARYSRCPATH "{{main_binary_path}}"
 !define BUNDLEID "{{bundle_id}}"
+; Preserve the original installation directory, upgrade keys and Run value.
+!if "${BUNDLEID}" == "com.nexq.app"
+  !define INSTALL_ID "NexQ"
+  !define INSTALL_VENDOR "nexq"
+!else
+  !define INSTALL_ID "${PRODUCTNAME}"
+  !define INSTALL_VENDOR "${MANUFACTURER}"
+!endif
 !define COPYRIGHT "{{copyright}}"
 !define OUTFILE "{{out_file}}"
 !define ARCH "{{arch}}"
@@ -84,9 +92,9 @@ ${StrLoc}
 !define WEBVIEW2INSTALLERPATH "{{webview2_installer_path}}"
 !define MINIMUMWEBVIEW2VERSION "{{minimum_webview2_version}}"
 !define WINDOWSUNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall"
-!define UNINSTKEY "${WINDOWSUNINSTKEY}\${PRODUCTNAME}"
-!define MANUKEY "Software\${MANUFACTURER}"
-!define MANUPRODUCTKEY "${MANUKEY}\${PRODUCTNAME}"
+!define UNINSTKEY "${WINDOWSUNINSTKEY}\${INSTALL_ID}"
+!define MANUKEY "Software\${INSTALL_VENDOR}"
+!define MANUPRODUCTKEY "${MANUKEY}\${INSTALL_ID}"
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
@@ -177,7 +185,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 
 !if "${INSTALLMODE}" == "both"
   !define MULTIUSER_MUI
-  !define MULTIUSER_INSTALLMODE_INSTDIR "${PRODUCTNAME}"
+  !define MULTIUSER_INSTALLMODE_INSTDIR "${INSTALL_ID}"
   !define MULTIUSER_INSTALLMODE_COMMANDLINE
   !if "${ARCH}" == "x64"
     !define MULTIUSER_USE_PROGRAMFILES64
@@ -316,17 +324,17 @@ Function .onInit
     !if "${INSTALLMODE}" == "perMachine"
       ${If} ${RunningX64}
         !if "${ARCH}" == "x64"
-          StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCTNAME}"
+          StrCpy $INSTDIR "$PROGRAMFILES64\${INSTALL_ID}"
         !else if "${ARCH}" == "arm64"
-          StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCTNAME}"
+          StrCpy $INSTDIR "$PROGRAMFILES64\${INSTALL_ID}"
         !else
-          StrCpy $INSTDIR "$PROGRAMFILES32\${PRODUCTNAME}"
+          StrCpy $INSTDIR "$PROGRAMFILES32\${INSTALL_ID}"
         !endif
       ${Else}
-        StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
+        StrCpy $INSTDIR "$PROGRAMFILES\${INSTALL_ID}"
       ${EndIf}
     !else if "${INSTALLMODE}" == "currentUser"
-      StrCpy $INSTDIR "$LOCALAPPDATA\${PRODUCTNAME}"
+      StrCpy $INSTDIR "$LOCALAPPDATA\${INSTALL_ID}"
     !endif
 
     Call RestorePreviousInstallLocation
@@ -624,12 +632,12 @@ Section Uninstall
     DeleteRegKey HKCU "${UNINSTKEY}"
   !endif
 
-  ; Removes the Autostart entry for ${PRODUCTNAME} from the HKCU Run key if it exists.
+  ; Removes the Autostart entry for ${INSTALL_ID} from the HKCU Run key if it exists.
   ; This ensures the program does not launch automatically after uninstallation if it exists.
   ; If it doesn't exist, it does nothing.
   ; We do this when not updating (to preserve the registry value on updates)
   ${If} $UpdateMode <> 1
-    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${INSTALL_ID}"
   ${EndIf}
 
   ; Delete app data if the checkbox is selected
@@ -664,7 +672,7 @@ Function SetMultiUserInstallLocation
   ; architecture when a native x64 installer contains a 32-bit application.
   !if "${ARCH}" == "x86"
     ${If} $MultiUser.InstallMode == "AllUsers"
-      StrCpy $INSTDIR "$PROGRAMFILES32\${PRODUCTNAME}"
+      StrCpy $INSTDIR "$PROGRAMFILES32\${INSTALL_ID}"
     ${EndIf}
   !endif
 

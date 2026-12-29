@@ -167,7 +167,7 @@ describe("one conflict check across every kind of key", () => {
     expect(shortcutConflict("Ctrl+M", "mode_say", moved, false)).toBeNull();
   });
 
-  it("keys NexQ keeps for itself are never free: Escape, the dev log, the editing keys, the workspace keys", () => {
+  it("keys LasX keeps for itself are never free: Escape, the dev log, the editing keys, the workspace keys", () => {
     expect(shortcutConflict("CmdOrCtrl+Shift+L", "stealth", b, false)).toBe("Dev log");
     expect(shortcutConflict("Ctrl+C", "mode_say", b, false)).toBe("Copy");
     expect(shortcutConflict("CmdOrCtrl+Shift+O", "stealth", b, false)).toBe("Switch workspace");
@@ -324,7 +324,7 @@ describe("what each kind of key accepts", () => {
     expect(loaded.devLog).toBe("Ctrl+Shift+L");
   });
 
-  it("the demo toggle is kept for NexQ and never free", () => {
+  it("the demo toggle is kept for LasX and never free", () => {
     expect(shortcutConflict("Ctrl+Shift+D", "workspaceSwitcher", defaultBindings(), false)).toBe("Demo mode");
     expect(shortcutConflict("CmdOrCtrl+Shift+D", "stealth", defaultBindings(), false)).toBe("Demo mode");
   });

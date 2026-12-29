@@ -143,7 +143,7 @@ impl Request {
     pub(crate) fn system_prompt(&self, scenario: &str) -> String {
         let role = super::routing::live_role(scenario);
         format!(
-            "You are assisting the user during a live meeting in NexQ. Follow the selected meeting \
+            "You are assisting the user during a live meeting in LasX. Follow the selected meeting \
              profile for your role, background facts, language and response style.\n\n\
              ## Meeting profile\n{role}\n\n\
              ## Current operating mode\n\

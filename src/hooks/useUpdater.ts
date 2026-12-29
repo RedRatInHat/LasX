@@ -1,3 +1,4 @@
+import { RELEASES_URL } from "../lib/links";
 // Discord-style updates: a single owner (the launcher window) checks 10 s after
 // launch and every 4 h, downloads silently when automatic updates are on, and
 // the footer pill opens the "what's new" dialog that installs it. Rust installs
@@ -54,7 +55,7 @@ export const MEETING_END_TIMEOUT_MS = 60_000;
 export const UPDATE_CHECK_LIMIT_MS = 8_000;
 export const UPDATE_DOWNLOAD_LIMIT_MS = 120_000;
 
-export const RELEASES_URL = "https://github.com/naxhq/NexQ/releases";
+export { RELEASES_URL };
 
 export function releaseNotesUrl(version: string): string {
   return `${RELEASES_URL}/tag/v${version}`;

@@ -30,7 +30,7 @@ pub const CHECK_MCP_TIMEOUT_MS: u32 = 60_000;
 pub const CHECK_INIT_TIMEOUT: Duration = Duration::from_secs(75);
 
 /// System prompt of the check session. It is never answered: no model call.
-const CHECK_SYSTEM_PROMPT: &str = "NexQ is checking an MCP server. No answer is needed.";
+const CHECK_SYSTEM_PROMPT: &str = "LasX is checking an MCP server. No answer is needed.";
 
 /// Why a Check did not give a tool list: the reason, and what starting the server alone found.
 #[derive(Debug, Clone, PartialEq)]

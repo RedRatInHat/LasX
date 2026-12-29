@@ -353,7 +353,7 @@ fn tool_breach(decision: Option<&Decision>, info: &acp::ToolCallInfo, initial: b
             }
             None
         }
-        Some(_) => (status == Some("completed")).then(|| format!("the agent ran {shown} after NexQ refused it")),
+        Some(_) => (status == Some("completed")).then(|| format!("the agent ran {shown} after LasX refused it")),
         // The agent's own config allows this call and it never asks about it.
         None if config_approved => None,
         None => {
@@ -362,7 +362,7 @@ fn tool_breach(decision: Option<&Decision>, info: &acp::ToolCallInfo, initial: b
                 Some("in_progress") => !initial,
                 _ => false,
             };
-            ran.then(|| format!("the agent ran {shown} without NexQ's approval"))
+            ran.then(|| format!("the agent ran {shown} without LasX's approval"))
         }
     }
 }
@@ -370,7 +370,7 @@ fn tool_breach(decision: Option<&Decision>, info: &acp::ToolCallInfo, initial: b
 fn breach_error(profile: AcpProfile, tool: &str) -> AgentError {
     AgentError::Cli(
         AgentErrorKind::Other,
-        format!("{} used its own {tool} tool, which NexQ does not allow. The session was closed.", profile.display()),
+        format!("{} used its own {tool} tool, which LasX does not allow. The session was closed.", profile.display()),
     )
 }
 
@@ -825,7 +825,7 @@ async fn drive_turn(
                     // was announced but never asked about (it ran, or may have).
                     if outcome.is_ok() {
                         if let Some(tool) = undecided_builtin(&announced, &tool_names, &shared, &servers) {
-                            shared.terminate(&format!("the agent started {tool} without asking NexQ"));
+                            shared.terminate(&format!("the agent started {tool} without asking LasX"));
                             break Err(breach_error(shared.profile, &tool));
                         }
                     }
@@ -1003,7 +1003,7 @@ async fn handshake(
         return Err(AgentError::Cli(
             AgentErrorKind::NoModel,
             format!(
-                "{} has no model picked for NexQ. Pick a model in Settings (sign in first with `opencode auth login` if none is listed).",
+                "{} has no model picked for LasX. Pick a model in Settings (sign in first with `opencode auth login` if none is listed).",
                 h.profile.display()
             ),
         ));
@@ -1028,7 +1028,7 @@ async fn select_required_mode(
         return Err(AgentError::Cli(
             AgentErrorKind::Other,
             format!(
-                "{} did not load NexQ's settings (no \"{required}\" agent in {:?}), so the session was not started.",
+                "{} did not load LasX's settings (no \"{required}\" agent in {:?}), so the session was not started.",
                 profile.display(),
                 session.modes
             ),
@@ -1039,7 +1039,7 @@ async fn select_required_mode(
     }
     let params = acp::set_config_option_params(&session.session_id, "mode", required);
     rpc(shared, events, next_id, "session/set_config_option", params).await.map(|_| ()).map_err(|e| match e {
-        AgentError::Cli(kind, msg) => AgentError::Cli(kind, format!("could not switch {} to NexQ's agent: {msg}", profile.display())),
+        AgentError::Cli(kind, msg) => AgentError::Cli(kind, format!("could not switch {} to LasX's agent: {msg}", profile.display())),
         other => other,
     })
 }
@@ -1726,7 +1726,7 @@ mod tests {
         let (shared, mut events, log) = fake_agent(AcpProfile::OpenCode, None, opencode_replies("opencode_session_new_not_nexq.json"));
         let hello = opencode_hello(Path::new("C:\\w"), "anthropic/claude-sonnet-4-5", "", false);
         let err = handshake(&shared, &mut events, &AtomicU64::new(1), &hello).await.err().expect("refused");
-        assert!(err.to_string().contains("did not load NexQ's settings"), "{err}");
+        assert!(err.to_string().contains("did not load LasX's settings"), "{err}");
         assert!(!methods(&log).iter().any(|m| m == "session/set_config_option"), "nothing was changed");
     }
 
@@ -1787,7 +1787,7 @@ mod tests {
         let hello = opencode_hello(Path::new("C:\\w"), "", "", true);
         let err = handshake(&shared, &mut events, &AtomicU64::new(1), &hello).await.err().expect("refused");
         assert_eq!(err.kind(), AgentErrorKind::NoModel);
-        assert!(err.to_string().contains("no model picked for NexQ") && err.to_string().contains("opencode auth login"), "{err}");
+        assert!(err.to_string().contains("no model picked for LasX") && err.to_string().contains("opencode auth login"), "{err}");
         assert!(!methods(&log).iter().any(|m| m == "session/set_config_option"));
         // A probe lists the models (no model needed), and a picked model is used.
         let (shared, mut events, _) = fake_agent(AcpProfile::OpenCode, None, opencode_replies("opencode_session_new.json"));
