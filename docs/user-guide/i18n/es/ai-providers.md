@@ -1,18 +1,18 @@
 ---
 sourceHash: 78f4ec1f264e
 sidebarLabel: Proveedores de IA
-description: Compara los proveedores de reconocimiento de voz y de modelos de lenguaje de NexQ, locales o en la nube, y elige los que mejor se adaptan a tu caso.
+description: Compara los proveedores de reconocimiento de voz y de modelos de lenguaje de LasX, locales o en la nube, y elige los que mejor se adaptan a tu caso.
 ---
 
 # Cómo elegir proveedores de IA {#choosing-ai-providers}
 
-NexQ usa dos tipos de proveedores de IA: **reconocimiento de voz (STT)** para la transcripción y **modelos de lenguaje grandes (LLM)** para la ayuda de IA. Esta guía compara todos los proveedores disponibles y te ayuda a elegir los adecuados para tu caso.
+LasX usa dos tipos de proveedores de IA: **reconocimiento de voz (STT)** para la transcripción y **modelos de lenguaje grandes (LLM)** para la ayuda de IA. Esta guía compara todos los proveedores disponibles y te ayuda a elegir los adecuados para tu caso.
 
 ## Comparación de proveedores de STT {#stt-provider-comparison}
 
-![Panel de configuración de los proveedores de STT](../../website/public/screenshots/docs/settings-stt-providers.webp)
+![Panel de configuración de los proveedores de STT](../../../../website/public/screenshots/docs/settings-stt-providers.webp)
 
-NexQ admite 13 proveedores de STT. Cada canal («Tú» y «Otros») puede usar un proveedor distinto.
+LasX admite 13 proveedores de STT. Cada canal («Tú» y «Otros») puede usar un proveedor distinto.
 
 | Proveedor | Tipo | Coste | Precisión | Velocidad | Ideal para |
 |----------|------|------|----------|-------|----------|
@@ -38,7 +38,7 @@ NexQ admite 13 proveedores de STT. Cada canal («Tú» y «Otros») puede usar u
 
 **Empieza con Web Speech API** si quieres una transcripción sin configurar nada. Funciona nada más abrirlo, no cuesta nada y gestiona bien las sesiones largas.
 
-**Usa Deepgram o Groq** si necesitas más precisión. El modelo Nova-3 de Deepgram es la opción en tiempo real más precisa. Groq ofrece una precisión excelente con un nivel gratuito. Si dependes de la **Respuesta automática**, elige el modelo **Flux** de Deepgram (Configuración > Proveedores de STT > Deepgram > Modelo): Flux decide cuándo ha terminado de hablar alguien, así que NexQ responde una pregunta en cuanto se hace en lugar de esperar 1,5 segundos de silencio, y puede empezar ante un probable final. Elige **Flux** para inglés o **Flux Multilingual** para inglés, español, francés, alemán, hindi, ruso, portugués, japonés, italiano y neerlandés. Flux no distingue hablantes, así que las reuniones presenciales con Flux muestran un único hablante «Sala». NexQ envía silencio a Flux, que lo necesita para oír dónde termina un turno, así que el tiempo en silencio cuenta para tu uso de Deepgram; con Nova, NexQ omite los silencios largos. Silenciar un canal cierra su flujo de Flux, así que el tiempo silenciado no cuesta nada.
+**Usa Deepgram o Groq** si necesitas más precisión. El modelo Nova-3 de Deepgram es la opción en tiempo real más precisa. Groq ofrece una precisión excelente con un nivel gratuito. Si dependes de la **Respuesta automática**, elige el modelo **Flux** de Deepgram (Configuración > Proveedores de STT > Deepgram > Modelo): Flux decide cuándo ha terminado de hablar alguien, así que LasX responde una pregunta en cuanto se hace en lugar de esperar 1,5 segundos de silencio, y puede empezar ante un probable final. Elige **Flux** para inglés o **Flux Multilingual** para inglés, español, francés, alemán, hindi, ruso, portugués, japonés, italiano y neerlandés. Flux no distingue hablantes, así que las reuniones presenciales con Flux muestran un único hablante «Sala». LasX envía silencio a Flux, que lo necesita para oír dónde termina un turno, así que el tiempo en silencio cuenta para tu uso de Deepgram; con Nova, LasX omite los silencios largos. Silenciar un canal cierra su flujo de Flux, así que el tiempo silenciado no cuesta nada.
 
 **Usa Cartesia** si quieres que cada línea de la transcripción termine donde quien habla realmente acaba una idea. El modelo ink-2 de Cartesia decide dónde termina cada turno a partir de lo que se dice, no solo de las pausas. Transcribe inglés, francés, hindi, japonés y español, y detecta cuál se habla. Cartesia factura cada segundo de audio que recibe mientras un canal no está silenciado, incluido el silencio: unos 3 créditos por segundo por cada canal que lo usa. Silenciar un canal cierra su flujo de Cartesia, así que el tiempo silenciado no cuesta nada. Para reducir el coste a la mitad, usa Cartesia para «Otros» y Web Speech para «Tú».
 
@@ -50,7 +50,7 @@ NexQ admite 13 proveedores de STT. Cada canal («Tú» y «Otros») puede usar u
 
 **Para detectar el idioma hablado**, elige **Detección automática** en Configuración > Proveedores de STT > Idioma de transcripción o en Audio y dispositivos > Idioma de transcripción. Elige un proveedor que pueda detectar el idioma para cada lado definido en Detección automática: Deepgram Nova-3 o Flux Multilingual, Azure MAI Streaming, Parakeet TDT 0.6B v3, Orukeet, Nemotron 3.5 ASR Streaming (un modelo de ORT Streaming), Groq Whisper, Whisper API o Cartesia. Los idiomas detectados dependen del modelo. Inicia una reunión nueva después de cambiar el idioma.
 
-Estos no pueden detectar el idioma: Web Speech, Windows Speech, Azure Speech, GigaAM Streaming, Sherpa-ONNX, los zipformers de ORT Streaming y Nemotron Speech Streaming EN, y Parakeet CTC 110M. Si un lado definido en Detección automática usa uno, NexQ muestra una advertencia en los ajustes, y cuando empieza una reunión ese lado no se transcribe (un cambio a uno de ellos a mitad de reunión se rechaza, salvo Web Speech, que se detiene con un aviso). Elige un idioma o cambia el proveedor de ese lado.
+Estos no pueden detectar el idioma: Web Speech, Windows Speech, Azure Speech, GigaAM Streaming, Sherpa-ONNX, los zipformers de ORT Streaming y Nemotron Speech Streaming EN, y Parakeet CTC 110M. Si un lado definido en Detección automática usa uno, LasX muestra una advertencia en los ajustes, y cuando empieza una reunión ese lado no se transcribe (un cambio a uno de ellos a mitad de reunión se rechaza, salvo Web Speech, que se detiene con un aviso). Elige un idioma o cambia el proveedor de ese lado.
 
 **Para un habla que cambia de idioma a mitad de frase**, como el ucraniano con términos técnicos en inglés, usa **Deepgram Nova-3** con **Detección automática**. Esta combinación activa la [transcripción multilingüe de Nova-3](https://developers.deepgram.com/docs/nova-3-language-prompting), que Deepgram factura a una tarifa más alta que Nova-3 de un solo idioma (consulta los [precios de Deepgram](https://deepgram.com/pricing)).
 
@@ -68,26 +68,26 @@ El proveedor **Whisper API** puede enviar el audio a cualquier servidor que habl
 Lo que conviene saber:
 
 - **Tu clave de OpenAI se mantiene aparte.** Con un punto de conexión definido, el campo de la clave es «Clave de API de este servidor (opcional)» y se guarda por separado. La clave de OpenAI nunca se envía a un servidor personalizado. Vacía el campo Punto de conexión para volver a OpenAI y a tu clave de OpenAI guardada.
-- **Vacío significa OpenAI.** Con Punto de conexión y Modelo vacíos, NexQ usa `https://api.openai.com/v1` y `whisper-1`, lo que necesita una clave de OpenAI. También puedes definir solo **Modelo** (por ejemplo `gpt-4o-transcribe`) para quedarte en OpenAI con otro modelo.
+- **Vacío significa OpenAI.** Con Punto de conexión y Modelo vacíos, LasX usa `https://api.openai.com/v1` y `whisper-1`, lo que necesita una clave de OpenAI. También puedes definir solo **Modelo** (por ejemplo `gpt-4o-transcribe`) para quedarte en OpenAI con otro modelo.
 - **No es streaming en vivo.** Whisper API envía el audio en lotes de unos 5 segundos, así que el texto aparece unos segundos después de pronunciarse. Para texto palabra por palabra, usa Deepgram, Cartesia o un motor local de streaming.
 - **Guardar y probar** envía medio segundo de silencio al punto de conexión de transcripción del servidor, de modo que un servidor que no puede transcribir falla la prueba en lugar de superarla.
-- **`http://` hacia otra máquina** envía la clave sin cifrar. NexQ avisa cuando hay una clave definida. Usa `https://` o mantén el servidor en este equipo.
+- **`http://` hacia otra máquina** envía la clave sin cifrar. LasX avisa cuando hay una clave definida. Usa `https://` o mantén el servidor en este equipo.
 
 ### Azure MAI Streaming (versión preliminar pública) {#azure-mai-streaming-public-preview}
 
-**Azure MAI Streaming** es un proveedor distinto (`azure_mai_streaming`) que usa el modelo `mai-transcribe-2-streaming` de Microsoft. No es el proveedor **Azure Speech** (`azure_speech`) ya existente, que sigue enviando lotes cortos de audio a la API REST de Azure Speech. El proveedor nuevo usa el [SDK oficial de Azure Speech para JavaScript](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe-2-streaming-speech-sdk), incluido con NexQ; no necesitas instalar Node.js, el SDK ni otro entorno de ejecución.
+**Azure MAI Streaming** es un proveedor distinto (`azure_mai_streaming`) que usa el modelo `mai-transcribe-2-streaming` de Microsoft. No es el proveedor **Azure Speech** (`azure_speech`) ya existente, que sigue enviando lotes cortos de audio a la API REST de Azure Speech. El proveedor nuevo usa el [SDK oficial de Azure Speech para JavaScript](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe-2-streaming-speech-sdk), incluido con LasX; no necesitas instalar Node.js, el SDK ni otro entorno de ejecución.
 
-El modelo transmite texto **provisional** que se actualiza mientras alguien habla, seguido de resultados **finales** de Azure para los segmentos confirmados. De forma predeterminada usa detección automática multilingüe del idioma; en su lugar puedes definir una configuración regional explícita compatible para cada lado. **No** distingue hablantes. NexQ sigue manteniendo tu micrófono («Tú») y el audio del sistema («Otros») en canales separados, pero este proveedor no identificará a varios hablantes dentro de un canal. Este modelo está en versión preliminar pública; Microsoft indica actualmente que las funciones en versión preliminar no tienen SLA y no se recomiendan para cargas de trabajo de producción. Consulta la [descripción general](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe-2-streaming) de Microsoft para ver la disponibilidad actual y las limitaciones de la versión preliminar.
+El modelo transmite texto **provisional** que se actualiza mientras alguien habla, seguido de resultados **finales** de Azure para los segmentos confirmados. De forma predeterminada usa detección automática multilingüe del idioma; en su lugar puedes definir una configuración regional explícita compatible para cada lado. **No** distingue hablantes. LasX sigue manteniendo tu micrófono («Tú») y el audio del sistema («Otros») en canales separados, pero este proveedor no identificará a varios hablantes dentro de un canal. Este modelo está en versión preliminar pública; Microsoft indica actualmente que las funciones en versión preliminar no tienen SLA y no se recomiendan para cargas de trabajo de producción. Consulta la [descripción general](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe-2-streaming) de Microsoft para ver la disponibilidad actual y las limitaciones de la versión preliminar.
 
 #### Configurar Azure MAI Streaming {#set-up-azure-mai-streaming}
 
 1. Abre el [portal de Azure](https://portal.azure.com/) y ve a [Recursos de Azure AI Services](https://portal.azure.com/#browse/Microsoft.CognitiveServices%2Faccounts).
 2. Crea un recurso de **Speech** en una de las regiones de servicio compatibles con el modelo: `swedencentral`, `centralus`, `eastus2` o `southeastasia`. Consulta la [información sobre regiones de servicio](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe-2-streaming#availability-and-regions) de Microsoft.
 3. Abre la página **Claves y punto de conexión** del recurso. Copia una clave del recurso Speech y anota el identificador de su región. La clave y la región deben proceder del mismo recurso.
-4. En NexQ, abre **Configuración > Proveedores de STT**, selecciona **Azure MAI Streaming**, introduce la clave y la región y luego haz clic en **Guardar y probar**.
+4. En LasX, abre **Configuración > Proveedores de STT**, selecciona **Azure MAI Streaming**, introduce la clave y la región y luego haz clic en **Guardar y probar**.
 5. En **Configuración > Audio y dispositivos**, elige **Azure MAI Streaming** para **Tú**, **Otros** o ambos. Define el idioma de cada lado en **Detección automática** o en una configuración regional compatible.
 
-La [integración con el SDK de Azure Speech](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe-2-streaming-speech-sdk) es el camino que usa NexQ. La [API Realtime de Foundry](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe-2-streaming-realtime) de Microsoft, que es independiente, usa una integración WebSocket compatible con OpenAI y requiere un despliegue de modelo de Foundry. **No** necesitas crear un despliegue de Foundry ni configurar esa API Realtime para usar Azure MAI Streaming en NexQ.
+La [integración con el SDK de Azure Speech](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe-2-streaming-speech-sdk) es el camino que usa LasX. La [API Realtime de Foundry](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe-2-streaming-realtime) de Microsoft, que es independiente, usa una integración WebSocket compatible con OpenAI y requiere un despliegue de modelo de Foundry. **No** necesitas crear un despliegue de Foundry ni configurar esa API Realtime para usar Azure MAI Streaming en LasX.
 
 #### Verificar la transcripción en vivo {#verify-live-transcription}
 
@@ -106,9 +106,9 @@ Cambiar el idioma de un lado durante una reunión reinicia brevemente la transcr
 
 ## Comparación de proveedores de LLM {#llm-provider-comparison}
 
-![Panel de configuración de los proveedores de LLM](../../website/public/screenshots/docs/settings-llm-providers.webp)
+![Panel de configuración de los proveedores de LLM](../../../../website/public/screenshots/docs/settings-llm-providers.webp)
 
-NexQ admite 12 proveedores de LLM. El LLM impulsa todas las funciones de IA: Ayudar, Qué decir, Acortar, Seguimiento, Recapitulación, Preguntar, Resumen de la reunión y Tareas.
+LasX admite 12 proveedores de LLM. El LLM impulsa todas las funciones de IA: Ayudar, Qué decir, Acortar, Seguimiento, Recapitulación, Preguntar, Resumen de la reunión y Tareas.
 
 | Proveedor | Tipo | Coste | Velocidad | Ideal para |
 |----------|------|------|-------|----------|
@@ -127,7 +127,7 @@ NexQ admite 12 proveedores de LLM. El LLM impulsa todas las funciones de IA: Ayu
 
 ### Cómo elegir un proveedor de LLM {#choosing-an-llm-provider}
 
-**Empieza con Ollama** si quieres una ayuda de IA gratuita y privada. Instala Ollama, descarga un modelo y NexQ se conecta automáticamente.
+**Empieza con Ollama** si quieres una ayuda de IA gratuita y privada. Instala Ollama, descarga un modelo y LasX se conecta automáticamente.
 
 **Usa OpenAI (GPT-4o)** si quieres las sugerencias de mejor calidad. GPT-4o ofrece las respuestas más precisas y más conscientes del contexto.
 
@@ -135,16 +135,16 @@ NexQ admite 12 proveedores de LLM. El LLM impulsa todas las funciones de IA: Ayu
 
 **Usa Claude (suscripción, Beta)** si ya pagas Claude Pro o Max y quieres usarlo sin clave de API. Consulta la [guía de la suscripción a Claude](claude-subscription.md).
 
-**Usa Antigravity o Codex (suscripción, Beta)** del mismo modo si pagas Google AI o ChatGPT. Instala la CLI (Antigravity desde antigravity.google, Codex con `npm i -g @openai/codex`), inicia sesión una vez con el botón de inicio de sesión en Configuración > Proveedores de LLM y luego elige ahí los modelos Rápido y Profundo. NexQ obtiene la lista actual de modelos de cada CLI cada vez que se inicia. Las carpetas de notas y los servidores MCP de Fuentes personales funcionan con los tres. Antigravity y Codex leen tus notas solo a través de la herramienta de notas de solo lectura propia de NexQ, y no pueden ejecutar comandos, escribir archivos ni buscar en la web. Los archivos adjuntos de imagen necesitan Claude u OpenCode.
+**Usa Antigravity o Codex (suscripción, Beta)** del mismo modo si pagas Google AI o ChatGPT. Instala la CLI (Antigravity desde antigravity.google, Codex con `npm i -g @openai/codex`), inicia sesión una vez con el botón de inicio de sesión en Configuración > Proveedores de LLM y luego elige ahí los modelos Rápido y Profundo. LasX obtiene la lista actual de modelos de cada CLI cada vez que se inicia. Las carpetas de notas y los servidores MCP de Fuentes personales funcionan con los tres. Antigravity y Codex leen tus notas solo a través de la herramienta de notas de solo lectura propia de LasX, y no pueden ejecutar comandos, escribir archivos ni buscar en la web. Los archivos adjuntos de imagen necesitan Claude u OpenCode.
 
-En macOS, NexQ busca Codex primero en tu PATH y luego en `~/.local/bin`, `/opt/homebrew/bin` y `/usr/local/bin`, de modo que también encuentra una instalación estándar cuando abres NexQ desde el Finder o el Dock. Una instalación con npm se inicia a través del programa nativo de Codex incluido en su paquete, así que Node tampoco tiene que estar en el PATH.
+En macOS, LasX busca Codex primero en tu PATH y luego en `~/.local/bin`, `/opt/homebrew/bin` y `/usr/local/bin`, de modo que también encuentra una instalación estándar cuando abres LasX desde el Finder o el Dock. Una instalación con npm se inicia a través del programa nativo de Codex incluido en su paquete, así que Node tampoco tiene que estar en el PATH.
 
 **Usa OpenCode (Beta, solo Windows)** si ya usas [OpenCode](https://opencode.ai) con tus propias cuentas de proveedor o claves de API.
 
-- **Instala e inicia sesión.** NexQ está probado con OpenCode 1.19.x y te avisa si hay instalada otra versión, así que instala esa: `npm i -g opencode-ai@1.19`. Luego ejecuta `opencode auth login` en una terminal y elige un proveedor. También sirve una clave de proveedor ya definida en este PC, como `GEMINI_API_KEY`, y entonces ese proveedor te factura por uso (NexQ lo indica junto a sus modelos). Tus credenciales se quedan con OpenCode: NexQ solo mira con qué proveedores has iniciado sesión, nunca las claves. Después abre Configuración > Proveedores de LLM, elige OpenCode y haz clic en Comprobar conexión. Si dice «Requiere OpenCode 1.19.x» o «Elige un modelo», consulta [Solución de problemas](troubleshooting.md#opencode-says-pick-a-model).
-- **Elige tú los modelos.** NexQ enumera los modelos de los proveedores a los que estás conectado, agrupados por proveedor, cada vez que se inicia. No se elige nada por ti: elige un modelo Rápido y uno Profundo. OpenCode ejecuta cada modelo con su propio nivel de esfuerzo, así que no hay ajuste de esfuerzo.
-- **Sin modelos gratuitos en la nube.** OpenCode también ofrece algunos modelos gratuitos sin iniciar sesión. NexQ no los ofrece: [la propia página de OpenCode sobre sus modelos](https://opencode.ai/docs/console/models) pone sus modelos gratuitos ahí para el propio OpenCode, y dice que algunos conservan lo que envías para mejorar el modelo, algo que no conviene para transcripciones de reuniones. Los modelos servidos por el propio OpenCode (OpenCode Zen) también se dejan fuera, porque su nivel gratuito no se distingue del de pago. No aparecen en NexQ aunque OpenCode los enumere.
-- **Tu configuración de OpenCode se queda fuera.** NexQ ejecuta OpenCode con sus propios ajustes vacíos, así que tu configuración de OpenCode, tus plugins, servidores MCP, skills y sesiones anteriores no se cargan y no se modifican. OpenCode no guarda nada de tu reunión: sus sesiones viven solo en memoria, así que no se escribe ningún historial de ellas en ninguna parte. NexQ desactiva todas las herramientas de OpenCode salvo su propia herramienta de notas de solo lectura y los servidores MCP que permitiste en Fuentes personales, de modo que OpenCode no puede ejecutar comandos, escribir archivos ni abrir páginas web para NexQ. NexQ da por supuesta una ventana de 128k para sus modelos.
+- **Instala e inicia sesión.** LasX está probado con OpenCode 1.19.x y te avisa si hay instalada otra versión, así que instala esa: `npm i -g opencode-ai@1.19`. Luego ejecuta `opencode auth login` en una terminal y elige un proveedor. También sirve una clave de proveedor ya definida en este PC, como `GEMINI_API_KEY`, y entonces ese proveedor te factura por uso (LasX lo indica junto a sus modelos). Tus credenciales se quedan con OpenCode: LasX solo mira con qué proveedores has iniciado sesión, nunca las claves. Después abre Configuración > Proveedores de LLM, elige OpenCode y haz clic en Comprobar conexión. Si dice «Requiere OpenCode 1.19.x» o «Elige un modelo», consulta [Solución de problemas](troubleshooting.md#opencode-says-pick-a-model).
+- **Elige tú los modelos.** LasX enumera los modelos de los proveedores a los que estás conectado, agrupados por proveedor, cada vez que se inicia. No se elige nada por ti: elige un modelo Rápido y uno Profundo. OpenCode ejecuta cada modelo con su propio nivel de esfuerzo, así que no hay ajuste de esfuerzo.
+- **Sin modelos gratuitos en la nube.** OpenCode también ofrece algunos modelos gratuitos sin iniciar sesión. LasX no los ofrece: [la propia página de OpenCode sobre sus modelos](https://opencode.ai/docs/console/models) pone sus modelos gratuitos ahí para el propio OpenCode, y dice que algunos conservan lo que envías para mejorar el modelo, algo que no conviene para transcripciones de reuniones. Los modelos servidos por el propio OpenCode (OpenCode Zen) también se dejan fuera, porque su nivel gratuito no se distingue del de pago. No aparecen en LasX aunque OpenCode los enumere.
+- **Tu configuración de OpenCode se queda fuera.** LasX ejecuta OpenCode con sus propios ajustes vacíos, así que tu configuración de OpenCode, tus plugins, servidores MCP, skills y sesiones anteriores no se cargan y no se modifican. OpenCode no guarda nada de tu reunión: sus sesiones viven solo en memoria, así que no se escribe ningún historial de ellas en ninguna parte. LasX desactiva todas las herramientas de OpenCode salvo su propia herramienta de notas de solo lectura y los servidores MCP que permitiste en Fuentes personales, de modo que OpenCode no puede ejecutar comandos, escribir archivos ni abrir páginas web para LasX. LasX da por supuesta una ventana de 128k para sus modelos.
 - **Lo que todavía no puede hacer.** No puede preguntar antes de ejecutar una herramienta, así que las herramientas que cambian cosas están desactivadas, como con Codex y Antigravity. Los archivos adjuntos de imagen funcionan solo cuando tu modelo Rápido lee imágenes (un modelo solo de texto está marcado en la lista). Funciona solo en Windows.
 
 **Usa Anthropic (Claude)** si prefieres respuestas matizadas y bien razonadas, sobre todo para temas complejos o delicados.
@@ -155,11 +155,11 @@ Las respuestas en vivo usan el proveedor que definiste arriba. Tres funciones m�
 
 - El **[chat del espacio de trabajo](workspace-chat.md)** tiene un selector de **Modelo** en cada chat. Un chat nuevo empieza con tu proveedor y modelo activos (con tu modelo **Profundo** si el proveedor es una suscripción). La lista tiene todos los proveedores que hayas configurado, incluido un servidor personalizado una vez que su URL base está guardada en **Configuración > Proveedores de LLM > Personalizado**, sea cual sea el proveedor activo. Si el servidor no enumera sus modelos, se ofrece el último que usaste con él.
 - Las **[notas en vivo y el briefing](live-notes-and-brief.md)** tienen su propio **Modelo** en **Configuración > Notas en vivo y briefing**. El valor predeterminado, **Automático**, indica qué modelo usará y se recalcula antes de cada ejecución, así que cambiar de proveedor se aplica a la siguiente ejecución. Con una suscripción es el nivel rápido de la CLI. Con OpenAI, Anthropic, Gemini o Groq es un modelo pequeño de la lista de tu propio proveedor una vez que se conoce esa lista (se obtiene en segundo plano), y si no, tu modelo activo. Con OpenRouter se elige por el precio indicado. Con Ollama, LM Studio o un servidor personalizado es tu modelo activo, así que elige tú uno más pequeño para gastar menos.
-- Las **[sugerencias de memoria](talking-points.md#memory)** también tienen su propio modelo, **Automático** de forma predeterminada, mientras que el resumen escrito después de cada reunión (**Escribir un resumen después de cada reunión** en **Configuración > General**) usa el mismo modelo que la pestaña Resumen y le envía la transcripción de esa reunión.
+- Las **[sugerencias de memoria](../../talking-points.md#memory)** también tienen su propio modelo, **Automático** de forma predeterminada, mientras que el resumen escrito después de cada reunión (**Escribir un resumen después de cada reunión** en **Configuración > General**) usa el mismo modelo que la pestaña Resumen y le envía la transcripción de esa reunión.
 
 Ninguno cambia a otro proveedor si falla el tuyo. Dicen qué falló y te dejan elegir. Una respuesta en vivo siempre va primero: en un servidor local (Ollama, LM Studio o un servidor personalizado local) puede detener una respuesta del chat o retrasar notas que usan el mismo servidor.
 
-Solo los proveedores de suscripción y OpenCode (Claude, Codex, Antigravity, OpenCode) pueden leer carpetas y usar herramientas en un chat. Claude pregunta antes de una herramienta que podría cambiar algo (versión 2.1.328 o posterior); Codex, Antigravity y OpenCode todavía no pueden preguntar, así que esas herramientas están desactivadas para ellos. Los modelos de API y los locales responden a partir de los pasajes que NexQ encuentra y no pueden usar herramientas.
+Solo los proveedores de suscripción y OpenCode (Claude, Codex, Antigravity, OpenCode) pueden leer carpetas y usar herramientas en un chat. Claude pregunta antes de una herramienta que podría cambiar algo (versión 2.1.328 o posterior); Codex, Antigravity y OpenCode todavía no pueden preguntar, así que esas herramientas están desactivadas para ellos. Los modelos de API y los locales responden a partir de los pasajes que LasX encuentra y no pueden usar herramientas.
 
 ## Local frente a nube: ventajas e inconvenientes {#local-vs-cloud-tradeoffs}
 
@@ -177,7 +177,7 @@ Solo los proveedores de suscripción y OpenCode (Claude, Codex, Antigravity, Ope
 
 ## Configurar Ollama (LLM local) {#setting-up-ollama-local-llm}
 
-Ollama es la forma más fácil de ejecutar un LLM local. NexQ lo detecta automáticamente al iniciarse.
+Ollama es la forma más fácil de ejecutar un LLM local. LasX lo detecta automáticamente al iniciarse.
 
 1. Descarga e instala Ollama desde [ollama.ai](https://ollama.ai)
 2. Abre una terminal y descarga un modelo:
@@ -188,14 +188,14 @@ Ollama es la forma más fácil de ejecutar un LLM local. NexQ lo detecta automá
    ```
    ollama list
    ```
-4. Inicia NexQ. Detecta Ollama automáticamente en `http://localhost:11434`
+4. Inicia LasX. Detecta Ollama automáticamente en `http://localhost:11434`
 5. Abre Configuración > LLM para verificar la conexión y elegir tu modelo
 
-La primera respuesta puede tardar más mientras Ollama carga el modelo o piensa. El chat puede seguir en marcha mientras el servidor envía datos. Si Ollama detiene una respuesta antes de que llegue ningún texto, NexQ lo pide una vez más. Si se detiene después de que haya aparecido texto, NexQ muestra un error. Los errores de conexión y de lectura se quedan visibles.
+La primera respuesta puede tardar más mientras Ollama carga el modelo o piensa. El chat puede seguir en marcha mientras el servidor envía datos. Si Ollama detiene una respuesta antes de que llegue ningún texto, LasX lo pide una vez más. Si se detiene después de que haya aparecido texto, LasX muestra un error. Los errores de conexión y de lectura se quedan visibles.
 
 ### La comprobación de la IA cuando empieza una reunión {#the-ai-check-when-a-meeting-starts}
 
-Unos segundos después de que empieza una reunión, NexQ envía a la IA elegida una breve solicitud de prueba («Reply with OK.») en segundo plano. Nunca retrasa la grabación ni la transcripción, y no envía transcripción, material del espacio de trabajo ni notas. Con un modelo local en Ollama o LM Studio, la solicitud también carga el modelo en memoria, de modo que la primera respuesta real llega más rápido. Con un proveedor de CLI de suscripción, NexQ comprueba la conexión en su lugar. No se muestra nada cuando la IA responde.
+Unos segundos después de que empieza una reunión, LasX envía a la IA elegida una breve solicitud de prueba («Reply with OK.») en segundo plano. Nunca retrasa la grabación ni la transcripción, y no envía transcripción, material del espacio de trabajo ni notas. Con un modelo local en Ollama o LM Studio, la solicitud también carga el modelo en memoria, de modo que la primera respuesta real llega más rápido. Con un proveedor de CLI de suscripción, LasX comprueba la conexión en su lugar. No se muestra nada cuando la IA responde.
 
 Si la IA no responde, un mensaje dice por qué, por ejemplo que Ollama no se está ejecutando, con un botón para abrir los ajustes de IA. Un modelo que todavía se está cargando muestra en su lugar una nota más suave de «tarda en cargarse». El mensaje desaparece solo cuando la IA responde, y puedes cerrarlo en cualquier momento. Si todavía no se ha elegido ninguna IA ni ningún modelo, se omite la comprobación.
 
@@ -235,15 +235,15 @@ Whisper local ofrece transcripción de alta precisión sin enviar audio a la nub
 GigaAM Streaming es un motor local que escribe palabras en ruso e inglés mientras la gente habla. Su audio nunca sale de tu PC.
 
 1. Abre Configuración > Proveedores de STT y selecciona **GigaAM Streaming**.
-2. Descarga el modelo (unos 250 MB, una sola vez). NexQ lo comprueba con una suma de verificación fija y lo guarda en su propia carpeta de modelos; el motor solo funciona cuando están sus cinco archivos.
-3. En Audio y dispositivos, elige **GigaAM Streaming** para un lado y define el idioma de ese lado en ruso o inglés. La Detección automática no está disponible para él, y NexQ te avisa de cualquier otro idioma.
+2. Descarga el modelo (unos 250 MB, una sola vez). LasX lo comprueba con una suma de verificación fija y lo guarda en su propia carpeta de modelos; el motor solo funciona cuando están sus cinco archivos.
+3. En Audio y dispositivos, elige **GigaAM Streaming** para un lado y define el idioma de ese lado en ruso o inglés. La Detección automática no está disponible para él, y LasX te avisa de cualquier otro idioma.
 4. Cada lado que usa GigaAM tiene su propio **Intervalo de procesamiento**: 160 ms (el predeterminado), 320 ms o 640 ms. Define cuánto audio lee el motor en cada paso, así que un intervalo más largo actualiza el texto con menos frecuencia. El retraso real también depende de lo rápido que sea tu PC. Cambiarlo durante una reunión reinicia la captura de audio.
 
-El modelo es GigaAM v4 de Salute Devices con licencia MIT, en una exportación ONNX INT8 de terceros (consulta los [avisos de terceros](../../THIRD_PARTY_NOTICES.md)). La fila del modelo en la lista de modelos muestra su licencia y las cifras de precisión que publicaron sus autores.
+El modelo es GigaAM v4 de Salute Devices con licencia MIT, en una exportación ONNX INT8 de terceros (consulta los [avisos de terceros](../../../../THIRD_PARTY_NOTICES.md)). La fila del modelo en la lista de modelos muestra su licencia y las cifras de precisión que publicaron sus autores.
 
 ### Cómo se comportaron los modelos locales con audio real {#how-the-local-models-did-on-real-audio}
 
-Estas cifras las midió NexQ el 4 de diciembre de 2026 con la propia canalización en vivo de NexQ (detección de voz, segmentos de 15 segundos, el mismo decodificador), en un PC de escritorio rápido (AMD Ryzen 9 9950X3D2, 16 núcleos), solo con CPU, con los modelos que descarga NexQ. Un portátil es más lento, así que toma las cifras de velocidad como el mejor caso. No son las cifras de precisión que publicaron los autores de los modelos (están en la lista de modelos). El WER es la proporción de palabras de referencia que son erróneas o faltan: cuanto menor, mejor.
+Estas cifras las midió LasX el 4 de diciembre de 2026 con la propia canalización en vivo de LasX (detección de voz, segmentos de 15 segundos, el mismo decodificador), en un PC de escritorio rápido (AMD Ryzen 9 9950X3D2, 16 núcleos), solo con CPU, con los modelos que descarga LasX. Un portátil es más lento, así que toma las cifras de velocidad como el mejor caso. No son las cifras de precisión que publicaron los autores de los modelos (están en la lista de modelos). El WER es la proporción de palabras de referencia que son erróneas o faltan: cuanto menor, mejor.
 
 **Inglés de estilo reunión** del [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) (CC BY 4.0), mezcla de auriculares, con las propias transcripciones manuales del corpus como referencia. Se puntúan los cuatro hablantes, incluido el habla superpuesta, así que estos WER son más altos que los de un habla leída limpia.
 
@@ -270,7 +270,7 @@ Los tiempos del primer texto proceden de una ejecución de 20 frases reproducida
 Qué significa esto en la práctica:
 
 - **Orukeet frente a Parakeet v3**: con audio de reuniones Orukeet pierde menos palabras, produce menos líneas casi vacías y es un 30 % más rápido aproximadamente. En ruso están cerca.
-- **Texto perdido**: NexQ corta un tramo largo de habla en trozos de 15 segundos como máximo. En los 15 cortes de este tipo de las dos reuniones, ninguno perdió texto con ninguno de los dos modelos. Los archivos INT8 de ambos modelos pueden escribir de vez en cuando casi nada durante unos segundos de habla clara, sea cual sea el corte. Ahora NexQ vuelve a decodificar un trozo así con un encuadre ligeramente distinto, lo que redujo el WER de Parakeet v3 en 1,2 y 0,9 puntos en las dos reuniones (medido de nuevo con el código de la 3.4.0) y dejó Orukeet sin cambios. Solo se vuelve a decodificar el trozo que se convierte en una línea final; la línea provisional que se muestra mientras alguien sigue hablando nunca se reintenta. No rescata todos los casos, así que todavía es posible que falte una frase.
+- **Texto perdido**: LasX corta un tramo largo de habla en trozos de 15 segundos como máximo. En los 15 cortes de este tipo de las dos reuniones, ninguno perdió texto con ninguno de los dos modelos. Los archivos INT8 de ambos modelos pueden escribir de vez en cuando casi nada durante unos segundos de habla clara, sea cual sea el corte. Ahora LasX vuelve a decodificar un trozo así con un encuadre ligeramente distinto, lo que redujo el WER de Parakeet v3 en 1,2 y 0,9 puntos en las dos reuniones (medido de nuevo con el código de la 3.4.0) y dejó Orukeet sin cambios. Solo se vuelve a decodificar el trozo que se convierte en una línea final; la línea provisional que se muestra mientras alguien sigue hablando nunca se reintenta. No rescata todos los casos, así que todavía es posible que falte una frase.
 - **GigaAM** es el modelo más preciso de aquí para el ruso, y además lo hizo mejor que los modelos Parakeet en la única reunión en inglés probada. Funciona solo para ruso e inglés.
 
 ## Configurar proveedores en la nube (claves de API) {#setting-up-cloud-providers-api-keys}
@@ -289,7 +289,7 @@ Todos los proveedores en la nube requieren una clave de API. Aquí tienes dónde
 | Azure Speech | [portal.azure.com](https://portal.azure.com) | Cognitive Services > Speech |
 | Azure MAI Streaming | [Portal de Azure](https://portal.azure.com/) | Recurso Speech > Claves y punto de conexión; consulta los [pasos de configuración](#set-up-azure-mai-streaming) |
 
-### Introducir las claves de API en NexQ {#entering-api-keys-in-nexq}
+### Introducir las claves de API en LasX {#entering-api-keys-in-lasx}
 
 1. Abre Configuración (`Ctrl+,`)
 2. Ve a la sección del proveedor (STT o LLM)
@@ -304,14 +304,14 @@ Todos los proveedores en la nube requieren una clave de API. Aquí tienes dónde
 - Las claves se conservan entre actualizaciones de la aplicación
 - Para quitar una clave: Configuración > Proveedor > Quitar clave de API
 - También puedes gestionar las claves en Configuración de Windows > Administrador de credenciales
-- Desinstalar NexQ en Windows conserva tus claves, a menos que marques **Also delete my meetings, recordings, settings and API keys** (eliminar también mis reuniones, grabaciones, ajustes y claves de API) en el desinstalador
+- Desinstalar LasX en Windows conserva tus claves, a menos que marques **Also delete my meetings, recordings, settings and API keys** (eliminar también mis reuniones, grabaciones, ajustes y claves de API) en el desinstalador
 
 ## Cualquier API compatible con OpenAI (ejemplo con DeepSeek) {#any-openai-compatible-api-deepseek-example}
 
 El proveedor Personalizado se comunica con cualquier servicio que siga la API de OpenAI, no solo con servidores locales. DeepSeek es un ejemplo:
 
 1. Abre Configuración > Proveedores de LLM y elige **Personalizado**.
-2. Define **URL base** como `https://api.deepseek.com`. NexQ añade `/chat/completions` y `/models` por sí mismo, así que no los incluyas.
+2. Define **URL base** como `https://api.deepseek.com`. LasX añade `/chat/completions` y `/models` por sí mismo, así que no los incluyas.
 3. Define **Tipo de autenticación** como **Token Bearer** y pega tu clave de API en el campo **Token**. Las API en la nube rechazan las solicitudes sin él (un 401 o un 403 de **Probar conexión** suele significar que esto está mal).
 4. Haz clic en **Probar conexión**, luego en **Cargar modelos** y elige un modelo de la lista.
 5. Haz clic en **Usar Personalizado para las respuestas de IA**.
@@ -329,6 +329,6 @@ Los mismos pasos sirven para otros servicios compatibles con OpenAI: usa la URL 
 ## Siguientes pasos {#next-steps}
 
 - [Guía de configuración del audio](audio-setup.md): configura los dispositivos de audio para una captura óptima
-- [Usar Context Intelligence (RAG)](rag-context.md): mejora las respuestas de IA con tus documentos
-- [Guía de configuración](configuration.md): opciones detalladas de configuración de proveedores
+- [Usar Context Intelligence (RAG)](../../rag-context.md): mejora las respuestas de IA con tus documentos
+- [Guía de configuración](../../configuration.md): opciones detalladas de configuración de proveedores
 - [Primeros pasos](getting-started.md): guía rápida de configuración

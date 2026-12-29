@@ -1,4 +1,4 @@
-# Adding a language to NexQ
+# Adding a language to LasX
 
 You can add a language, or finish one that is still in Preview, without touching any code. A language is one folder of JSON files. You do not need to translate everything before you send it: any text you have not translated yet shows in English, so a language can grow one screen at a time.
 
@@ -42,7 +42,7 @@ Use a BCP 47 code: the language in lower case (`de`, `it`, `ko`), and a region o
 npm run i18n:new <code>
 ```
 
-NexQ looks up the language's own name and its English name for you. If it cannot, or you want other spelling, say so:
+LasX looks up the language's own name and its English name for you. If it cannot, or you want other spelling, say so:
 
 ```bash
 npm run i18n:new ko --name "한국어" --english "Korean"
@@ -140,14 +140,14 @@ Optional: add the language to the per-language rows of `src/lib/displayNames.tes
 
 ## What stays in English
 
-- Brand and product names, acronyms and key names: the `doNotTranslate` lists in the term base (NexQ, Deepgram, Whisper, Claude, Windows, MCP, ICS, Ctrl, Esc and the rest).
+- Brand and product names, acronyms and key names: the `doNotTranslate` lists in the term base (LasX, Deepgram, Whisper, Claude, Windows, MCP, ICS, Ctrl, Esc and the rest).
 - License, privacy and legal text. Show it in English on purpose, so nobody reads a translation that is not legally checked.
 - Text sent to an AI model (the prompts), and text that goes into an exported file or that the app compares against. These are not in the catalogs.
 - Names the services choose themselves, such as model names and provider names.
 
 ## Right-to-left languages
 
-If you add `--dir rtl` (or set `"dir": "rtl"` in `language.json`), NexQ sets the text direction of the window to right to left, and the text of a translation reads the right way. The layout is not mirrored yet: panels, icons and arrows keep their left-to-right places, and some screens will look wrong. Full right-to-left support is its own piece of work, so open an issue first if you want to take it on. Translating a right-to-left language into the catalogs is still welcome in the meantime.
+If you add `--dir rtl` (or set `"dir": "rtl"` in `language.json`), LasX sets the text direction of the window to right to left, and the text of a translation reads the right way. The layout is not mirrored yet: panels, icons and arrows keep their left-to-right places, and some screens will look wrong. Full right-to-left support is its own piece of work, so open an issue first if you want to take it on. Translating a right-to-left language into the catalogs is still welcome in the meantime.
 
 ## Translation tools
 

@@ -1,18 +1,18 @@
 ---
-sourceHash: efd568efe33c
+sourceHash: bf05c01acaea
 sidebarLabel: Asistente de clases
-description: Usa NexQ para transcribir clases en tiempo real, marcar momentos clave, extraer tareas y estudiar con IA. Sirve en clases presenciales y virtuales.
+description: Usa LasX para transcribir clases en tiempo real, marcar momentos clave, extraer tareas y estudiar con IA. Sirve en clases presenciales y virtuales.
 ---
 
-# Cómo usar NexQ como tu asistente de clases {#how-to-use-nexq-as-your-lecture-assistant}
+# Cómo usar LasX como tu asistente de clases {#how-to-use-lasx-as-your-lecture-assistant}
 
-![Superposición del asistente de clases de NexQ](../../website/public/screenshots/Lecture.png)
+![Superposición del asistente de clases de LasX](../../../../website/public/screenshots/Lecture.png)
 
-NexQ puede transcribir clases en tiempo real, detectar temas y extraer tareas automáticamente, y dejarte marcar momentos clave para repasarlos después.
+LasX puede transcribir clases en tiempo real, detectar temas y extraer tareas automáticamente, y dejarte marcar momentos clave para repasarlos después.
 
 ## Requisitos previos {#prerequisites}
 
-- NexQ instalado y en ejecución ([Primeros pasos](getting-started.md))
+- LasX instalado y en ejecución ([Primeros pasos](getting-started.md))
 - Un proveedor de STT configurado ([Guía de proveedores de IA](ai-providers.md))
 - Un proveedor de LLM configurado ([Guía de proveedores de IA](ai-providers.md))
 
@@ -35,7 +35,7 @@ Abre Configuración > Proveedores de LLM:
 
 ### 3. Selecciona el escenario Clase {#3-select-the-lecture-scenario}
 
-En la configuración de NexQ, selecciona el escenario **Clase**. Esto ajusta la IA para centrarse en el contenido educativo: resúmenes, extracción de conceptos clave y ayuda útil para estudiar.
+En la configuración de LasX, selecciona el escenario **Clase**. Esto ajusta la IA para centrarse en el contenido educativo: resúmenes, extracción de conceptos clave y ayuda útil para estudiar.
 
 ## Configuración del audio para clases {#audio-setup-for-lectures}
 
@@ -50,7 +50,7 @@ La configuración del audio depende de si la clase es presencial o virtual.
 
 ### Clases virtuales (Zoom, Teams, Google Meet) {#virtual-lectures-zoom-teams-google-meet}
 
-- NexQ captura el audio del sistema automáticamente mediante el loopback de WASAPI
+- LasX captura el audio del sistema automáticamente mediante el loopback de WASAPI
 - Configura el **canal «Otros»** con el dispositivo de salida de audio que usa tu aplicación de reuniones
 - El audio de quien da la clase se captura a través del audio del sistema: no hace falta ninguna configuración adicional
 - Configura el canal «Tú» con tu micrófono si quieres capturar tus propias preguntas
@@ -61,7 +61,7 @@ Consulta la [Guía de configuración del audio](audio-setup.md) para la configur
 
 ### Transcripción en tiempo real {#real-time-transcription}
 
-Inicia la reunión con `Ctrl+M` antes de que empiece la clase. NexQ transcribe de forma continua con etiquetas de hablante («Tú» y «Otros»).
+Inicia la reunión con `Ctrl+M` antes de que empiece la clase. LasX transcribe de forma continua con etiquetas de hablante («Tú» y «Otros»).
 
 ### Marcar momentos clave {#bookmarking-key-moments}
 
@@ -73,11 +73,11 @@ Cuando quien da la clase dice algo importante:
 
 ### Detección de temas {#topic-detection}
 
-NexQ divide automáticamente la clase en temas a medida que avanza la conversación. Cada sección de tema recibe una etiqueta según el contenido tratado, lo que facilita moverse por la transcripción más tarde.
+LasX divide automáticamente la clase en temas a medida que avanza la conversación. Cada sección de tema recibe una etiqueta según el contenido tratado, lo que facilita moverse por la transcripción más tarde.
 
 ### Extracción de tareas {#action-item-extraction}
 
-NexQ detecta el contenido accionable y lo extrae automáticamente:
+LasX detecta el contenido accionable y lo extrae automáticamente:
 
 - Tareas para casa
 - Lecturas asignadas
@@ -120,13 +120,13 @@ Los nombres de archivo sugeridos para la exportación conservan el texto Unicode
 
 - **Para clases largas (más de 2 horas)**, usa Web Speech API. Aguanta sesiones prolongadas sin tiempos de espera de sesión ni preocupaciones por el coste de la API.
 - **Marca generosamente.** Es más fácil repasar demasiados marcadores que perderse algo importante. Siempre puedes eliminar después los que no sirvan.
-- **Carga el material del curso con RAG.** Antes de la clase, carga tu programa, extractos del libro de texto o apuntes de clases anteriores en la Biblioteca de un [espacio de trabajo](workspaces.md) para el curso. Así la IA puede consultarlos al responder tus preguntas. Después de unas cuantas clases, el [chat del espacio de trabajo](workspace-chat.md) puede responder abarcándolas todas. Consulta [Usar Context Intelligence (RAG)](rag-context.md).
+- **Carga el material del curso con RAG.** Antes de la clase, carga tu programa, extractos del libro de texto o apuntes de clases anteriores en la Biblioteca de un [espacio de trabajo](workspaces.md) para el curso. Así la IA puede consultarlos al responder tus preguntas. Después de unas cuantas clases, el [chat del espacio de trabajo](workspace-chat.md) puede responder abarcándolas todas. Consulta [Usar Context Intelligence (RAG)](../../rag-context.md).
 - **Repasa el mismo día.** Las transcripciones son más útiles cuando se repasan con el contenido todavía fresco. Usa el resumen de la IA para crear apuntes de estudio condensados.
 - **Para clases presenciales**, un micrófono USB externo colocado cerca del frente de la sala capta un audio mucho mejor que el micrófono de un portátil.
 
 ## Siguientes pasos {#next-steps}
 
 - [Guía de configuración del audio](audio-setup.md): optimiza la captura del micrófono y del audio del sistema
-- [Usar Context Intelligence (RAG)](rag-context.md): carga el material del curso para dar contexto a la IA
+- [Usar Context Intelligence (RAG)](../../rag-context.md): carga el material del curso para dar contexto a la IA
 - [Guía de proveedores de IA](ai-providers.md): compara proveedores para la mejor transcripción de clases
 - [Atajos de teclado](keyboard-shortcuts.md): referencia completa de atajos

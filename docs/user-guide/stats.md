@@ -15,7 +15,7 @@ There are two ways in:
 
 ## Scope and period
 
-At the top right, two switches decide what is counted. NexQ remembers both, so the page opens the way you left it:
+At the top right, two switches decide what is counted. LasX remembers both, so the page opens the way you left it:
 
 - **Scope**: the workspace that is open, or **All workspaces**. Opening Stats from a workspace's stats line starts on that workspace.
 - **Period**: **Month**, **Quarter** or **Year**. These are calendar periods that end today: this month so far, this quarter so far (for example "Q4 2026"), or this year so far. Days, weeks and hours follow your own time zone.
@@ -36,9 +36,9 @@ Every section has a small **i** next to its title. It says how that section is c
 
 **Kinds of meeting.** How many were online (two sides), in person (the room) and imported (added from a recording).
 
-**Who talked.** The share of words said by **You** (your microphone) and by **Them** (the other side) in the period. Under the bar, a chart shows your share week by week for the last 12 weeks, with a dashed line at half. Every remote voice that NexQ told apart counts as Them. It uses the transcript as it reads now: lines you edited count with their edited words, lines you removed don't count, and a line you moved to another speaker counts for that speaker. A Chinese or Japanese character counts as one word. Lines that come from neither your microphone nor the other side are left out of the share.
+**Who talked.** The share of words said by **You** (your microphone) and by **Them** (the other side) in the period. Under the bar, a chart shows your share week by week for the last 12 weeks, with a dashed line at half. Every remote voice that LasX told apart counts as Them. It uses the transcript as it reads now: lines you edited count with their edited words, lines you removed don't count, and a line you moved to another speaker counts for that speaker. A Chinese or Japanese character counts as one word. Lines that come from neither your microphone nor the other side are left out of the share.
 
-**Pace.** How fast you and the other side speak, in words per minute, on one chart. The headline says it plainly, for example "You 142 · Them 128 words per minute". You are the round points and the solid line, Them are the square points and the dashed line, so the two are told apart without colors. NexQ works both out the same way: a line lasts from when it begins until the next line begins, at most 20 seconds, so a long silence does not slow anyone down. A meeting counts for a side only when that side said at least 30 words in it. Without enough, the page says so.
+**Pace.** How fast you and the other side speak, in words per minute, on one chart. The headline says it plainly, for example "You 142 · Them 128 words per minute". You are the round points and the solid line, Them are the square points and the dashed line, so the two are told apart without colors. LasX works both out the same way: a line lasts from when it begins until the next line begins, at most 20 seconds, so a long silence does not slow anyone down. A meeting counts for a side only when that side said at least 30 words in it. Without enough, the page says so.
 
 **Turns.** A turn is a run of lines by one side before the other side speaks. You see the average turn length for You and for Them, and your longest stretch of speaking, with **Open that meeting** to jump to it. A turn is timed like pace, and the last line of a meeting has nothing after it to measure against, so it adds no time.
 

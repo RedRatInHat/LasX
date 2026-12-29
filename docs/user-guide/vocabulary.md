@@ -1,10 +1,10 @@
 # Vocabulary
 
-Vocabulary is a list of names, products, acronyms and jargon that speech recognition keeps getting wrong. NexQ gives the list to the speech engines that can use it, and to the AI so it spells your words the way you do.
+Vocabulary is a list of names, products, acronyms and jargon that speech recognition keeps getting wrong. LasX gives the list to the speech engines that can use it, and to the AI so it spells your words the way you do.
 
 ## Prerequisites
 
-- NexQ installed and running ([Getting Started](getting-started.md))
+- LasX installed and running ([Getting Started](getting-started.md))
 - A speech provider that can use a list. See [Which providers use it](#which-providers-use-it)
 
 ## Add terms
@@ -32,7 +32,7 @@ A meeting uses its workspace's terms first, then your global list, without repea
 
 There is one list. The Deepgram settings no longer have a keyterm box of their own: they show a line like "Keyterms come from your Vocabulary: 37 sent (first 100)" and a button that opens this page.
 
-If you had keyterms saved in the Deepgram settings, NexQ moved them to the top of the list for every meeting the first time you opened version 3.4.0, with repeats removed (capital letters ignored). Deepgram is sent the same terms in the same order as before. A notice tells you how many moved, and that the AI and the engines that take a word list now use them too. If some did not fit in the list (it holds 1,000), the notice names them and you can copy them.
+If you had keyterms saved in the Deepgram settings, LasX moved them to the top of the list for every meeting the first time you opened version 3.4.0, with repeats removed (capital letters ignored). Deepgram is sent the same terms in the same order as before. A notice tells you how many moved, and that the AI and the engines that take a word list now use them too. If some did not fit in the list (it holds 1,000), the notice names them and you can copy them.
 
 ## What is used now
 
@@ -51,7 +51,7 @@ Under **All providers** on the page (it starts folded) is the full table of what
 
 Deepgram only takes keyterms on Nova-3 and Flux. If your Deepgram model is another one, the page says so. Choose Nova-3 or Flux in **STT Providers** to use the list.
 
-If Deepgram refuses the list during a meeting, NexQ shows a notice once: "Deepgram didn't accept your vocabulary; this meeting runs without it". The meeting keeps transcribing, just without your terms.
+If Deepgram refuses the list during a meeting, LasX shows a notice once: "Deepgram didn't accept your vocabulary; this meeting runs without it". The meeting keeps transcribing, just without your terms.
 
 ### Not supported
 
@@ -81,11 +81,11 @@ The file format:
 
 ```
 term
-NexQ
+LasX
 Acme, Inc.
 ```
 
-If a file has several columns and no header, NexQ reads the first column. If it has a header, it reads the column called `term`.
+If a file has several columns and no header, LasX reads the first column. If it has a header, it reads the column called `term`.
 
 Before anything is added, the import shows a preview: how many terms will be added, how many are duplicates, and how many are invalid. Duplicates ignore capital letters. Empty terms and terms over 100 characters are invalid. Click the **Add** button to confirm.
 

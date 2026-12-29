@@ -1,18 +1,18 @@
 ---
-sourceHash: efd568efe33c
+sourceHash: bf05c01acaea
 sidebarLabel: 讲座助手
-description: 用 NexQ 实时转录课堂和讲座，自动划分主题、提取行动项，并给重点时刻加书签。
+description: 用 LasX 实时转录课堂和讲座，自动划分主题、提取行动项，并给重点时刻加书签。
 ---
 
-# 如何把 NexQ 用作你的讲座助手 {#how-to-use-nexq-as-your-lecture-assistant}
+# 如何把 LasX 用作你的讲座助手 {#how-to-use-lasx-as-your-lecture-assistant}
 
-![NexQ 讲座助手悬浮窗](../../website/public/screenshots/Lecture.png)
+![LasX 讲座助手悬浮窗](../../../../website/public/screenshots/Lecture.png)
 
-NexQ 可以实时转录讲座，自动检测主题并提取行动项，还能让你给重点时刻加书签，方便之后复习。
+LasX 可以实时转录讲座，自动检测主题并提取行动项，还能让你给重点时刻加书签，方便之后复习。
 
 ## 前提条件 {#prerequisites}
 
-- 已安装并运行 NexQ（[入门指南](getting-started.md)）
+- 已安装并运行 LasX（[入门指南](getting-started.md)）
 - 已配置 STT 提供商（[AI 提供商指南](ai-providers.md)）
 - 已配置 LLM 提供商（[AI 提供商指南](ai-providers.md)）
 
@@ -35,7 +35,7 @@ NexQ 可以实时转录讲座，自动检测主题并提取行动项，还能让
 
 ### 3. 选择讲座场景 {#3-select-the-lecture-scenario}
 
-在 NexQ 设置中，选择**讲座**场景。这会让 AI 专注于教学内容：摘要、关键概念提取，以及和学习相关的协助。
+在 LasX 设置中，选择**讲座**场景。这会让 AI 专注于教学内容：摘要、关键概念提取，以及和学习相关的协助。
 
 ## 讲座的音频设置 {#audio-setup-for-lectures}
 
@@ -50,7 +50,7 @@ NexQ 可以实时转录讲座，自动检测主题并提取行动项，还能让
 
 ### 线上讲座（Zoom、Teams、Google Meet） {#virtual-lectures-zoom-teams-google-meet}
 
-- NexQ 通过 WASAPI 回环自动采集系统音频
+- LasX 通过 WASAPI 回环自动采集系统音频
 - 把 **“对方”声道**设为你的会议应用所使用的音频输出设备
 - 讲课人的音频通过系统音频采集：无需额外配置
 - 如果你想录下自己的提问，请把“你”声道设为你的麦克风
@@ -61,7 +61,7 @@ NexQ 可以实时转录讲座，自动检测主题并提取行动项，还能让
 
 ### 实时转录 {#real-time-transcription}
 
-讲座开始前，用 `Ctrl+M` 开始会议。NexQ 会持续转录，并带有说话人标签（“你”和“对方”）。
+讲座开始前，用 `Ctrl+M` 开始会议。LasX 会持续转录，并带有说话人标签（“你”和“对方”）。
 
 ### 给重点时刻加书签 {#bookmarking-key-moments}
 
@@ -73,11 +73,11 @@ NexQ 可以实时转录讲座，自动检测主题并提取行动项，还能让
 
 ### 主题检测 {#topic-detection}
 
-随着对话的进展，NexQ 会自动把讲座划分成不同主题。每个主题部分都会根据所讨论的内容得到一个标签，方便你之后在转录文本中浏览。
+随着对话的进展，LasX 会自动把讲座划分成不同主题。每个主题部分都会根据所讨论的内容得到一个标签，方便你之后在转录文本中浏览。
 
 ### 行动项提取 {#action-item-extraction}
 
-NexQ 会留意可执行的内容并自动提取：
+LasX 会留意可执行的内容并自动提取：
 
 - 家庭作业
 - 阅读作业
@@ -120,13 +120,13 @@ NexQ 会留意可执行的内容并自动提取：
 
 - **长时间讲座（2 小时以上）** 请使用 Web Speech API。它能应对长时间的会话，没有会话超时，也不用担心 API 费用。
 - **多加书签。** 书签多了也比漏掉重要内容更容易复习。无关的书签之后随时可以删除。
-- **用 RAG 载入课程资料。** 讲座之前，把你的教学大纲、教科书节选或以前的讲座笔记，载入这门课的[工作区](workspaces.md)的资料库。这样 AI 回答你的问题时就可以参考它们。上过几次讲座之后，[工作区聊天](workspace-chat.md)可以跨它们全部作答。见[使用上下文智能（RAG）](rag-context.md)。
+- **用 RAG 载入课程资料。** 讲座之前，把你的教学大纲、教科书节选或以前的讲座笔记，载入这门课的[工作区](workspaces.md)的资料库。这样 AI 回答你的问题时就可以参考它们。上过几次讲座之后，[工作区聊天](workspace-chat.md)可以跨它们全部作答。见[使用上下文智能（RAG）](../../rag-context.md)。
 - **当天复习。** 内容记忆犹新时复习转录文本最有用。用 AI 摘要来生成浓缩的学习笔记。
 - **线下讲座**中，放在教室前部附近的外接 USB 麦克风，采集到的音频明显好于笔记本电脑的麦克风。
 
 ## 下一步 {#next-steps}
 
 - [音频设置指南](audio-setup.md)：优化麦克风和系统音频的采集
-- [使用上下文智能（RAG）](rag-context.md)：载入课程资料作为 AI 的上下文
+- [使用上下文智能（RAG）](../../rag-context.md)：载入课程资料作为 AI 的上下文
 - [AI 提供商指南](ai-providers.md)：比较各提供商，找到最适合讲座转录的
 - [键盘快捷键](keyboard-shortcuts.md)：完整的快捷键参考

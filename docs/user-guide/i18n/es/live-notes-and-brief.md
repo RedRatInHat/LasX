@@ -1,5 +1,5 @@
 ---
-sourceHash: 33b321e73f4b
+sourceHash: 92ff1a8b1a28
 sidebarLabel: Notas en vivo y briefing
 description: Notas en vivo que ordenan por temas, decisiones y tareas lo que se habla, y un briefing con lo que tu espacio de trabajo ya sabe. Modelo, límite, privacidad.
 ---
@@ -20,7 +20,7 @@ Funcionan con un modelo propio, con su propio límite, y nunca ralentizan ni blo
 
 ## Mostrar los paneles {#show-the-panels}
 
-Ambos son paneles de la ventana de la reunión. Están ocultos en el diseño predeterminado. Elige **Diseño > Paneles > Notas en vivo** (o **Briefing**), o elige el diseño **Notas**, que los coloca uno junto al otro a la derecha ([Diseño de la ventana de la reunión](meeting-layout.md)). Ocultar el panel no detiene las notas ni el briefing.
+Ambos son paneles de la ventana de la reunión. Están ocultos en el diseño predeterminado. Elige **Diseño > Paneles > Notas en vivo** (o **Briefing**), o elige el diseño **Notas**, que los coloca uno junto al otro a la derecha ([Diseño de la ventana de la reunión](../../meeting-layout.md)). Ocultar el panel no detiene las notas ni el briefing.
 
 ## Notas en vivo {#live-notes}
 
@@ -51,11 +51,11 @@ Haz clic en una hora para saltar a ese momento de la transcripción.
 
 Puedes editar cualquier línea. Haz clic en ella y pulsa `Enter` (o `F2`) para editarla, `P` para anclarla, `Delete` para quitarla. El menú **...** de una línea tiene **Editar**, **Anclar**, **Agregar una línea debajo**, **Copiar como Markdown**, **Ir a ... en la transcripción** y **Eliminar**. Puedes cambiar una línea entre **Nota**, **Decisión**, **Tarea** y **Pregunta**. **Deshacer**, abajo, revierte tu último cambio.
 
-NexQ nunca cambia ni quita una línea que editaste o anclaste. Solo toca los dos últimos temas, agrega como máximo 12 cambios en una actualización y limita la longitud de una línea.
+LasX nunca cambia ni quita una línea que editaste o anclaste. Solo toca los dos últimos temas, agrega como máximo 12 cambios en una actualización y limita la longitud de una línea.
 
 ### Cuándo se actualizan {#when-they-update}
 
-Con **Actualizaciones** en **Automáticas** (el valor predeterminado), NexQ actualiza las notas:
+Con **Actualizaciones** en **Automáticas** (el valor predeterminado), LasX actualiza las notas:
 
 - Tras unas 100 palabras nuevas y una breve pausa de 2 segundos, y al menos 20 segundos después de la última actualización
 - Tras 90 segundos sin una actualización, si hay al menos 15 palabras nuevas esperando
@@ -78,13 +78,13 @@ Nada se ejecuta con el silencio, y solo se ejecuta una actualización a la vez. 
 | **No se actualizó automáticamente** | Las notas estaban en modo manual, así que no se actualizaron solas. |
 | **Detenido antes de tiempo** | La última actualización se quedó sin tiempo. |
 | **Detenido** | Detuviste las notas, o las desactivaste, antes de que terminara la reunión. |
-| **Interrumpido** | NexQ se cerró antes de que terminaran las notas. |
+| **Interrumpido** | LasX se cerró antes de que terminaran las notas. |
 | **Nada que anotar** | Las notas leyeron toda la llamada y no encontraron nada que anotar. (La página de notas dice entonces **Nada que anotar** en lugar de estar vacía.) |
 | **Detenido por otra reunión** | Las notas se detuvieron porque empezó otra reunión (mientras se estaban actualizando). |
 
-**Sin cubrir.** NexQ calcula qué parte de la llamada nunca llegó a las notas a partir de lo que se guardó, así que se sabe sea cual sea la causa que las detuvo (incluso si NexQ se cerró a mitad). El panel y la pestaña lo indican, por ejemplo **Sin cubrir: de 2:00 a 40:00**.
+**Sin cubrir.** LasX calcula qué parte de la llamada nunca llegó a las notas a partir de lo que se guardó, así que se sabe sea cual sea la causa que las detuvo (incluso si LasX se cerró a mitad). El panel y la pestaña lo indican, por ejemplo **Sin cubrir: de 2:00 a 40:00**.
 
-**Actualizar notas** lo cubre. Una pulsación hace tantas actualizaciones sobre la transcripción guardada como haga falta, hasta que todo esté cubierto, se alcance el límite o falle una actualización (como máximo unos 10 minutos en total). Si las notas terminaron en el límite, **Seguir** sube el límite en la cantidad de tus ajustes y después cubre el resto en la misma pulsación. Estos dos botones también aparecen después de la reunión, en la pestaña **Notas**. Mientras la actualización trabaja, también entre sus pasadas, el estado sigue siendo **Tomando notas** y no se ofrece ningún botón. Dice por qué no puede ejecutarse cuando es así: hay otra reunión en vivo (nunca compite con una reunión en vivo: se rechaza mientras hay otra reunión en vivo, y una actualización en curso se detiene de inmediato cuando empieza una reunión nueva, con el mensaje **Detenido por otra reunión**), no hay notas, no hay nada nuevo que agregar, se alcanzó el límite, o la transcripción guardada no tiene nada en esa parte (el aviso **No se actualizó**). Eliminar la reunión, o detener las notas, detiene una actualización en curso. Al final de una reunión en vivo, tras tres fallos NexQ hace un último intento acotado, salvo que la causa no pueda cambiar por intentarlo (falta una clave) o sea un límite del plan.
+**Actualizar notas** lo cubre. Una pulsación hace tantas actualizaciones sobre la transcripción guardada como haga falta, hasta que todo esté cubierto, se alcance el límite o falle una actualización (como máximo unos 10 minutos en total). Si las notas terminaron en el límite, **Seguir** sube el límite en la cantidad de tus ajustes y después cubre el resto en la misma pulsación. Estos dos botones también aparecen después de la reunión, en la pestaña **Notas**. Mientras la actualización trabaja, también entre sus pasadas, el estado sigue siendo **Tomando notas** y no se ofrece ningún botón. Dice por qué no puede ejecutarse cuando es así: hay otra reunión en vivo (nunca compite con una reunión en vivo: se rechaza mientras hay otra reunión en vivo, y una actualización en curso se detiene de inmediato cuando empieza una reunión nueva, con el mensaje **Detenido por otra reunión**), no hay notas, no hay nada nuevo que agregar, se alcanzó el límite, o la transcripción guardada no tiene nada en esa parte (el aviso **No se actualizó**). Eliminar la reunión, o detener las notas, detiene una actualización en curso. Al final de una reunión en vivo, tras tres fallos LasX hace un último intento acotado, salvo que la causa no pueda cambiar por intentarlo (falta una clave) o sea un límite del plan.
 
 El panel te dice con palabras lo que está haciendo:
 
@@ -116,11 +116,11 @@ En **Configuración > Notas en vivo y briefing**, o **Modelo, detalle y límite*
 
 Si tu modelo Automático pasa de Ollama o LM Studio (un modelo en tu PC) a un proveedor en línea, por ejemplo porque cambiaste de proveedor en Configuración, una línea dice **Las notas ahora usan (proveedor) (en línea).** con **Descartar**, para que sepas que la transcripción ahora sale de tu PC. El briefing dice lo mismo. Se muestra una vez por cambio, hasta que lo descartes.
 
-Si el modelo no puede responder (falta una clave, límite del plan, servidor sin ejecutar), NexQ no cambia a otro. Un límite del plan muestra **Las notas están en pausa** con el motivo y **Reintentar**. Tres fallos seguidos muestran **Las notas se detuvieron** con el motivo. Ambos ofrecen **Cambiar modelo**, y **Reintentar** o **Empezar las notas de nuevo**. NexQ también puede leer notas de un modelo local pequeño que responde en líneas de texto plano en lugar de salida estructurada, y descarta lo que no puede leer.
+Si el modelo no puede responder (falta una clave, límite del plan, servidor sin ejecutar), LasX no cambia a otro. Un límite del plan muestra **Las notas están en pausa** con el motivo y **Reintentar**. Tres fallos seguidos muestran **Las notas se detuvieron** con el motivo. Ambos ofrecen **Cambiar modelo**, y **Reintentar** o **Empezar las notas de nuevo**. LasX también puede leer notas de un modelo local pequeño que responde en líneas de texto plano en lugar de salida estructurada, y descarta lo que no puede leer.
 
 ### Coste y límite {#cost-and-the-limit}
 
-Las notas usan los tokens de tu proveedor, así que cuestan lo que tu proveedor cobre por ellos. NexQ mantiene cada solicitud pequeña: envía las líneas nuevas de la transcripción y un breve esquema de las notas hasta el momento, no toda la reunión otra vez. Cuenta los tokens que el proveedor informa como entrada nueva más la salida (o una estimación cuando el proveedor no lo dice). El pie lo muestra, por ejemplo **12k de 120k tokens**.
+Las notas usan los tokens de tu proveedor, así que cuestan lo que tu proveedor cobre por ellos. LasX mantiene cada solicitud pequeña: envía las líneas nuevas de la transcripción y un breve esquema de las notas hasta el momento, no toda la reunión otra vez. Cuenta los tokens que el proveedor informa como entrada nueva más la salida (o una estimación cuando el proveedor no lo dice). El pie lo muestra, por ejemplo **12k de 120k tokens**.
 
 El límite predeterminado es de **120k tokens** por reunión. Cuando las notas lo alcanzan, se pausan y el panel pregunta:
 
@@ -135,10 +135,10 @@ Con una suscripción a Claude, Codex o Antigravity, las notas usan tu plan en lu
 Los **temas** de tus notas son también los **capítulos** de la reunión. Los capítulos no necesitan ninguna llamada extra al modelo ni ningún ajuste: siguen los encabezados de tema de las notas en vivo. Con las notas desactivadas, una reunión no tiene capítulos.
 
 - **En la transcripción en vivo**, un capítulo aparece como una fina línea con su hora de inicio y su título, delante de la primera línea dicha después de que empezara. Un tema al que se cambia el nombre en las notas se renombra aquí, y uno que eliminas de las notas desaparece de la transcripción.
-- **En una reunión guardada**, los capítulos se marcan en la forma de onda del audio como líneas discontinuas, y en las exportaciones por escenario se convierten en secciones con las líneas dichas en cada una: **Topics Covered** en Apuntes de estudio (Clase) y **Agenda Items** en Acta de la reunión (Reunión de equipo). Se guardan cuando las notas terminan, al final de la reunión, así que una reunión cuyas notas se interrumpieron (NexQ se cerró a mitad) no conserva ninguno.
-- **Para otras aplicaciones**, la herramienta `get_meeting` de [Conectar aplicaciones de IA](other-ai-apps.md) enumera los capítulos de una reunión con sus horas de inicio y fin.
+- **En una reunión guardada**, los capítulos se marcan en la forma de onda del audio como líneas discontinuas, y en las exportaciones por escenario se convierten en secciones con las líneas dichas en cada una: **Topics Covered** en Apuntes de estudio (Clase) y **Agenda Items** en Acta de la reunión (Reunión de equipo). Se guardan cuando las notas terminan, al final de la reunión, así que una reunión cuyas notas se interrumpieron (LasX se cerró a mitad) no conserva ninguno.
+- **Para otras aplicaciones**, la herramienta `get_meeting` de [Conectar aplicaciones de IA](../../other-ai-apps.md) enumera los capítulos de una reunión con sus horas de inicio y fin.
 
-Un capítulo termina donde empieza el siguiente. Si quitas la transcripción de una reunión con la [retención](configuration.md#keeping-recordings-and-transcripts), sus capítulos se quedan.
+Un capítulo termina donde empieza el siguiente. Si quitas la transcripción de una reunión con la [retención](../../configuration.md#keeping-recordings-and-transcripts), sus capítulos se quedan.
 
 ### Conservar y exportar {#keep-and-export}
 
@@ -174,7 +174,7 @@ Una hoja breve que sigue la conversación:
 
 Nada se corta en pantalla: un dato, un tema o un nombre de fuente largos pasan a más líneas, y la hoja conserva el texto completo. Solo se corta un texto de unos 1000 caracteres o más, y entonces termina con puntos suspensivos (...); al pasar el cursor lo indica, y su fuente tiene el resto. (A las respuestas en vivo se les da una forma más corta de cada línea, así que la longitud de lo que ves no cambia lo que cuestan.) Pasa el cursor por un chip de fuente para ver su nombre completo, qué es y qué hace un clic.
 
-Una fuente de la que NexQ no conservó el origen se muestra como una etiqueta discontinua simple, no como un botón, y su texto de ayuda al pasar el cursor dice por qué.
+Una fuente de la que LasX no conservó el origen se muestra como una etiqueta discontinua simple, no como un botón, y su texto de ayuda al pasar el cursor dice por qué.
 
 Abrir una fuente muestra la ventana principal y oculta la ventana de la reunión; el botón **Volver a la reunión** de la parte superior de la ventana principal devuelve la reunión. Con **Ocultar al compartir pantalla** activado durante una reunión, la ventana principal nunca se muestra desde el briefing: la fuente se deja lista allí, recibes un mensaje y puedes abrirla después de la reunión.
 
@@ -188,7 +188,7 @@ Un dato solo aparece si cita un pasaje que de verdad se envió al modelo, y si s
 
 ### Cómo funciona {#how-it-works}
 
-1. Aproximadamente cada 30 segundos de voz, NexQ busca en el espacio de trabajo **en tu PC**. Es una búsqueda por palabras clave en las reuniones pasadas del espacio de trabajo, los documentos, las carpetas de su Biblioteca ([Carpetas](workspaces.md#folder-text-search)), los puntos a tratar marcados como contexto de IA y la memoria guardada. No hace ninguna llamada al modelo.
+1. Aproximadamente cada 30 segundos de voz, LasX busca en el espacio de trabajo **en tu PC**. Es una búsqueda por palabras clave en las reuniones pasadas del espacio de trabajo, los documentos, las carpetas de su Biblioteca ([Carpetas](workspaces.md#folder-text-search)), los puntos a tratar marcados como contexto de IA y la memoria guardada. No hace ninguna llamada al modelo.
 2. Pide al modelo una hoja nueva solo cuando ha cambiado la mitad de los pasajes principales, ha cambiado el tema o haces clic en **Actualizar**, y nunca más a menudo que cada 45 segundos. Envía unos 2500 tokens de pasajes, la transcripción reciente, tu memoria guardada, las instrucciones del espacio de trabajo y las notas en vivo de la reunión, si las hay.
 3. El modelo escribe la hoja en 350 tokens como máximo.
 
@@ -225,7 +225,7 @@ La transcripción reciente, los pasajes encontrados en el espacio de trabajo par
 
 ## Siguientes pasos {#next-steps}
 
-- [Diseño de la ventana de la reunión](meeting-layout.md): coloca los paneles donde quieras
+- [Diseño de la ventana de la reunión](../../meeting-layout.md): coloca los paneles donde quieras
 - [Espacios de trabajo](workspaces.md): lo que busca el briefing
 - [Chat del espacio de trabajo](workspace-chat.md): haz preguntas después de la reunión
 - [Guía de proveedores de IA](ai-providers.md): elige el modelo para las notas y el briefing

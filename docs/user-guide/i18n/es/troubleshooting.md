@@ -1,12 +1,12 @@
 ---
-sourceHash: 45350f01d3ac
+sourceHash: 361df1d6b3e8
 sidebarLabel: Solución de problemas
-description: Problemas habituales de NexQ y cómo resolverlos: instalación, audio, reconocimiento de voz, IA, superposición, datos, y cómo reunir registros para un informe.
+description: Problemas habituales de LasX y cómo resolverlos: instalación, audio, reconocimiento de voz, IA, superposición, datos, y cómo reunir registros para un informe.
 ---
 
 # Solución de problemas {#troubleshooting}
 
-Problemas habituales de NexQ y sus soluciones. Para instrucciones de configuración detalladas, consulta la [Guía de configuración del audio](audio-setup.md) y la [Guía de proveedores de IA](ai-providers.md).
+Problemas habituales de LasX y sus soluciones. Para instrucciones de configuración detalladas, consulta la [Guía de configuración del audio](audio-setup.md) y la [Guía de proveedores de IA](ai-providers.md).
 
 ¿Vas a informar de un error? Empieza por [Reunir registros para un informe de error](#collecting-logs-for-a-bug-report).
 
@@ -14,14 +14,7 @@ Problemas habituales de NexQ y sus soluciones. Para instrucciones de configuraci
 
 ### Advertencia de Windows SmartScreen {#windows-smartscreen-warning}
 
-**Problema**: Windows muestra «Windows protegió su PC» al ejecutar el instalador.
-
-**Solución**: Esto ocurre porque la aplicación todavía no está firmada con un certificado de código. Es seguro continuar:
-
-1. Haz clic en **«Más información»** (el pequeño enlace de texto bajo el mensaje de advertencia)
-2. Haz clic en **«Ejecutar de todas formas»**
-
-Esto solo aparece la primera vez que instalas. Los inicios posteriores no activarán SmartScreen.
+Si Windows bloquea el instalador, detente y comprueba el origen y la suma de verificación del archivo. Mantén activados SmartScreen y el antivirus.
 
 ### El instalador no se ejecuta {#installer-fails-to-run}
 
@@ -29,9 +22,7 @@ Esto solo aparece la primera vez que instalas. Los inicios posteriores no activa
 
 **Solución**:
 - Comprueba que descargaste la arquitectura correcta (x64)
-- Prueba a hacer clic derecho en el instalador y elegir «Ejecutar como administrador»
 - Comprueba que tu versión de Windows es la 10 o posterior
-- Desactiva temporalmente el antivirus si está bloqueando el instalador
 
 ## Problemas de audio {#audio-issues}
 
@@ -43,7 +34,7 @@ Esto solo aparece la primera vez que instalas. Los inicios posteriores no activa
 
 1. **Comprueba la selección de dispositivos**: Abre Configuración > Audio y verifica que están elegidos los dispositivos correctos para «Tú» (micrófono) y «Otros» (audio del sistema)
 2. **Prueba los dispositivos**: Haz clic en el botón **Probar** junto a cada dispositivo para verificar los niveles de audio
-3. **Comprueba los permisos de Windows**: Ve a Configuración de Windows > Privacidad > Micrófono y asegúrate de que NexQ tiene acceso al micrófono
+3. **Comprueba los permisos de Windows**: Ve a Configuración de Windows > Privacidad > Micrófono y asegúrate de que LasX tiene acceso al micrófono
 4. **Comprueba el estado de silencio**: Asegúrate de que ni «Tú» ni «Otros» están silenciados en los controles de la superposición
 5. **Reinicia el audio**: Termina la reunión actual e inicia una nueva para reinicializar la captura de audio
 
@@ -64,13 +55,13 @@ Esto solo aparece la primera vez que instalas. Los inicios posteriores no activa
 
 **Problema**: Se apaga unos auriculares, se desconecta un micrófono USB o Windows cambia el dispositivo predeterminado mientras una reunión está en curso.
 
-**Qué hace NexQ**:
+**Qué hace LasX**:
 
 - Reconecta ese lado por sí mismo en aproximadamente un segundo. La reunión, la grabación y el otro lado siguen, y no se abre ninguna ventana
-- Si el dispositivo que elegiste ya no está, el micrófono o la salida predeterminados lo sustituyen. NexQ vuelve a tu dispositivo por sí mismo cuando regresa
+- Si el dispositivo que elegiste ya no está, el micrófono o la salida predeterminados lo sustituyen. LasX vuelve a tu dispositivo por sí mismo cuando regresa
 - Si pasado un minuto no vuelve nada, te lo dice una vez y sigue intentándolo cada pocos segundos, de modo que se detecta un dispositivo que vuelvas a conectar más tarde. También puedes elegir otro dispositivo en Audio y dispositivos
 - Una reconexión rápida al mismo dispositivo es silenciosa. Pasados unos segundos, una nota «Reconectando…» se queda hasta que el lado vuelve, y aparece un mensaje cuando cambia el dispositivo o un lado no vuelve
-- Un cable de audio virtual o una entrada compartida por ambos lados no tiene sustituto, porque el micrófono predeterminado captaría tu propia voz para el otro lado. NexQ espera a que vuelva ese mismo dispositivo
+- Un cable de audio virtual o una entrada compartida por ambos lados no tiene sustituto, porque el micrófono predeterminado captaría tu propia voz para el otro lado. LasX espera a que vuelva ese mismo dispositivo
 - Cuenta las reconexiones y los fallos de audio de cada lado en la línea de estadísticas de audio del registro, que es la forma de comprobar con qué frecuencia ocurrió
 
 Si un lado se queda en silencio después de volver a conectar el dispositivo, elige el dispositivo de nuevo en Audio y dispositivos, o termina la reunión e inicia una nueva.
@@ -94,7 +85,7 @@ Si un lado se queda en silencio después de volver a conectar el dispositivo, el
 
 **Solución**:
 
-1. **Actualiza NexQ**: las versiones anteriores a la v2.26.1 no podían decodificar el modelo Parakeet TDT 0.6B v3, así que oía audio pero no devolvía texto. Actualiza desde Configuración > Acerca de.
+1. **Actualiza LasX**: las versiones anteriores a la v2.26.1 no podían decodificar el modelo Parakeet TDT 0.6B v3, así que oía audio pero no devolvía texto. Actualiza desde Configuración > Acerca de.
 2. **No uses Windows Speech para «Otros»**: Windows Speech solo escucha tu micrófono predeterminado. No puede transcribir el audio que se reproduce en tu PC (Zoom, Teams, YouTube). Usa Parakeet TDT, Deepgram o Groq para el otro lado.
 3. **Comprueba la configuración del proveedor**: Abre Configuración > STT y verifica que tu proveedor está bien configurado
 4. **Prueba la conexión**: Haz clic en **Probar conexión** para verificar que se puede acceder al proveedor de STT
@@ -113,7 +104,7 @@ Si un lado se queda en silencio después de volver a conectar el dispositivo, el
 - **Fallo de autenticación / 401 / 403**: Vuelve a introducir una clave de la página **Claves y punto de conexión** del recurso Speech. Comprueba que el identificador de región configurado coincide exactamente con ese recurso; las claves y las regiones deben coincidir.
 - **Modelo no disponible**: Crea el recurso Speech en una región compatible con Azure MAI Streaming: `swedencentral`, `centralus`, `eastus2` o `southeastasia`. Que otras regiones de Azure Speech existan no implica que este modelo en versión preliminar esté disponible allí.
 - **No hay transcripción, pero los medidores de audio se mueven**: En **Configuración > Audio y dispositivos**, confirma que Azure MAI Streaming está elegido en el lado que estás probando. Comprueba que el idioma del lado es **Detección automática** o una configuración regional compatible con el modelo. Prueba «Tú» y «Otros» por separado para aislar la ruta de captura.
-- **Fallo de red / conexión**: NexQ reintenta automáticamente los fallos temporales mientras el canal está activo. El habla durante una interrupción no se reenvía a Azure tras reconectar. Comprueba el acceso a internet y si una VPN, un proxy, una inspección TLS o un cortafuegos bloquea la conexión segura del SDK de Speech (incluidos los WebSockets por el puerto saliente 443). En una red administrada, pide a TI que permita los puntos de conexión del servicio Azure Speech; la [guía de solución de problemas del SDK de Speech](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/troubleshooting) de Microsoft tiene diagnósticos actuales.
+- **Fallo de red / conexión**: LasX reintenta automáticamente los fallos temporales mientras el canal está activo. El habla durante una interrupción no se reenvía a Azure tras reconectar. Comprueba el acceso a internet y si una VPN, un proxy, una inspección TLS o un cortafuegos bloquea la conexión segura del SDK de Speech (incluidos los WebSockets por el puerto saliente 443). En una red administrada, pide a TI que permita los puntos de conexión del servicio Azure Speech; la [guía de solución de problemas del SDK de Speech](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/troubleshooting) de Microsoft tiene diagnósticos actuales.
 - **Aparece texto provisional, pero no un resultado final**: Los provisionales son actualizaciones provisionales, no segmentos confirmados de la transcripción. Revisa el Registro de desarrollo en busca de errores del SDK o del servicio y comprueba que el habla de prueba está en un idioma compatible. La función está en versión preliminar pública, así que la disponibilidad y el comportamiento pueden cambiar.
 
 Para una comprobación práctica, inicia una reunión de prueba, habla en cada lado configurado, verifica que las palabras provisionales se actualizan mientras hablas y luego comprueba que los resultados finales de Azure se asientan en la transcripción. Este proveedor no distingue hablantes; varias personas en un mismo lado no recibirán etiquetas de hablante de Azure. Consulta la [configuración de Azure MAI Streaming](ai-providers.md#azure-mai-streaming-public-preview).
@@ -135,9 +126,9 @@ Para una comprobación práctica, inicia una reunión de prueba, habla en cada l
 **Solución**:
 
 - **Idioma**: Cartesia transcribe solo inglés, francés, hindi, japonés y español. Para otros idiomas, elige un proveedor distinto. Configuración > STT muestra una advertencia cuando el idioma elegido no es compatible
-- **Reconexión**: si se cae la conexión, NexQ se reconecta por sí mismo (tras 1, 2, 4 y 8 segundos, y después cada 15 segundos) y conserva la frase en curso. El habla durante la desconexión no se transcribe
-- **«Cartesia rechazó la clave de API o la cuenta»**: NexQ deja de reintentar. Comprueba la clave en Configuración > STT y tu saldo de créditos en [play.cartesia.ai](https://play.cartesia.ai/usage)
-- **Créditos**: Cartesia factura cada segundo de audio que recibe mientras un canal no está silenciado, incluido el silencio. Un canal sin silenciar usa unos 10 800 créditos por hora; Cartesia en «Tú» y en «Otros» usa unos 21 600. Silenciar un canal cierra su flujo de Cartesia, así que el tiempo silenciado no cuesta nada; al reactivar el sonido se reconecta en una fracción de segundo y conserva tus primeras palabras. En las reuniones presenciales el micrófono de la sala se transcribe como «Otros», así que NexQ no inicia ningún proveedor de «Tú», y «Tú» no usa créditos
+- **Reconexión**: si se cae la conexión, LasX se reconecta por sí mismo (tras 1, 2, 4 y 8 segundos, y después cada 15 segundos) y conserva la frase en curso. El habla durante la desconexión no se transcribe
+- **«Cartesia rechazó la clave de API o la cuenta»**: LasX deja de reintentar. Comprueba la clave en Configuración > STT y tu saldo de créditos en [play.cartesia.ai](https://play.cartesia.ai/usage)
+- **Créditos**: Cartesia factura cada segundo de audio que recibe mientras un canal no está silenciado, incluido el silencio. Un canal sin silenciar usa unos 10 800 créditos por hora; Cartesia en «Tú» y en «Otros» usa unos 21 600. Silenciar un canal cierra su flujo de Cartesia, así que el tiempo silenciado no cuesta nada; al reactivar el sonido se reconecta en una fracción de segundo y conserva tus primeras palabras. En las reuniones presenciales el micrófono de la sala se transcribe como «Otros», así que LasX no inicia ningún proveedor de «Tú», y «Tú» no usa créditos
 
 ### Whisper con punto de conexión personalizado {#custom-whisper-endpoint}
 
@@ -150,7 +141,7 @@ Para una comprobación práctica, inicia una reunión de prueba, habla en cada l
 - **«El servidor respondió 400» o «model not found»**: el nombre del **Modelo** no coincide con un modelo que tenga el servidor. Usa el nombre exacto que enumera
 - **«Este servidor necesita una clave de API»**: introduce la clave que espera tu servidor en «Clave de API de este servidor». Tu clave de OpenAI nunca se envía a un servidor personalizado
 - **Ollama y LM Studio** no hacen reconocimiento de voz, así que no se pueden usar aquí. Usa un servidor pensado para transcripción, como faster-whisper-server (Speaches)
-- **Falla a mitad de reunión**: NexQ muestra el error una vez y lo borra cuando el siguiente segmento tiene éxito. Whisper API envía el audio en lotes de unos 5 segundos, así que un servidor lento retrasa el texto; una solicitud que tarda más de 30 segundos se descarta
+- **Falla a mitad de reunión**: LasX muestra el error una vez y lo borra cuando el siguiente segmento tiene éxito. Whisper API envía el audio en lotes de unos 5 segundos, así que un servidor lento retrasa el texto; una solicitud que tarda más de 30 segundos se descarta
 
 ### Modelo Whisper local lento o impreciso {#local-whisper-model-slow-or-inaccurate}
 
@@ -177,18 +168,18 @@ Para una comprobación práctica, inicia una reunión de prueba, habla en cada l
 3. **Comprueba la clave de API**: En los proveedores en la nube, comprueba que tu clave de API es válida
 4. **Ollama**: Comprueba que Ollama está en ejecución (`ollama list` en la terminal) y tiene al menos un modelo descargado
 5. **Comprueba la selección del modelo**: Asegúrate de que hay un modelo elegido en la lista desplegable de los ajustes de LLM
-6. **Punto de conexión personalizado**: el error nombra cada ruta que NexQ probó (`/chat/completions`, y luego `/api/chat`) y lo que respondió el punto de conexión. `401 Unauthorized` significa que el token o la clave son incorrectos: pégalo de nuevo en Configuración > LLM > Personalizado, y se aplica al instante. `404` con «model not found» significa que el nombre del modelo es incorrecto. Para Ollama Cloud, usa la URL base `https://ollama.com/v1`, **Token Bearer** y un nombre de modelo como `gemma4:31b`
+6. **Punto de conexión personalizado**: el error nombra cada ruta que LasX probó (`/chat/completions`, y luego `/api/chat`) y lo que respondió el punto de conexión. `401 Unauthorized` significa que el token o la clave son incorrectos: pégalo de nuevo en Configuración > LLM > Personalizado, y se aplica al instante. `404` con «model not found» significa que el nombre del modelo es incorrecto. Para Ollama Cloud, usa la URL base `https://ollama.com/v1`, **Token Bearer** y un nombre de modelo como `gemma4:31b`
 
 ### No se detecta Ollama {#ollama-not-detected}
 
-**Problema**: NexQ muestra «No se puede acceder a Ollama» o no aparece ningún modelo.
+**Problema**: LasX muestra «No se puede acceder a Ollama» o no aparece ningún modelo.
 
 **Solución**:
 
 1. Comprueba que Ollama está instalado y en ejecución: abre una terminal y ejecuta `ollama list`
 2. Si no aparece ningún modelo, descarga uno: `ollama pull llama3.2`
 3. Comprueba que Ollama está sirviendo en el puerto predeterminado: `http://localhost:11434`
-4. Reinicia NexQ después de iniciar Ollama: la detección automática se ejecuta al iniciarse
+4. Reinicia LasX después de iniciar Ollama: la detección automática se ejecuta al iniciarse
 
 ### Las respuestas de IA son lentas {#ai-responses-slow}
 
@@ -201,7 +192,7 @@ Para una comprobación práctica, inicia una reunión de prueba, habla en cada l
 3. **Comprueba tu conexión a internet.** Los proveedores en la nube requieren una conexión estable. Las conexiones lentas o intermitentes retrasan las respuestas.
 4. **Reduce la ventana de contexto.** En Configuración, reduce la cantidad de datos de la transcripción que se envían al LLM. Menos entrada significa respuestas más rápidas.
 5. **Cierra otras aplicaciones que consuman muchos recursos.** Los LLM locales compiten con otras aplicaciones por la CPU/RAM.
-6. **¿Las respuestas automáticas empiezan 1,5 segundos después de la pregunta?** Es la espera en silencio de los motores que pueden terminar una línea a mitad de frase. Transcribe a la otra parte con Cartesia o Deepgram Flux (Configuración > Proveedores de STT): ambos indican cuándo ha terminado de hablar quien hablaba, así que la Respuesta automática empieza al instante. Con Flux, el tiempo en silencio cuenta para el uso de Deepgram, ya que NexQ le envía silencio; el tiempo silenciado no.
+6. **¿Las respuestas automáticas empiezan 1,5 segundos después de la pregunta?** Es la espera en silencio de los motores que pueden terminar una línea a mitad de frase. Transcribe a la otra parte con Cartesia o Deepgram Flux (Configuración > Proveedores de STT): ambos indican cuándo ha terminado de hablar quien hablaba, así que la Respuesta automática empieza al instante. Con Flux, el tiempo en silencio cuenta para el uso de Deepgram, ya que LasX le envía silencio; el tiempo silenciado no.
 
 ## Espacios de trabajo, chat y ayudantes en vivo {#workspaces-chat-and-live-helpers}
 
@@ -209,29 +200,29 @@ Para una comprobación práctica, inicia una reunión de prueba, habla en cada l
 
 **Problema**: Una nota en la Biblioteca y en la parte superior del espacio de trabajo dice que los espacios de trabajo no están disponibles, y todo está en General.
 
-**Qué ocurrió**: La actualización que añade los espacios de trabajo no terminó. Es todo o nada, así que no se cambió nada y NexQ funciona como antes.
+**Qué ocurrió**: La actualización que añade los espacios de trabajo no terminó. Es todo o nada, así que no se cambió nada y LasX funciona como antes.
 
 **Solución**:
 
-1. Reinicia NexQ. Intenta la actualización de nuevo.
-2. Si la nota se queda, copia tu registro (**Configuración > Acerca de > Diagnóstico > Copiar el registro reciente**) e [infórmalo](https://github.com/naxhq/NexQ/issues/new?template=bug_report.yml).
+1. Reinicia LasX. Intenta la actualización de nuevo.
+2. Si la nota se queda, copia tu registro (**Configuración > Acerca de > Diagnóstico > Copiar el registro reciente**) e [infórmalo](https://github.com/RedRatInHat/LasX/blob/main/SUPPORT.md).
 3. No elimines `nexq-before-workspaces.db` en la carpeta de datos de la aplicación. Es una copia de tus datos de antes de la actualización, que se conserva durante 14 días.
 
 ### «No se pudieron abrir tus reuniones» {#your-meetings-could-not-be-opened}
 
-NexQ muestra una pantalla en lugar de tus espacios de trabajo cuando no puede usar `nexq.db`: no se pudo leer, lo guardó una versión más reciente de NexQ, su actualización no terminó, o lo está usando otro programa. No se eliminó nada, y la pantalla muestra la ruta del archivo. Sigue la pantalla: **Restaurar** una copia, **Instalar la versión más reciente de NexQ**, **Reintentar** o **Abrir carpeta de datos**. Los detalles y lo que hace cada opción están en [Espacios de trabajo](workspaces.md#if-nexq-cant-open-your-meetings). Una restauración o **Empezar con una base de datos vacía** conserva los archivos antiguos aparte como `nexq.db.damaged-` y un número.
+LasX muestra una pantalla en lugar de tus espacios de trabajo cuando no puede usar `nexq.db`: no se pudo leer, lo guardó una versión más reciente de LasX, su actualización no terminó, o lo está usando otro programa. No se eliminó nada, y la pantalla muestra la ruta del archivo. Sigue la pantalla: **Restaurar** una copia, **Instalar la versión más reciente de LasX**, **Reintentar** o **Abrir carpeta de datos**. Los detalles y lo que hace cada opción están en [Espacios de trabajo](workspaces.md#if-lasx-cant-open-your-meetings). Una restauración o **Empezar con una base de datos vacía** conserva los archivos antiguos aparte como `nexq.db.damaged-` y un número.
 
 ### «Tu archivo de reuniones tiene algún daño» {#your-meetings-file-has-some-damage}
 
-La comprobación diaria encontró daño en el archivo abierto. NexQ sigue funcionando con él y no ha cambiado nada. El aviso nombra la carpeta de datos de la aplicación e indica cuántas copias de tus reuniones hay allí. Comprueba que tienes una copia de confianza e [infórmalo](https://github.com/naxhq/NexQ/issues/new?template=bug_report.yml) con tu registro si se repite.
+La comprobación diaria encontró daño en el archivo abierto. LasX sigue funcionando con él y no ha cambiado nada. El aviso nombra la carpeta de datos de la aplicación e indica cuántas copias de tus reuniones hay allí. Comprueba que tienes una copia de confianza e [infórmalo](https://github.com/RedRatInHat/LasX/blob/main/SUPPORT.md) con tu registro si se repite.
 
 ### Una reunión dice que no está archivada en un espacio de trabajo {#a-meeting-says-it-is-not-filed-in-a-workspace}
 
-El espacio de trabajo en el que la iniciaste se archivó, se eliminó o no se pudo leer, así que NexQ no usó otro. La reunión no usa material de ningún espacio de trabajo. Elige un espacio de trabajo en el botón de espacio de trabajo de la ventana de la reunión para archivarla, o más tarde desde **Sin clasificar** en la lista de espacios de trabajo, una por una o todas a la vez ([detalles](workspaces.md#meetings-in-no-workspace)).
+El espacio de trabajo en el que la iniciaste se archivó, se eliminó o no se pudo leer, así que LasX no usó otro. La reunión no usa material de ningún espacio de trabajo. Elige un espacio de trabajo en el botón de espacio de trabajo de la ventana de la reunión para archivarla, o más tarde desde **Sin clasificar** en la lista de espacios de trabajo, una por una o todas a la vez ([detalles](workspaces.md#meetings-in-no-workspace)).
 
 ### No se puede leer un documento {#a-document-cannot-be-read}
 
-Si no se puede leer un PDF concreto, prueba a exportar un PDF nuevo con capa de texto, o conviértelo a un archivo TXT o Markdown. Si tampoco se pueden agregar documentos válidos ni notas nuevas, cierra NexQ por completo desde su menú de la bandeja (Salir de NexQ), vuelve a abrirlo y prueba con un archivo de texto pequeño. Cerrar solo la ventana puede dejar la aplicación en ejecución.
+Si no se puede leer un PDF concreto, prueba a exportar un PDF nuevo con capa de texto, o conviértelo a un archivo TXT o Markdown. Si tampoco se pueden agregar documentos válidos ni notas nuevas, cierra LasX por completo desde su menú de la bandeja (Salir de LasX), vuelve a abrirlo y prueba con un archivo de texto pequeño. Cerrar solo la ventana puede dejar la aplicación en ejecución.
 
 ### Un documento o una carpeta muestra «Falta» {#a-document-or-folder-shows-missing}
 
@@ -239,7 +230,7 @@ El archivo o la carpeta se movió o se eliminó. Haz clic en **Quitar** en su fi
 
 ### Una carpeta no parece estar al día {#a-folder-doesnt-seem-up-to-date}
 
-NexQ vigila las carpetas de la Biblioteca y lee un archivo cambiado un par de segundos después de que deja de cambiar. En una unidad de red puede que esto no funcione: la carpeta se sigue comprobando cada 30 minutos. Abre el menú **...** de la fila de la carpeta y elige **Reindexar ahora** para comprobarla al instante. Consulta [Espacios de trabajo](workspaces.md#folder-text-search).
+LasX vigila las carpetas de la Biblioteca y lee un archivo cambiado un par de segundos después de que deja de cambiar. En una unidad de red puede que esto no funcione: la carpeta se sigue comprobando cada 30 minutos. Abre el menú **...** de la fila de la carpeta y elige **Reindexar ahora** para comprobarla al instante. Consulta [Espacios de trabajo](workspaces.md#folder-text-search).
 
 ### El chat del espacio de trabajo no encuentra algo {#workspace-chat-doesnt-find-something}
 
@@ -255,11 +246,11 @@ Codex, Antigravity y OpenCode todavía no pueden preguntar antes de una herramie
 
 ### OpenCode dice «Elige un modelo» {#opencode-says-pick-a-model}
 
-OpenCode tiene la sesión iniciada pero un nivel todavía no tiene modelo, así que NexQ no lo está usando. NexQ nunca elige un modelo por ti, porque el primero de la lista de OpenCode podría ser una clave de tu entorno que te factura. Abre **Configuración > Proveedores de LLM > OpenCode** y elige un modelo para **Rápido** y para **Profundo**. Los modelos están agrupados por proveedor, y un proveedor que está ahí solo por una clave de este PC se marca como **pago por uso**. Si la lista está vacía, ejecuta `opencode auth login` en una terminal y luego haz clic en **Comprobar conexión**. Un modelo que OpenCode ya no ofrece tampoco se sustituye por ti: elige otro.
+OpenCode tiene la sesión iniciada pero un nivel todavía no tiene modelo, así que LasX no lo está usando. LasX nunca elige un modelo por ti, porque el primero de la lista de OpenCode podría ser una clave de tu entorno que te factura. Abre **Configuración > Proveedores de LLM > OpenCode** y elige un modelo para **Rápido** y para **Profundo**. Los modelos están agrupados por proveedor, y un proveedor que está ahí solo por una clave de este PC se marca como **pago por uso**. Si la lista está vacía, ejecuta `opencode auth login` en una terminal y luego haz clic en **Comprobar conexión**. Un modelo que OpenCode ya no ofrece tampoco se sustituye por ti: elige otro.
 
 ### OpenCode dice «Requiere OpenCode 1.19.x» {#opencode-says-needs-opencode-119x}
 
-NexQ solo funciona con OpenCode 1.19.x, porque su bloqueo (los ajustes que impiden que OpenCode ejecute comandos o lea tus archivos) está escrito para esa línea de versiones, y otra distinta podría no respetarlo. NexQ no inicia OpenCode en absoluto con otra versión, ni más nueva ni más antigua. En una terminal, ejecuta `npm i -g opencode-ai@1.19`; esto también te devuelve desde una versión más nueva. Luego haz clic en **Comprobar conexión**. OpenCode puede actualizarse por sí mismo más allá de la 1.19; para quedarte en la 1.19, define `"autoupdate": false` en tu propia configuración de OpenCode (`opencode.json`). Cuando se haya probado una línea más nueva, una actualización de NexQ lo indicará.
+LasX solo funciona con OpenCode 1.19.x, porque su bloqueo (los ajustes que impiden que OpenCode ejecute comandos o lea tus archivos) está escrito para esa línea de versiones, y otra distinta podría no respetarlo. LasX no inicia OpenCode en absoluto con otra versión, ni más nueva ni más antigua. En una terminal, ejecuta `npm i -g opencode-ai@1.19`; esto también te devuelve desde una versión más nueva. Luego haz clic en **Comprobar conexión**. OpenCode puede actualizarse por sí mismo más allá de la 1.19; para quedarte en la 1.19, define `"autoupdate": false` en tu propia configuración de OpenCode (`opencode.json`). Cuando se haya probado una línea más nueva, una actualización de LasX lo indicará.
 
 ### «Algo que usó esta respuesta se sacó de este espacio de trabajo» {#something-this-answer-used-was-moved-out-of-this-workspace}
 
@@ -271,11 +262,11 @@ Hay una reunión en curso, y su respuesta en vivo necesitaba el mismo servidor l
 
 ### La ventana de la reunión perdió un panel {#the-meeting-window-lost-a-panel}
 
-Abre **Diseño** en la ventana de la reunión y marca el panel en **Paneles**. Un panel oculto no está perdido. **Restablecer a Clásico** recupera la disposición predeterminada. Si **Diseño bloqueado** está activado, desbloquéalo primero. Consulta [Diseño de la ventana de la reunión](meeting-layout.md).
+Abre **Diseño** en la ventana de la reunión y marca el panel en **Paneles**. Un panel oculto no está perdido. **Restablecer a Clásico** recupera la disposición predeterminada. Si **Diseño bloqueado** está activado, desbloquéalo primero. Consulta [Diseño de la ventana de la reunión](../../meeting-layout.md).
 
 ### Seguir mi voz no está disponible o pierde el lugar {#follow-my-voice-is-unavailable-or-loses-the-place}
 
-El panel dice por qué cuando no está disponible: una reunión presencial, un micrófono silenciado, o ningún motor de voz para tu lado. Si pierde tu lugar, desplázate hasta donde estás y se retoma. Consulta los [límites sin adornos](talking-points.md#honest-limits).
+El panel dice por qué cuando no está disponible: una reunión presencial, un micrófono silenciado, o ningún motor de voz para tu lado. Si pierde tu lugar, desplázate hasta donde estás y se retoma. Consulta los [límites sin adornos](../../talking-points.md#honest-limits).
 
 ### Notas en vivo o briefing en pausa {#live-notes-or-the-brief-paused}
 
@@ -297,9 +288,9 @@ El panel dice por qué cuando no está disponible: una reunión presencial, un m
 
 1. **Comprueba que hay una reunión activa.** La superposición solo aparece durante una reunión activa. Pulsa `Ctrl+M` para iniciar primero una reunión.
 2. Pulsa `Ctrl+B` para alternar la ventana de superposición
-3. Puede que la superposición esté fuera de alcance, por ejemplo después de desconectar un monitor. Usa **Configuración > General > Restablecer posiciones**, o la opción del menú de la bandeja **Traer ventanas a esta pantalla**. Ambas devuelven el panel y la ventana de la reunión a una sola pantalla ([detalles](meeting-layout.md#where-the-windows-come-back))
-4. Mira en la barra de tareas de Windows si hay una segunda entrada de ventana de NexQ: la superposición podría estar minimizada
-5. Reinicia NexQ. La superposición vuelve donde se guardó para los monitores que tienes ahora, dentro de una pantalla. Si no, usa el restablecimiento del paso 3
+3. Puede que la superposición esté fuera de alcance, por ejemplo después de desconectar un monitor. Usa **Configuración > General > Restablecer posiciones**, o la opción del menú de la bandeja **Traer ventanas a esta pantalla**. Ambas devuelven el panel y la ventana de la reunión a una sola pantalla ([detalles](../../meeting-layout.md#where-the-windows-come-back))
+4. Mira en la barra de tareas de Windows si hay una segunda entrada de ventana de LasX: la superposición podría estar minimizada
+5. Reinicia LasX. La superposición vuelve donde se guardó para los monitores que tienes ahora, dentro de una pantalla. Si no, usa el restablecimiento del paso 3
 
 ### La superposición no se queda encima {#overlay-not-staying-on-top}
 
@@ -309,31 +300,31 @@ El panel dice por qué cuando no está disponible: una reunión presencial, un m
 
 - La superposición está configurada como siempre visible de forma predeterminada. Si no se queda encima, algunas aplicaciones a pantalla completa pueden anular este comportamiento
 - Prueba a ejecutar tu aplicación de reuniones en modo ventana en lugar de pantalla completa
-- En macOS, comprueba que **Mantener NexQ encima** esté activado: la ventana de la reunión flota entonces también sobre las aplicaciones a pantalla completa, y NexQ no tiene icono en el Dock mientras se muestra
+- En macOS, comprueba que **Mantener LasX encima** esté activado: la ventana de la reunión flota entonces también sobre las aplicaciones a pantalla completa, y LasX no tiene icono en el Dock mientras se muestra
 - Comprueba que ninguna otra aplicación siempre visible compite por la posición superior
 
 **En Linux con Wayland** (el valor predeterminado en GNOME y KDE Plasma), las aplicaciones no pueden mantenerse encima por sí mismas: Wayland no tiene forma de que una aplicación lo pida, así que la superposición se queda detrás de la ventana en la que haces clic. En X11 se queda encima. Tu escritorio puede mantenerla ahí en su lugar:
 
-- **GNOME**: haz clic en la ventana de la reunión, pulsa `Alt+Space` y elige **Siempre encima**. GNOME lo recuerda para esa ventana hasta que salgas de NexQ.
-- **KDE Plasma**: haz clic en la ventana de la reunión, pulsa `Alt+F3` y elige **Mantener sobre las demás**. Para mantenerlo así entre reuniones, abre el mismo menú y elige **Más acciones > Configurar opciones especiales de la ventana…**, luego **Añadir propiedad… > Mantener sobre las demás ventanas** y ponla en **Forzar**. La regla coincide con la clase de ventana de NexQ; para limitarla a la ventana de la reunión, haz coincidir también el título de la ventana `NexQ Overlay`.
+- **GNOME**: haz clic en la ventana de la reunión, pulsa `Alt+Space` y elige **Siempre encima**. GNOME lo recuerda para esa ventana hasta que salgas de LasX.
+- **KDE Plasma**: haz clic en la ventana de la reunión, pulsa `Alt+F3` y elige **Mantener sobre las demás**. Para mantenerlo así entre reuniones, abre el mismo menú y elige **Más acciones > Configurar opciones especiales de la ventana…**, luego **Añadir propiedad… > Mantener sobre las demás ventanas** y ponla en **Forzar**. La regla coincide con la clase de ventana de LasX; para limitarla a la ventana de la reunión, haz coincidir también el título de la ventana `LasX Overlay`.
 
 ### Ocultar al compartir pantalla en Linux {#hide-from-screen-share-on-linux}
 
-**Problema**: Ocultar al compartir pantalla aparece en gris en Linux, o NexQ sigue apareciendo cuando compartes tu pantalla.
+**Problema**: Ocultar al compartir pantalla aparece en gris en Linux, o LasX sigue apareciendo cuando compartes tu pantalla.
 
 En Linux una aplicación no puede ocultar su propia ventana de una pantalla compartida: el escritorio decide qué entra en una captura, así que depende del tuyo. **Configuración > General** indica qué puede hacer el tuyo.
 
-- **KDE Plasma 6.6 o posterior (Wayland)**: compatible. NexQ pide a KWin que mantenga sus ventanas fuera de las pantallas compartidas, las grabaciones y las capturas, igual que **Ocultar de capturas y grabaciones de pantalla** en el menú de la ventana (`Alt+F3 > Más acciones`).
+- **KDE Plasma 6.6 o posterior (Wayland)**: compatible. LasX pide a KWin que mantenga sus ventanas fuera de las pantallas compartidas, las grabaciones y las capturas, igual que **Ocultar de capturas y grabaciones de pantalla** en el menú de la ventana (`Alt+F3 > Más acciones`).
 - **KDE Plasma anterior a la 6.6**: actualiza Plasma, o comparte una sola ventana en lugar de toda la pantalla.
-- **GNOME**: GNOME todavía no ofrece esto a las aplicaciones. Comparte una sola ventana (tu navegador o la aplicación de reuniones) en lugar de toda la pantalla, y NexQ se queda fuera.
-- **Hyprland**: añade a tu configuración una regla de ventana para NexQ con `no_screen_share` (Hyprland 0.52 y posteriores; `noscreenshare` en la 0.50 y la 0.51). `hyprctl clients` muestra la clase con la que hacerla coincidir. Hyprland dibuja entonces las ventanas de NexQ como cuadros negros en una pantalla compartida.
+- **GNOME**: GNOME todavía no ofrece esto a las aplicaciones. Comparte una sola ventana (tu navegador o la aplicación de reuniones) en lugar de toda la pantalla, y LasX se queda fuera.
+- **Hyprland**: añade a tu configuración una regla de ventana para LasX con `no_screen_share` (Hyprland 0.52 y posteriores; `noscreenshare` en la 0.50 y la 0.51). `hyprctl clients` muestra la clase con la que hacerla coincidir. Hyprland dibuja entonces las ventanas de LasX como cuadros negros en una pantalla compartida.
 - **Sesiones X11**: no es posible: cualquier aplicación puede capturar toda la pantalla en X11. Usa una sesión Wayland, o comparte una sola ventana.
 
 ## Problemas de rendimiento {#performance-issues}
 
 ### Uso alto de CPU {#high-cpu-usage}
 
-**Problema**: NexQ usa demasiada CPU y ralentiza el sistema.
+**Problema**: LasX usa demasiada CPU y ralentiza el sistema.
 
 **Solución**:
 
@@ -344,7 +335,7 @@ En Linux una aplicación no puede ocultar su propia ventana de una pantalla comp
 
 ### Uso alto de memoria {#high-memory-usage}
 
-**Problema**: El uso de memoria de NexQ crece con el tiempo durante las reuniones largas.
+**Problema**: El uso de memoria de LasX crece con el tiempo durante las reuniones largas.
 
 **Solución**:
 
@@ -357,7 +348,7 @@ En Linux una aplicación no puede ocultar su propia ventana de una pantalla comp
 
 ### ¿Dónde se guardan mis datos? {#where-is-my-data-stored}
 
-NexQ guarda todos los datos en el directorio de datos de la aplicación:
+LasX guarda todos los datos en el directorio de datos de la aplicación:
 
 ```
 %APPDATA%\com.nexq.app\
@@ -376,16 +367,16 @@ Esto incluye:
 - Copias de los documentos que agregas a la biblioteca (subdirectorio `context/`)
 - Índice de RAG y embeddings
 
-Hasta la versión 3.7, macOS y Linux guardaban las grabaciones en `~/.config/com.nexq.app/recordings` y los documentos de la biblioteca en `~/.nexq/context`. Una versión más nueva los mueve a la carpeta de datos la primera vez que se inicia. Si un archivo no se puede mover, se queda donde estaba y NexQ lo intenta de nuevo en el siguiente inicio; hasta que se mueva, esa grabación no se puede reproducir en NexQ (no se elimina nada).
+Hasta la versión 3.7, macOS y Linux guardaban las grabaciones en `~/.config/com.nexq.app/recordings` y los documentos de la biblioteca en `~/.nexq/context`. Una versión más nueva los mueve a la carpeta de datos la primera vez que se inicia. Si un archivo no se puede mover, se queda donde estaba y LasX lo intenta de nuevo en el siguiente inicio; hasta que se mueva, esa grabación no se puede reproducir en LasX (no se elimina nada).
 
 ### Configuración restaurada o restablecida {#settings-restored-or-reset}
 
-**Problema**: Después de iniciar NexQ, un aviso dice **Configuración restaurada** o **Se restablecieron algunos ajustes**.
+**Problema**: Después de iniciar LasX, un aviso dice **Configuración restaurada** o **Se restablecieron algunos ajustes**.
 
-**Qué ocurrió**: NexQ comprueba sus archivos de configuración cada vez que se inicia. Si un archivo no se puede leer (por ejemplo, porque el PC perdió la corriente mientras se escribía), NexQ nunca lo sustituye en silencio por los valores predeterminados.
+**Qué ocurrió**: LasX comprueba sus archivos de configuración cada vez que se inicia. Si un archivo no se puede leer (por ejemplo, porque el PC perdió la corriente mientras se escribía), LasX nunca lo sustituye en silencio por los valores predeterminados.
 
 - Mueve el archivo dañado aparte como `config.json.corrupt-` seguido de un número (igual para los otros dos archivos). Se conservan los tres más recientes.
-- Si tiene una buena copia (`config.json.bak`, renovada a partir de un archivo válido al iniciar y aproximadamente cada 10 minutos), la vuelve a poner. El aviso dice **Configuración restaurada** y «NexQ restauró la última copia buena». Puedes perder los cambios de los últimos minutos.
+- Si tiene una buena copia (`config.json.bak`, renovada a partir de un archivo válido al iniciar y aproximadamente cada 10 minutos), la vuelve a poner. El aviso dice **Configuración restaurada** y «LasX restauró la última copia buena». Puedes perder los cambios de los últimos minutos.
 - Si no hay una buena copia, ese archivo empieza con los valores predeterminados. El aviso dice **Se restablecieron algunos ajustes**, e indica cuáles: tus ajustes (`config.json`), tus preferencias de actualización o tus ajustes de traducción. Puede que vuelvas a ver la configuración inicial.
 
 El aviso nombra el archivo dañado y se queda hasta que lo cierras.
@@ -395,21 +386,21 @@ El aviso nombra el archivo dañado y se queda hasta que lo cierras.
 - Si se restauró la configuración, comprueba que el proveedor, el motor de voz y los atajos son los que esperas.
 - Si se restablecieron, configura de nuevo tu proveedor y tu motor de voz. Las claves de API se guardan en el Administrador de credenciales de Windows, no en estos archivos, así que no se pierden.
 - Tus carpetas de notas y herramientas pueden aparecer como **Falta** en la Biblioteca de un espacio de trabajo hasta que las agregues de nuevo. Su lugar en tus espacios de trabajo se conserva.
-- Conserva el archivo `.corrupt-` hasta que estés seguro de que no falta nada. Si un problema se repite, [infórmalo](https://github.com/naxhq/NexQ/issues/new?template=bug_report.yml) con tu registro.
+- Conserva el archivo `.corrupt-` hasta que estés seguro de que no falta nada. Si un problema se repite, [infórmalo](https://github.com/RedRatInHat/LasX/blob/main/SUPPORT.md) con tu registro.
 
 ### Claves de API {#api-keys}
 
-Las claves de API se guardan en el **Administrador de credenciales de Windows**, no en archivos. Puedes verlas o quitarlas desde Configuración de Windows > Administrador de credenciales, o desde el panel de Configuración de NexQ. Desinstalar NexQ las conserva, a menos que marques **Also delete my meetings, recordings, settings and API keys** (eliminar también mis reuniones, grabaciones, ajustes y claves de API) en el desinstalador. Esa casilla también elimina tus reuniones, grabaciones y ajustes, y no se puede deshacer.
+Las claves de API se guardan en el **Administrador de credenciales de Windows**, no en archivos. Puedes verlas o quitarlas desde Configuración de Windows > Administrador de credenciales, o desde el panel de Configuración de LasX. Desinstalar LasX las conserva, a menos que marques **Also delete my meetings, recordings, settings and API keys** (eliminar también mis reuniones, grabaciones, ajustes y claves de API) en el desinstalador. Esa casilla también elimina tus reuniones, grabaciones y ajustes, y no se puede deshacer.
 
 ## Reunir registros para un informe de error {#collecting-logs-for-a-bug-report}
 
-NexQ (v2.27 y posteriores) escribe un archivo de registro en tu PC. Registra lo que hizo la aplicación: dispositivos de audio abiertos, conexiones de STT, errores y cuántas líneas de transcripción produjo cada lado. Nunca contiene el texto de tu transcripción, y las claves de API se eliminan automáticamente.
+LasX (v2.27 y posteriores) escribe un archivo de registro en tu PC. Registra lo que hizo la aplicación: dispositivos de audio abiertos, conexiones de STT, errores y cuántas líneas de transcripción produjo cada lado. Nunca contiene el texto de tu transcripción, y las claves de API se eliminan automáticamente.
 
 ### Forma rápida: copiar el registro reciente {#quick-way-copy-the-recent-log}
 
 1. Abre **Configuración → Acerca de → Diagnóstico**.
 2. Haz clic en **Copiar el registro reciente**.
-3. Pégalo en el campo **Logs** del [informe de error](https://github.com/naxhq/NexQ/issues/new?template=bug_report.yml).
+3. Elimina los datos privados del fragmento y consulta [la guía de soporte](https://github.com/RedRatInHat/LasX/blob/main/SUPPORT.md).
 
 ### Adjuntar el archivo completo {#attach-the-whole-file}
 
@@ -439,7 +430,7 @@ Si tu problema no está cubierto aquí, estas guías pueden ayudarte:
 
 - [Guía de configuración del audio](audio-setup.md): configuración detallada de los dispositivos de audio y solución de problemas
 - [Guía de proveedores de IA](ai-providers.md): configuración, comparación y opciones de los proveedores
-- [Usar Context Intelligence (RAG)](rag-context.md): problemas de carga e indexación de documentos
+- [Usar Context Intelligence (RAG)](../../rag-context.md): problemas de carga e indexación de documentos
 - [Espacios de trabajo](workspaces.md): espacios de trabajo, la Biblioteca y la actualización
 - [Chat del espacio de trabajo](workspace-chat.md): preguntas sobre reuniones y archivos
 - [Primeros pasos](getting-started.md): guía de la configuración inicial

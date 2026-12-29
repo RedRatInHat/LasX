@@ -1,7 +1,7 @@
 ---
-sourceHash: 33b321e73f4b
+sourceHash: 92ff1a8b1a28
 sidebarLabel: Live-Notizen und Briefing
-description: Live-Notizen und Briefing in NexQ: Notizen, die sich im Meeting von selbst schreiben, und ein Blatt mit dem Wissen Ihres Arbeitsbereichs zum aktuellen Thema.
+description: Live-Notizen und Briefing in LasX: Notizen, die sich im Meeting von selbst schreiben, und ein Blatt mit dem Wissen Ihres Arbeitsbereichs zum aktuellen Thema.
 ---
 
 # Live-Notizen und das Briefing {#live-notes-and-the-brief}
@@ -20,7 +20,7 @@ Sie laufen auf einem eigenen Modell, mit eigenem Limit, und bremsen oder blockie
 
 ## Die Bereiche anzeigen {#show-the-panels}
 
-Beide sind Bereiche im Meeting-Fenster. Im Standardlayout sind sie verborgen. Wählen Sie **Layout > Bereiche > Live-Notizen** (oder **Briefing**) oder das Layout **Notizen**, das sie nebeneinander rechts anordnet ([Layout des Meeting-Fensters](meeting-layout.md)). Das Ausblenden des Bereichs hält die Notizen oder das Briefing nicht an.
+Beide sind Bereiche im Meeting-Fenster. Im Standardlayout sind sie verborgen. Wählen Sie **Layout > Bereiche > Live-Notizen** (oder **Briefing**) oder das Layout **Notizen**, das sie nebeneinander rechts anordnet ([Layout des Meeting-Fensters](../../meeting-layout.md)). Das Ausblenden des Bereichs hält die Notizen oder das Briefing nicht an.
 
 ## Live-Notizen {#live-notes}
 
@@ -51,11 +51,11 @@ Klicken Sie auf eine Zeit, um zu diesem Moment im Transkript zu springen.
 
 Sie können jede Zeile bearbeiten. Klicken Sie sie an und drücken Sie `Enter` (oder `F2`) zum Bearbeiten, `P` zum Anheften, `Delete` zum Entfernen. Das Menü **...** einer Zeile enthält **Bearbeiten**, **Anheften**, **Zeile darunter hinzufügen**, **Als Markdown kopieren**, **Im Transkript zu ... springen** und **Löschen**. Sie können eine Zeile zwischen **Notiz**, **Entscheidung**, **Aufgabe** und **Frage** umstellen. **Rückgängig** unten nimmt Ihre letzte Änderung zurück.
 
-NexQ ändert oder entfernt nie eine Zeile, die Sie bearbeitet oder angeheftet haben. Es berührt nur die letzten zwei Themen, fügt pro Aktualisierung höchstens 12 Änderungen hinzu und begrenzt die Länge einer Zeile.
+LasX ändert oder entfernt nie eine Zeile, die Sie bearbeitet oder angeheftet haben. Es berührt nur die letzten zwei Themen, fügt pro Aktualisierung höchstens 12 Änderungen hinzu und begrenzt die Länge einer Zeile.
 
 ### Wann sie sich aktualisieren {#when-they-update}
 
-Steht **Aktualisierungen** auf **Automatisch** (Standard), aktualisiert NexQ die Notizen:
+Steht **Aktualisierungen** auf **Automatisch** (Standard), aktualisiert LasX die Notizen:
 
 - Nach etwa 100 neuen Wörtern und einer kurzen Pause von 2 Sekunden, und mindestens 20 Sekunden nach der letzten Aktualisierung
 - Nach 90 Sekunden ohne Aktualisierung, wenn mindestens 15 neue Wörter warten
@@ -78,13 +78,13 @@ Bei Stille läuft nichts, und es läuft immer nur eine Aktualisierung. Wird gera
 | **Nicht automatisch aktualisiert** | Die Notizen standen auf manuell und wurden daher nicht von selbst aktualisiert. |
 | **Vorzeitig beendet** | Bei der letzten Aktualisierung ist die Zeit abgelaufen. |
 | **Beendet** | Sie haben die Notizen beendet oder ausgeschaltet, bevor das Meeting endete. |
-| **Unterbrochen** | NexQ wurde geschlossen, bevor die Notizen fertig waren. |
+| **Unterbrochen** | LasX wurde geschlossen, bevor die Notizen fertig waren. |
 | **Nichts zu notieren** | Die Notizen haben das ganze Gespräch gelesen und nichts zum Aufschreiben gefunden. (Die Notizseite zeigt dann **Nichts zu notieren**, statt leer zu sein.) |
 | **Für ein anderes Meeting beendet** | Die Notizen wurden beendet, weil ein anderes Meeting begann (während sie aktualisiert wurden). |
 
-**Nicht abgedeckt.** NexQ ermittelt aus dem Gespeicherten, welcher Teil des Gesprächs nie in die Notizen gelangt ist, sodass es bekannt ist, unabhängig davon, was sie beendet hat (auch wenn NexQ mittendrin geschlossen wurde). Der Bereich und die Registerkarte sagen es, zum Beispiel **Nicht abgedeckt: 2:00 bis 40:00**.
+**Nicht abgedeckt.** LasX ermittelt aus dem Gespeicherten, welcher Teil des Gesprächs nie in die Notizen gelangt ist, sodass es bekannt ist, unabhängig davon, was sie beendet hat (auch wenn LasX mittendrin geschlossen wurde). Der Bereich und die Registerkarte sagen es, zum Beispiel **Nicht abgedeckt: 2:00 bis 40:00**.
 
-**Notizen aktualisieren** holt das nach. Ein Klick macht über das gespeicherte Transkript so viele Aktualisierungen wie nötig, bis alles abgedeckt ist, das Limit erreicht ist oder eine Aktualisierung fehlschlägt (insgesamt höchstens etwa 10 Minuten). Endeten die Notizen am Limit, hebt **Weitermachen** das Limit um den Betrag in Ihren Einstellungen an und deckt dann im selben Klick den Rest ab. Diese beiden Schaltflächen erscheinen auch nach dem Meeting auf der Registerkarte **Notizen**. Während die Aktualisierung arbeitet, auch zwischen ihren Durchgängen, bleibt der Zustand **Notizen werden gemacht**, und es wird keine Schaltfläche angeboten. Kann sie nicht laufen, sagt sie, warum: Ein anderes Meeting läuft live (sie konkurriert nie mit einem Live-Meeting: Sie wird abgelehnt, solange ein anderes Meeting live ist, und eine laufende Aktualisierung hält sofort an, wenn ein neues Meeting startet, mit der Meldung **Für ein anderes Meeting beendet**), es gibt keine Notizen, es gibt nichts Neues hinzuzufügen, das Limit ist erreicht oder das gespeicherte Transkript hat in diesem Teil nichts (der Hinweis **Nicht aktualisiert**). Das Löschen des Meetings oder das Beenden der Notizen hält eine laufende Aktualisierung an. Am Ende eines Live-Meetings unternimmt NexQ nach drei Fehlschlägen einen letzten begrenzten Versuch, es sei denn, die Ursache lässt sich durch Wiederholen nicht ändern (kein Schlüssel) oder es ist ein Tariflimit.
+**Notizen aktualisieren** holt das nach. Ein Klick macht über das gespeicherte Transkript so viele Aktualisierungen wie nötig, bis alles abgedeckt ist, das Limit erreicht ist oder eine Aktualisierung fehlschlägt (insgesamt höchstens etwa 10 Minuten). Endeten die Notizen am Limit, hebt **Weitermachen** das Limit um den Betrag in Ihren Einstellungen an und deckt dann im selben Klick den Rest ab. Diese beiden Schaltflächen erscheinen auch nach dem Meeting auf der Registerkarte **Notizen**. Während die Aktualisierung arbeitet, auch zwischen ihren Durchgängen, bleibt der Zustand **Notizen werden gemacht**, und es wird keine Schaltfläche angeboten. Kann sie nicht laufen, sagt sie, warum: Ein anderes Meeting läuft live (sie konkurriert nie mit einem Live-Meeting: Sie wird abgelehnt, solange ein anderes Meeting live ist, und eine laufende Aktualisierung hält sofort an, wenn ein neues Meeting startet, mit der Meldung **Für ein anderes Meeting beendet**), es gibt keine Notizen, es gibt nichts Neues hinzuzufügen, das Limit ist erreicht oder das gespeicherte Transkript hat in diesem Teil nichts (der Hinweis **Nicht aktualisiert**). Das Löschen des Meetings oder das Beenden der Notizen hält eine laufende Aktualisierung an. Am Ende eines Live-Meetings unternimmt LasX nach drei Fehlschlägen einen letzten begrenzten Versuch, es sei denn, die Ursache lässt sich durch Wiederholen nicht ändern (kein Schlüssel) oder es ist ein Tariflimit.
 
 Der Bereich sagt in Worten, was er gerade tut:
 
@@ -116,11 +116,11 @@ Unter **Einstellungen > Live-Notizen und Briefing** oder **Modell, Detailgrad un
 
 Wechselt Ihr automatisches Modell von Ollama oder LM Studio (ein Modell auf Ihrem PC) zu einem Online-Anbieter, zum Beispiel weil Sie in den Einstellungen den Anbieter gewechselt haben, steht dort eine Zeile **Die Notizen verwenden jetzt (Anbieter) (online).** mit **Ausblenden**, damit Sie wissen, dass das Transkript jetzt Ihren PC verlässt. Das Briefing sagt dasselbe. Sie erscheint einmal pro Wechsel, bis Sie sie ausblenden.
 
-Kann das Modell nicht antworten (kein Schlüssel, Tariflimit, Server läuft nicht), wechselt NexQ nicht zu einem anderen. Ein Tariflimit zeigt **Notizen angehalten** mit dem Grund und **Erneut versuchen**. Drei Fehlschläge hintereinander zeigen **Notizen beendet** mit dem Grund. Beide bieten **Modell ändern** und **Erneut versuchen** oder **Notizen neu starten** an. NexQ kann auch Notizen eines kleinen lokalen Modells lesen, das in einfachen Zeilen statt in strukturierter Ausgabe antwortet, und verwirft alles, was es nicht lesen kann.
+Kann das Modell nicht antworten (kein Schlüssel, Tariflimit, Server läuft nicht), wechselt LasX nicht zu einem anderen. Ein Tariflimit zeigt **Notizen angehalten** mit dem Grund und **Erneut versuchen**. Drei Fehlschläge hintereinander zeigen **Notizen beendet** mit dem Grund. Beide bieten **Modell ändern** und **Erneut versuchen** oder **Notizen neu starten** an. LasX kann auch Notizen eines kleinen lokalen Modells lesen, das in einfachen Zeilen statt in strukturierter Ausgabe antwortet, und verwirft alles, was es nicht lesen kann.
 
 ### Kosten und das Limit {#cost-and-the-limit}
 
-Notizen verbrauchen die Tokens Ihres Anbieters und kosten daher, was Ihr Anbieter dafür berechnet. NexQ hält jede Anfrage klein: Es sendet die neuen Zeilen des Transkripts und eine kurze Gliederung der bisherigen Notizen, nicht noch einmal das ganze Meeting. Es zählt die Tokens, die der Anbieter als neue Eingabe meldet, plus die Ausgabe (oder eine Schätzung, wenn der Anbieter es nicht sagt). Die Fußzeile zeigt es, zum Beispiel **12k von 120k Tokens**.
+Notizen verbrauchen die Tokens Ihres Anbieters und kosten daher, was Ihr Anbieter dafür berechnet. LasX hält jede Anfrage klein: Es sendet die neuen Zeilen des Transkripts und eine kurze Gliederung der bisherigen Notizen, nicht noch einmal das ganze Meeting. Es zählt die Tokens, die der Anbieter als neue Eingabe meldet, plus die Ausgabe (oder eine Schätzung, wenn der Anbieter es nicht sagt). Die Fußzeile zeigt es, zum Beispiel **12k von 120k Tokens**.
 
 Das Standardlimit sind **120k Tokens** pro Meeting. Erreichen die Notizen es, halten sie an, und der Bereich fragt:
 
@@ -135,10 +135,10 @@ Bei einem Abonnement von Claude, Codex oder Antigravity verbrauchen die Notizen 
 Die **Themen** Ihrer Notizen sind zugleich die **Kapitel** des Meetings. Kapitel brauchen keinen zusätzlichen Modellaufruf und keine Einstellung: Sie folgen den Themenüberschriften der Live-Notizen. Sind die Notizen aus, hat ein Meeting keine Kapitel.
 
 - **Im Live-Transkript** erscheint ein Kapitel als dünne Linie mit seiner Startzeit und seinem Titel, vor der ersten Zeile, die nach seinem Beginn gesagt wurde. Ein Thema, das in den Notizen umbenannt wird, wird hier umbenannt, und eines, das Sie aus den Notizen löschen, verschwindet aus dem Transkript.
-- **In einem gespeicherten Meeting** sind die Kapitel in der Audio-Wellenform als gestrichelte Linien markiert, und in den Szenario-Exporten werden sie zu Abschnitten mit den jeweils gesagten Zeilen: **Topics Covered** in den Lernnotizen (Vorlesung) und **Agenda Items** im Meeting-Protokoll (Team-Meeting). Sie werden gespeichert, wenn die Notizen fertig sind, am Ende des Meetings, daher behält ein Meeting, dessen Notizen unterbrochen wurden (NexQ mittendrin geschlossen), keine.
-- **Für andere Apps** listet das Werkzeug `get_meeting` von [KI-Apps verbinden](other-ai-apps.md) die Kapitel eines Meetings mit ihren Start- und Endzeiten auf.
+- **In einem gespeicherten Meeting** sind die Kapitel in der Audio-Wellenform als gestrichelte Linien markiert, und in den Szenario-Exporten werden sie zu Abschnitten mit den jeweils gesagten Zeilen: **Topics Covered** in den Lernnotizen (Vorlesung) und **Agenda Items** im Meeting-Protokoll (Team-Meeting). Sie werden gespeichert, wenn die Notizen fertig sind, am Ende des Meetings, daher behält ein Meeting, dessen Notizen unterbrochen wurden (LasX mittendrin geschlossen), keine.
+- **Für andere Apps** listet das Werkzeug `get_meeting` von [KI-Apps verbinden](../../other-ai-apps.md) die Kapitel eines Meetings mit ihren Start- und Endzeiten auf.
 
-Ein Kapitel endet dort, wo das nächste beginnt. Entfernen Sie das Transkript eines Meetings mit der [Aufbewahrung](configuration.md#keeping-recordings-and-transcripts), bleiben seine Kapitel erhalten.
+Ein Kapitel endet dort, wo das nächste beginnt. Entfernen Sie das Transkript eines Meetings mit der [Aufbewahrung](../../configuration.md#keeping-recordings-and-transcripts), bleiben seine Kapitel erhalten.
 
 ### Behalten und exportieren {#keep-and-export}
 
@@ -174,7 +174,7 @@ Ein kurzes Blatt, das dem Gespräch folgt:
 
 Auf dem Bildschirm wird nichts abgeschnitten: Ein langer Fakt, ein langes Thema oder ein langer Quellenname bricht auf mehrere Zeilen um, und das Blatt behält den ganzen Text. Nur ein Text von etwa 1.000 Zeichen oder mehr wird gekürzt und endet dann mit einem Auslassungszeichen (...); beim Darüberfahren steht das dort, und seine Quelle hat den Rest. (Live-Antworten erhalten eine kürzere Form jeder Zeile, sodass die Länge dessen, was Sie sehen, nicht ändert, was sie kosten.) Fahren Sie über einen Quellen-Chip, um seinen vollen Namen, was er ist und was ein Klick bewirkt zu sehen.
 
-Eine Quelle, deren Herkunft NexQ nicht behalten hat, wird als schlichte gestrichelte Bezeichnung angezeigt, nicht als Schaltfläche, und ihre Hilfe beim Darüberfahren sagt, warum.
+Eine Quelle, deren Herkunft LasX nicht behalten hat, wird als schlichte gestrichelte Bezeichnung angezeigt, nicht als Schaltfläche, und ihre Hilfe beim Darüberfahren sagt, warum.
 
 Das Öffnen einer Quelle holt das Hauptfenster nach vorn und verbirgt das Meeting-Fenster; die Schaltfläche **Zum Meeting zurückkehren** oben im Hauptfenster bringt das Meeting zurück. Ist während eines Meetings **Bei Bildschirmfreigabe ausblenden** an, wird das Hauptfenster vom Briefing aus nie gezeigt: Die Quelle wird dort bereitgestellt, Sie erhalten eine Meldung und können sie nach dem Meeting öffnen.
 
@@ -188,7 +188,7 @@ Ein Fakt erscheint nur, wenn er eine Passage zitiert, die wirklich an das Modell
 
 ### So funktioniert es {#how-it-works}
 
-1. Etwa alle 30 Sekunden Sprache durchsucht NexQ den Arbeitsbereich **auf Ihrem PC**. Das ist eine Stichwortsuche über die vergangenen Meetings, Dokumente, Ordner in seiner Bibliothek ([Ordner](workspaces.md#folder-text-search)), als KI-Kontext markierte Gesprächspunkte und das gespeicherte Gedächtnis des Arbeitsbereichs. Sie ruft kein Modell auf.
+1. Etwa alle 30 Sekunden Sprache durchsucht LasX den Arbeitsbereich **auf Ihrem PC**. Das ist eine Stichwortsuche über die vergangenen Meetings, Dokumente, Ordner in seiner Bibliothek ([Ordner](workspaces.md#folder-text-search)), als KI-Kontext markierte Gesprächspunkte und das gespeicherte Gedächtnis des Arbeitsbereichs. Sie ruft kein Modell auf.
 2. Es bittet das Modell nur dann um ein neues Blatt, wenn sich die Hälfte der besten Passagen geändert hat, das Thema gewechselt hat oder Sie auf **Aktualisieren** klicken, und nie öfter als alle 45 Sekunden. Es sendet etwa 2.500 Tokens an Passagen, das jüngste Transkript, Ihr gespeichertes Gedächtnis, die Anweisungen des Arbeitsbereichs und, falls es welche gibt, die Live-Notizen des Meetings.
 3. Das Modell schreibt das Blatt in höchstens 350 Tokens.
 
@@ -225,7 +225,7 @@ Das jüngste Transkript, die im Arbeitsbereich zu diesem Thema gefundenen Passag
 
 ## Nächste Schritte {#next-steps}
 
-- [Layout des Meeting-Fensters](meeting-layout.md): die Bereiche dorthin legen, wo Sie sie wollen
+- [Layout des Meeting-Fensters](../../meeting-layout.md): die Bereiche dorthin legen, wo Sie sie wollen
 - [Arbeitsbereiche](workspaces.md): was das Briefing durchsucht
 - [Chat im Arbeitsbereich](workspace-chat.md): nach dem Meeting Fragen stellen
 - [Leitfaden KI-Anbieter](ai-providers.md): das Modell für Notizen und Briefing wählen

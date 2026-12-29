@@ -1,12 +1,12 @@
 ---
-sourceHash: 3587ee5b146e
+sourceHash: 337b0415bf10
 sidebarLabel: Premiers pas
-description: Installez NexQ sous Windows, Mac ou Linux, suivez la configuration du premier lancement et démarrez votre première réunion avec transcription et aide de l’IA.
+description: Installez LasX sous Windows, Mac ou Linux, suivez la configuration du premier lancement et démarrez votre première réunion avec transcription et aide de l’IA.
 ---
 
-# Premiers pas avec NexQ {#getting-started-with-nexq}
+# Premiers pas avec LasX {#getting-started-with-lasx}
 
-NexQ est un assistant de réunion IA et un copilote d’entretien en temps réel pour Windows, avec une bêta pour macOS et une bêta pour Linux. C’est une application de bureau avec transcription en temps réel, aide de l’IA et un overlay toujours au premier plan que vous pouvez utiliser pendant les réunions.
+LasX est un assistant de réunion IA et un copilote d’entretien en temps réel pour Windows, avec une bêta pour macOS et une bêta pour Linux. C’est une application de bureau avec transcription en temps réel, aide de l’IA et un overlay toujours au premier plan que vous pouvez utiliser pendant les réunions.
 
 ## Configuration requise {#system-requirements}
 
@@ -21,35 +21,32 @@ NexQ est un assistant de réunion IA et un copilote d’entretien en temps réel
 
 ### 1. Télécharger l’installateur {#1-download-the-installer}
 
-Téléchargez le dernier installateur `.exe` depuis la page [GitHub Releases](https://github.com/naxhq/NexQ/releases). Le fichier s’appelle `NexQ_x.x.x_x64-setup.exe`.
+Pour Windows x64, téléchargez le fichier `.exe` sur [LasX Releases](https://github.com/RedRatInHat/LasX/releases). Comparez son empreinte SHA-256 à celle du fichier `SHA256SUMS` de la même version.
 
 ### 2. Lancer l’installateur {#2-run-the-installer}
 
-Double-cliquez sur le fichier `.exe` téléchargé. Un avertissement Windows SmartScreen peut s’afficher, car l’application n’est pas encore signée.
+Fermez l’application et ouvrez le programme d’installation vérifié. L’installation pour l’utilisateur actuel conserve le dossier `%LOCALAPPDATA%\NexQ` et les données locales.
 
-**Si Windows SmartScreen s’affiche :**
-
-1. Cliquez sur **« Informations complémentaires »** (le lien texte, pas le bouton)
-2. Cliquez sur **« Exécuter quand même »**
-
-L’installateur utilise NSIS et s’installe par utilisateur (aucun droit d’administrateur n’est requis). L’emplacement par défaut est `%LOCALAPPDATA%\NexQ`.
+Si Windows bloque l’installation, arrêtez-vous et vérifiez la provenance du fichier et sa somme de contrôle. Laissez SmartScreen et l’antivirus activés.
 
 ### Linux (bêta) {#linux-beta}
 
-Téléchargez l’AppImage, le `.deb` ou le `.rpm` depuis la même page des versions. Pour l’AppImage, exécutez `chmod +x NexQ_*.AppImage`, puis lancez-la. Seule l’AppImage se met à jour toute seule ; une installation `.deb` ou `.rpm` se met à jour quand vous installez le paquet plus récent. L’écoute d’une seule application n’est pas encore disponible sous Linux. Les [captures d’écran et le texte à l’écran](keyboard-shortcuts.md#screenshots-and-screen-text-on-macos-and-linux) fonctionnent, et la lecture de texte nécessite Tesseract. Ce que la [détection des réunions](meeting-detection.md#macos-and-linux) reconnaît dépend de votre bureau. Masquer NexQ du partage d’écran fonctionne sur KDE Plasma 6.6 ou ultérieur sous Wayland ([autres bureaux](troubleshooting.md#hide-from-screen-share-on-linux)).
+Pour Linux amd64, installez le paquet `.deb` depuis la même page. Installez un paquet plus récent pour mettre à jour LasX.
+
+L’écoute d’une seule application n’est pas encore disponible sous Linux. Les [captures d’écran et le texte à l’écran](keyboard-shortcuts.md#screenshots-and-screen-text-on-macos-and-linux) fonctionnent, et la lecture de texte nécessite Tesseract. Ce que la [détection des réunions](meeting-detection.md#macos-and-linux) reconnaît dépend de votre bureau. Masquer LasX du partage d’écran fonctionne sur KDE Plasma 6.6 ou ultérieur sous Wayland ([autres bureaux](troubleshooting.md#hide-from-screen-share-on-linux)).
 
 ### 3. Premier lancement {#3-first-launch}
 
-Après l’installation, NexQ démarre automatiquement. La première fois, une courte configuration vous guide pour l’audio, le moteur vocal et le modèle d’IA (voir [La configuration du premier lancement](#the-first-run-setup)). Vous verrez :
+Après l’installation, LasX démarre automatiquement. La première fois, une courte configuration vous guide pour l’audio, le moteur vocal et le modèle d’IA (voir [La configuration du premier lancement](#the-first-run-setup)). Vous verrez :
 
 - **La fenêtre du lanceur** : vos espaces de travail : réunions, un chat qui les couvre, les fichiers que l’IA peut utiliser, et les paramètres. Elle s’ouvre en 1180x740 (plus petite sur un petit écran) et retient sa taille et son emplacement. Voir [Espaces de travail](workspaces.md)
-- **L’icône de la zone de notification** : NexQ vit dans la zone de notification de votre barre des tâches ; fermer la fenêtre la masque dans cette zone au lieu de quitter. Cliquez sur l’icône pour ramener NexQ
+- **L’icône de la zone de notification** : LasX vit dans la zone de notification de votre barre des tâches ; fermer la fenêtre la masque dans cette zone au lieu de quitter. Cliquez sur l’icône pour ramener LasX
 
 ## La configuration du premier lancement {#the-first-run-setup}
 
-La configuration est d’abord locale. **Rien n’est envoyé à un service en ligne tant que vous ne cliquez pas dessus.** Sans réglages enregistrés, NexQ démarre avec Parakeet, un modèle vocal qui tourne sur votre propre PC, pour Vous (votre microphone) comme pour Autres (l’autre côté).
+La configuration est d’abord locale. **Rien n’est envoyé à un service en ligne tant que vous ne cliquez pas dessus.** Sans réglages enregistrés, LasX démarre avec Parakeet, un modèle vocal qui tourne sur votre propre PC, pour Vous (votre microphone) comme pour Autres (l’autre côté).
 
-1. **Bienvenue.** NexQ cherche Ollama et LM Studio uniquement sur ce PC. Rien ne quitte votre ordinateur.
+1. **Bienvenue.** LasX cherche Ollama et LM Studio uniquement sur ce PC. Rien ne quitte votre ordinateur.
 2. **Audio.** Choisissez votre microphone et les haut-parleurs ou la sortie par laquelle l’appel sort. **Détecter les sources automatiquement** écoute brièvement chaque appareil et choisit ceux qui ont du son. Il ne garde rien.
 3. **Reconnaissance vocale.** La carte du haut est **Sur ce PC (recommandé)**. **Télécharger 466 Mo** récupère Parakeet TDT 0.6B v3 (25 langues, le plus précis). Le choix plus petit est **Parakeet 110M** (anglais, 100 Mo). Vous voyez la progression, et **Annuler** l’arrête et supprime la partie déjà reçue. En cas d’échec, **Réessayer** repart de zéro. Vous pouvez passer à l’étape suivante pendant le téléchargement. Sous la carte, **Ou envoyer l’audio à un service en ligne** liste les moteurs en ligne. Chacun indique où va votre audio, Web Speech compris. En choisir un est un clic que vous faites volontairement.
 4. **Modèle d’IA.** Choisissez Ollama ou LM Studio s’ils tournent sur ce PC, une connexion par abonnement comme Claude Code ou OpenCode, ou un fournisseur en ligne avec votre propre clé.
@@ -59,13 +56,13 @@ Les réglages que vous avez enregistrés dans une version antérieure ne sont ja
 
 ## Configuration rapide {#quick-setup}
 
-![Panneau des paramètres généraux](../../website/public/screenshots/docs/settings-general.webp)
+![Panneau des paramètres généraux](../../../../website/public/screenshots/docs/settings-general.webp)
 
 Ouvrez les Paramètres (cliquez sur l’icône d’engrenage ou appuyez sur `Ctrl+,`) pour accéder à toutes les options de configuration. Le panneau des paramètres généraux est affiché ci-dessus.
 
 ### Configurer un fournisseur de reconnaissance vocale {#configure-a-speech-to-text-provider}
 
-NexQ a besoin d’un fournisseur STT pour transcrire l’audio. Le moyen le plus rapide de commencer :
+LasX a besoin d’un fournisseur STT pour transcrire l’audio. Le moyen le plus rapide de commencer :
 
 **Option A : sur ce PC, gratuit et privé (recommandé)**
 
@@ -88,13 +85,13 @@ Le préréglage **Meilleure qualité (en ligne)** utilise Deepgram pour Autres. 
 
 ### Configurer un fournisseur de LLM {#configure-an-llm-provider}
 
-NexQ utilise un LLM pour générer l’aide de l’IA pendant les réunions. L’option locale la plus simple :
+LasX utilise un LLM pour générer l’aide de l’IA pendant les réunions. L’option locale la plus simple :
 
 **Option A : Ollama (local, gratuit, privé)**
 
 1. Installez [Ollama](https://ollama.ai) sur votre machine
 2. Téléchargez un modèle : `ollama pull llama3.2` (ou n’importe quel modèle de votre choix)
-3. NexQ détecte Ollama automatiquement au démarrage : aucune configuration nécessaire
+3. LasX détecte Ollama automatiquement au démarrage : aucune configuration nécessaire
 4. Ouvrez Paramètres > LLM pour vérifier la connexion et sélectionner votre modèle
 
 **Option B : OpenAI, Anthropic ou Groq (cloud)**
@@ -121,7 +118,7 @@ Dans les détails de la réunion, **Mots** compte chaque caractère chinois et c
 
 ## Afficher votre calendrier {#show-your-calendar}
 
-NexQ peut lire votre calendrier pour qu’une réunion porte le nom de son événement et que l’écran d’accueil affiche votre prochaine réunion avec un bouton **Rejoindre**. Vous collez un lien secret, sans connexion. Voir [Calendrier](calendar.md).
+LasX peut lire votre calendrier pour qu’une réunion porte le nom de son événement et que l’écran d’accueil affiche votre prochaine réunion avec un bouton **Rejoindre**. Vous collez un lien secret, sans connexion. Voir [Calendrier](calendar.md).
 
 ## Ajouter vos propres fichiers {#add-your-own-files}
 
@@ -129,23 +126,23 @@ Pour donner à l’IA votre CV, vos notes ou votre support de cours, ouvrez l’
 
 ## Étapes suivantes {#next-steps}
 
-- [Guide du copilote d’entretien](interview-copilot.md) : utilisez NexQ comme assistant d’entretien en temps réel
+- [Guide du copilote d’entretien](interview-copilot.md) : utilisez LasX comme assistant d’entretien en temps réel
 - [Guide de l’assistant de cours](lecture-assistant.md) : transcrivez et étudiez à partir de cours
 - [Guide de configuration audio](audio-setup.md) : configuration détaillée des appareils audio et dépannage
 - [Guide des fournisseurs d’IA](ai-providers.md) : comparez tous les fournisseurs STT et LLM pour trouver le meilleur choix
 - [Espaces de travail](workspaces.md) : gardez à part les réunions, les chats et les fichiers de chaque emploi, client ou cours
 - [Chat de l’espace de travail](workspace-chat.md) : posez des questions sur les réunions et les fichiers d’un espace de travail
-- [Disposition de la fenêtre de réunion](meeting-layout.md) : choisissez et organisez les panneaux
+- [Disposition de la fenêtre de réunion](../../meeting-layout.md) : choisissez et organisez les panneaux
 - [Détection des réunions](meeting-detection.md) : démarrez et terminez les réunions quand une application d’appel le fait
 - [Calendrier](calendar.md) : nommez les réunions d’après leur événement et voyez la suivante
 - [Ajouter une réunion à partir d’un enregistrement](import-recordings.md) : transformez un enregistrement de téléphone ou de vidéo en réunion passée
-- [Versions de transcription](transcript-versions.md) : transcrivez à nouveau une réunion enregistrée et comparez les résultats
-- [Statistiques](stats.md) : heures, jours chargés, qui a parlé et à quelle vitesse vous parlez
-- [Points à aborder](talking-points.md) : des notes que vous lisez pendant un appel, avec suivi de la voix
+- [Versions de transcription](../../transcript-versions.md) : transcrivez à nouveau une réunion enregistrée et comparez les résultats
+- [Statistiques](../../stats.md) : heures, jours chargés, qui a parlé et à quelle vitesse vous parlez
+- [Points à aborder](../../talking-points.md) : des notes que vous lisez pendant un appel, avec suivi de la voix
 - [Notes en direct et briefing](live-notes-and-brief.md) : des notes écrites pour vous pendant que vous parlez
-- [Mémoire](memory.md) : des faits qu’un espace de travail garde, avec un lien vers le moment d’origine
-- [La Bibliothèque](library.md) : documents, dossiers et outils, et les pastilles Connaissances et Outils
-- [Utiliser Context Intelligence (RAG)](rag-context.md) : chargez des documents pour des réponses enrichies par l’IA
-- [Guide de configuration](configuration.md) : configuration complète des fournisseurs et options de réglage
+- [Mémoire](../../memory.md) : des faits qu’un espace de travail garde, avec un lien vers le moment d’origine
+- [La Bibliothèque](../../library.md) : documents, dossiers et outils, et les pastilles Connaissances et Outils
+- [Utiliser Context Intelligence (RAG)](../../rag-context.md) : chargez des documents pour des réponses enrichies par l’IA
+- [Guide de configuration](../../configuration.md) : configuration complète des fournisseurs et options de réglage
 - [Raccourcis clavier](keyboard-shortcuts.md) : référence complète des raccourcis
 - [Dépannage](troubleshooting.md) : problèmes courants et solutions

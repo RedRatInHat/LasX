@@ -4,7 +4,7 @@ Memory is a short list of facts a workspace keeps for you: who someone is, what 
 
 ## Prerequisites
 
-- NexQ installed and running ([Getting Started](getting-started.md))
+- LasX installed and running ([Getting Started](getting-started.md))
 - A [workspace](workspaces.md). You already have **General**
 - For suggestions after a meeting: an LLM provider set up ([AI Providers Guide](ai-providers.md))
 
@@ -28,24 +28,24 @@ Memory is a section of the **Library** panel on the right of a workspace, under 
 
 Click a row to read the whole text. **Edit** changes it. **Forget** deletes it, and asks first. With more than four items a search box appears.
 
-## Let NexQ suggest items
+## Let LasX suggest items
 
 Memory suggestions come from a meeting's transcript. They are proposals only.
 
 1. Pick a past meeting that is filed in the workspace.
-2. Click **Suggest from this meeting** at the top of the open meeting, or right-click the meeting in the list and choose **Suggest memory**. It works on any meeting that has ended, however old. A meeting that is not filed in a workspace has nowhere to keep memory, so the button is off and asks you to file the meeting first. If the meeting is kept out of AI, NexQ asks before it sends anything.
-3. NexQ reads the transcript in pieces of about 10,000 tokens, one AI call for each, at most 4 calls. A longer meeting keeps its start and its end and drops the middle. In all it proposes up to 8 items, each with the moment in the meeting it came from.
+2. Click **Suggest from this meeting** at the top of the open meeting, or right-click the meeting in the list and choose **Suggest memory**. It works on any meeting that has ended, however old. A meeting that is not filed in a workspace has nowhere to keep memory, so the button is off and asks you to file the meeting first. If the meeting is kept out of AI, LasX asks before it sends anything.
+3. LasX reads the transcript in pieces of about 10,000 tokens, one AI call for each, at most 4 calls. A longer meeting keeps its start and its end and drops the middle. In all it proposes up to 8 items, each with the moment in the meeting it came from.
 4. The suggestions wait in the workspace's Memory. For each one you can **Dismiss** it, **Edit** it or **Save** it. Tick **Reviewed** on the ones you have read and use **Save all reviewed** to keep them in one go.
 
-A suggestion that the transcript doesn't back up says **Couldn't match this to the transcript. Check it before saving.**, so you can tell it apart from one that does. NexQ looks for it in the whole transcript, not just near the time the AI named, and a suggestion that does match shows the time of the line it came from.
+A suggestion that the transcript doesn't back up says **Couldn't match this to the transcript. Check it before saving.**, so you can tell it apart from one that does. LasX looks for it in the whole transcript, not just near the time the AI named, and a suggestion that does match shows the time of the line it came from.
 
-To get suggestions after every meeting without clicking, turn on **Suggest after meetings** in the Memory section. It is off by default. The run starts 30 seconds after the meeting ends, so you have time to keep the meeting out of AI first. It carries on after a restart of NexQ.
+To get suggestions after every meeting without clicking, turn on **Suggest after meetings** in the Memory section. It is off by default. The run starts 30 seconds after the meeting ends, so you have time to keep the meeting out of AI first. It carries on after a restart of LasX.
 
-An automatic run that adds nothing is never silent. A note at the top of the Memory section says which meeting it was about and why: it **did not work** (with the reason), it was **skipped** (the meeting is kept out of AI, it has no transcript, or no AI model is set up), or it **read the meeting and found nothing new**. **Dismiss** hides the note, and a later automatic run that adds suggestions clears it. A recording you import is treated like a meeting that just ended. A meeting whose automatic run failed in an older version of NexQ is not tried again; use **Suggest memory** on it.
+An automatic run that adds nothing is never silent. A note at the top of the Memory section says which meeting it was about and why: it **did not work** (with the reason), it was **skipped** (the meeting is kept out of AI, it has no transcript, or no AI model is set up), or it **read the meeting and found nothing new**. **Dismiss** hides the note, and a later automatic run that adds suggestions clears it. A recording you import is treated like a meeting that just ended. A meeting whose automatic run failed in an older version of LasX is not tried again; use **Suggest memory** on it.
 
 ### The model for suggestions
 
-**Model** in the Memory section (and the **Model** button beside **Suggest from this meeting**) picks the model that proposes items. **Automatic**, the default, names the model it will use: with a subscription it is the fast tier, with the main API providers a small model once your provider's list is known, and with Ollama, LM Studio or a custom server your active model. The same rule is used for the [brief](live-notes-and-brief.md#model-detail-and-language). If NexQ can't read or save the choice, it says so.
+**Model** in the Memory section (and the **Model** button beside **Suggest from this meeting**) picks the model that proposes items. **Automatic**, the default, names the model it will use: with a subscription it is the fast tier, with the main API providers a small model once your provider's list is known, and with Ollama, LM Studio or a custom server your active model. The same rule is used for the [brief](live-notes-and-brief.md#model-detail-and-language). If LasX can't read or save the choice, it says so.
 
 ## Link back to the moment
 
@@ -67,7 +67,7 @@ Memory suggestions made from a meeting are removed when you move the meeting to 
 
 ## Privacy
 
-- Your memory is stored in NexQ's database on your PC.
+- Your memory is stored in LasX's database on your PC.
 - Suggestions are made by the model you pick, so the transcript goes to that provider. With a local model (Ollama or LM Studio) it stays on your PC.
 - Saved memory goes to the provider that answers whenever an answer uses it.
 

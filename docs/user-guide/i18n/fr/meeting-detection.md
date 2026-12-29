@@ -1,23 +1,23 @@
 ---
-sourceHash: 94b1d9f135b5
+sourceHash: c0762942cb42
 sidebarLabel: Détection des réunions
-description: NexQ repère un appel Zoom, Teams, Meet ou Webex et propose de démarrer la réunion, la démarre seul ou l’ignore, et la termine à la fin de l’appel.
+description: LasX repère un appel Zoom, Teams, Meet ou Webex et propose de démarrer la réunion, la démarre seul ou l’ignore, et la termine à la fin de l’appel.
 ---
 
 # Détection des réunions {#meeting-detection}
 
-Quand un appel démarre dans Zoom, Microsoft Teams, Google Meet, Webex ou une autre application d’appel, NexQ le remarque. Pour chaque application, vous choisissez ce qui se passe : NexQ vous demande, démarre une réunion tout seul, ou laisse cette application tranquille. Quand l’appel se termine, NexQ peut aussi terminer la réunion.
+Quand un appel démarre dans Zoom, Microsoft Teams, Google Meet, Webex ou une autre application d’appel, LasX le remarque. Pour chaque application, vous choisissez ce qui se passe : LasX vous demande, démarre une réunion tout seul, ou laisse cette application tranquille. Quand l’appel se termine, LasX peut aussi terminer la réunion.
 
 La détection des réunions fonctionne sous Windows, sous macOS 14 (Sonoma) ou une version ultérieure, et sous Linux avec PipeWire. Ce qu’elle peut reconnaître sur un Mac ou sous Linux dépend de votre système : voir [macOS et Linux](#macos-and-linux). Là où elle ne peut pas fonctionner, l’interrupteur est désactivé et indique pourquoi.
 
 ## Comment ça marche {#how-it-works}
 
-NexQ vérifie toutes les 3 secondes quelle application utilise votre microphone (vous pouvez changer cette fréquence, de toutes les secondes à toutes les 10 secondes). Chaque vérification prend quelques millisecondes. Quand une application d’appel garde le microphone pendant quelques secondes, NexQ y voit une réunion. **Il n’écoute jamais l’audio avant le début d’une réunion** : il lit seulement quel processus a le microphone ouvert, et les titres des fenêtres de cette application.
+LasX vérifie toutes les 3 secondes quelle application utilise votre microphone (vous pouvez changer cette fréquence, de toutes les secondes à toutes les 10 secondes). Chaque vérification prend quelques millisecondes. Quand une application d’appel garde le microphone pendant quelques secondes, LasX y voit une réunion. **Il n’écoute jamais l’audio avant le début d’une réunion** : il lit seulement quel processus a le microphone ouvert, et les titres des fenêtres de cette application.
 
 - **Applications de bureau.** Une application d’appel compte dès qu’elle utilise le microphone.
 - **Navigateurs.** Chrome, Edge, Firefox, Brave, Opera, Vivaldi, Arc et, sur un Mac, Safari ne comptent que lorsque leur onglet actif est un appel. Les navigateurs utilisent aussi le microphone pour d’autres choses, comme la dictée vocale et les enregistreurs.
 - **Une invite par appel.** Si vous ignorez l’invite, elle ne reviendra pas pour le même appel. Un appel est considéré comme terminé environ 10 secondes après que l’application a libéré le microphone.
-- **Jamais pendant un enregistrement.** Aucune invite n’apparaît tant qu’une réunion NexQ est déjà en cours.
+- **Jamais pendant un enregistrement.** Aucune invite n’apparaît tant qu’une réunion LasX est déjà en cours.
 
 ## Quelles applications sont détectées {#which-apps-are-detected}
 
@@ -43,26 +43,26 @@ Une application qui ne figure pas dans cette liste n’est pas détectée. Pour 
 
 ## macOS et Linux {#macos-and-linux}
 
-Les applications d’appel de bureau sont reconnues sur tous les systèmes pris en charge. Pour un appel dans un onglet du navigateur, NexQ doit lire les titres des fenêtres du navigateur, et tous les systèmes ne le permettent pas :
+Les applications d’appel de bureau sont reconnues sur tous les systèmes pris en charge. Pour un appel dans un onglet du navigateur, LasX doit lire les titres des fenêtres du navigateur, et tous les systèmes ne le permettent pas :
 
 | Système | Appels dans un onglet du navigateur |
 |---|---|
-| macOS 14 ou ultérieur | Une fois que vous avez autorisé NexQ sous **Réglages Système > Confidentialité et sécurité > Accessibilité**. L’accès à l’enregistrement de l’écran convient aussi. |
+| macOS 14 ou ultérieur | Une fois que vous avez autorisé LasX sous **Réglages Système > Confidentialité et sécurité > Accessibilité**. L’accès à l’enregistrement de l’écran convient aussi. |
 | Linux sous X11 | Oui |
 | Linux sous KDE Plasma (Wayland) | Oui |
 | Linux sous un autre bureau Wayland, comme GNOME | Dans Firefox. Dans les autres navigateurs seulement s’ils tournent sous XWayland. |
 
-Quand il manque quelque chose, **Paramètres > Général > Détecter les réunions** le dit. Sur un Mac, **Autoriser dans les Réglages Système** y demande l’accès. Si NexQ dit toujours que l’accès manque après une mise à jour alors que son interrupteur est activé, retirez NexQ de la liste Accessibilité et ajoutez-le de nouveau.
+Quand il manque quelque chose, **Paramètres > Général > Détecter les réunions** le dit. Sur un Mac, **Autoriser dans les Réglages Système** y demande l’accès. Si LasX dit toujours que l’accès manque après une mise à jour alors que son interrupteur est activé, retirez LasX de la liste Accessibilité et ajoutez-le de nouveau.
 
-Si une application d’appel libère le microphone pendant que votre son est coupé, NexQ peut y voir la fin de l’appel. Cliquez sur **Continuer** quand le compte à rebours apparaît, ou désactivez [la fin de la réunion avec l’appel](#ending-the-meeting-when-the-call-ends).
+Si une application d’appel libère le microphone pendant que votre son est coupé, LasX peut y voir la fin de l’appel. Cliquez sur **Continuer** quand le compte à rebours apparaît, ou désactivez [la fin de la réunion avec l’appel](#ending-the-meeting-when-the-call-ends).
 
 ## Choisir ce qui se passe pour chaque application {#choose-what-happens-for-each-app}
 
 Ouvrez **Paramètres > Général > Détecter les réunions**. Sous **Quand un appel démarre dans**, chaque application propose trois choix :
 
-| Choix | Ce que fait NexQ |
+| Choix | Ce que fait LasX |
 |---|---|
-| **Demander** | Affiche l’invite en haut de votre écran. Cliquez sur **Démarrer NexQ** pour commencer. |
+| **Demander** | Affiche l’invite en haut de votre écran. Cliquez sur **Démarrer LasX** pour commencer. |
 | **Démarrage auto** (Démarrer automatiquement) | Démarre une réunion sans demander. Le démarrage est discret : la fenêtre de la réunion ne prend ni l’écran ni le clavier à l’appel. |
 | **Ne pas demander** | Laisse l’application tranquille. |
 
@@ -72,7 +72,7 @@ Une réunion démarrée automatiquement porte le nom de l’appel (ou celui de l
 
 ### Si vous utilisiez une version antérieure {#if-you-used-an-earlier-version}
 
-Les versions antérieures avaient un interrupteur marche/arrêt pour chacun de Zoom, Teams, Google Meet, Webex, Slack et Discord. NexQ conserve vos choix : une application qui était activée passe sur **Demander**, et une application désactivée sur **Ne pas demander**. Slack et Discord, qui étaient désactivés au départ, restent donc sur **Ne pas demander** sauf si vous les avez modifiés. Les applications nouvelles dans la version 3.3.0 prennent les valeurs par défaut ci-dessus. Rien n’est passé sur **Démarrage auto** à votre place.
+Les versions antérieures avaient un interrupteur marche/arrêt pour chacun de Zoom, Teams, Google Meet, Webex, Slack et Discord. LasX conserve vos choix : une application qui était activée passe sur **Demander**, et une application désactivée sur **Ne pas demander**. Slack et Discord, qui étaient désactivés au départ, restent donc sur **Ne pas demander** sauf si vous les avez modifiés. Les applications nouvelles dans la version 3.3.0 prennent les valeurs par défaut ci-dessus. Rien n’est passé sur **Démarrage auto** à votre place.
 
 ## Le nom de la réunion {#the-meeting-name}
 
@@ -85,15 +85,15 @@ L’invite remplit le titre de l’appel quand l’application en affiche un :
 | Zoom | La fenêtre de réunion de Zoom s’intitule en général simplement « Zoom Meeting », donc le nom est souvent vide. |
 | Webex | Le titre de la fenêtre de la réunion, quand elle en a un |
 | GoTo, RingCentral, Whereby, Jitsi | Dans un navigateur, ce qui reste du titre de l’onglet après le nom de l’application. Leurs applications de bureau n’affichent aucun titre. |
-| Slack, Discord, WhatsApp, Element, Gather | Aucun. Un appel y porte le nom d’une personne ou d’un salon, donc NexQ utilise le nom de l’application. |
+| Slack, Discord, WhatsApp, Element, Gather | Aucun. Un appel y porte le nom d’une personne ou d’un salon, donc LasX utilise le nom de l’application. |
 
-Cliquez sur le nom dans l’invite pour saisir le vôtre. NexQ le place devant le nom habituel et relie les deux par un tiret. Si vous saisissez `Weekly sync`, la réunion s’appelle `Weekly sync`, un tiret, puis `Meeting 2026-10-23 15:02`. Sans titre, c’est le nom de l’application qui vient en premier, par exemple `Zoom`, un tiret, puis `Meeting 2026-10-23 15:02`.
+Cliquez sur le nom dans l’invite pour saisir le vôtre. LasX le place devant le nom habituel et relie les deux par un tiret. Si vous saisissez `Weekly sync`, la réunion s’appelle `Weekly sync`, un tiret, puis `Meeting 2026-10-23 15:02`. Sans titre, c’est le nom de l’application qui vient en premier, par exemple `Zoom`, un tiret, puis `Meeting 2026-10-23 15:02`.
 
-Le chevron à côté de **Démarrer NexQ** choisit le type de réunion (Réunion d’équipe, Entretien, Cours…) pour cet appel, et le bouton de l’espace de travail choisit l’espace de travail.
+Le chevron à côté de **Démarrer LasX** choisit le type de réunion (Réunion d’équipe, Entretien, Cours…) pour cet appel, et le bouton de l’espace de travail choisit l’espace de travail.
 
 ## La pastille {#the-pill}
 
-Une fois qu’une réunion a démarré à partir d’un appel, que vous ayez appuyé sur **Démarrer NexQ** ou que l’application soit sur **Démarrage auto**, l’invite se transforme en une petite pastille en haut de votre écran : **Réunion démarrée · Zoom**. Elle a deux boutons :
+Une fois qu’une réunion a démarré à partir d’un appel, que vous ayez appuyé sur **Démarrer LasX** ou que l’application soit sur **Démarrage auto**, l’invite se transforme en une petite pastille en haut de votre écran : **Réunion démarrée · Zoom**. Elle a deux boutons :
 
 - **Annuler** termine la réunion et la supprime. Il n’est là que pendant les 60 premières secondes de la réunion. Ensuite, le bouton devient **Terminer**, qui arrête la réunion et la conserve.
 - **Ouvrir** fait apparaître la fenêtre de la réunion. Une réunion démarrée automatiquement reste à l’écart tant que vous n’appuyez pas dessus.
@@ -121,8 +121,8 @@ Désactivez l’interrupteur sous **Paramètres > Général > Détecter les réu
 - **Activé/désactivé.** La détection est activée par défaut.
 - **Démarrer comme.** Le type de réunion avec lequel démarre une invite.
 - **Masquer l’invite après.** 30 secondes, 1 minute (par défaut), 2 minutes, ou jusqu’à la fin de l’appel. Le minuteur est suspendu tant que votre souris est sur l’invite.
-- **Rechercher les appels.** La fréquence des vérifications de NexQ : toutes les 1, 2, 3 (par défaut), 5 ou 10 secondes.
+- **Rechercher les appels.** La fréquence des vérifications de LasX : toutes les 1, 2, 3 (par défaut), 5 ou 10 secondes.
 
-Clavier : **Entrée** démarre la réunion et **Esc** ignore l’invite. Quand [Masquer lors du partage d’écran](../../README.md#privacy) est activé, l’invite et la pastille sont aussi masquées lors du partage d’écran.
+Clavier : **Entrée** démarre la réunion et **Esc** ignore l’invite. Quand [Masquer lors du partage d’écran](../../../../README.md#privacy) est activé, l’invite et la pastille sont aussi masquées lors du partage d’écran.
 
 Prévenez toujours les autres participants que la réunion est transcrite.

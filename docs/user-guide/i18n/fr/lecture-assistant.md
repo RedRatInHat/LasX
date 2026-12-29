@@ -1,18 +1,18 @@
 ---
-sourceHash: efd568efe33c
+sourceHash: bf05c01acaea
 sidebarLabel: Assistant de cours
-description: Transcrivez un cours en direct avec NexQ : signets, sujets, tâches extraites, révision avec l’IA et export de vos notes, en présentiel ou en visio.
+description: Transcrivez un cours en direct avec LasX : signets, sujets, tâches extraites, révision avec l’IA et export de vos notes, en présentiel ou en visio.
 ---
 
-# Utiliser NexQ comme assistant de cours {#how-to-use-nexq-as-your-lecture-assistant}
+# Utiliser LasX comme assistant de cours {#how-to-use-lasx-as-your-lecture-assistant}
 
-![Overlay de l’assistant de cours NexQ](../../website/public/screenshots/Lecture.png)
+![Overlay de l’assistant de cours LasX](../../../../website/public/screenshots/Lecture.png)
 
-NexQ peut transcrire des cours en temps réel, détecter automatiquement les sujets et extraire les tâches, et vous laisser marquer les moments clés avec des signets pour les revoir plus tard.
+LasX peut transcrire des cours en temps réel, détecter automatiquement les sujets et extraire les tâches, et vous laisser marquer les moments clés avec des signets pour les revoir plus tard.
 
 ## Prérequis {#prerequisites}
 
-- NexQ installé et lancé ([Premiers pas](getting-started.md))
+- LasX installé et lancé ([Premiers pas](getting-started.md))
 - Un fournisseur STT configuré ([Guide des fournisseurs d’IA](ai-providers.md))
 - Un fournisseur de LLM configuré ([Guide des fournisseurs d’IA](ai-providers.md))
 
@@ -35,7 +35,7 @@ Ouvrez Paramètres > Fournisseurs LLM :
 
 ### 3. Sélectionner le scénario Cours {#3-select-the-lecture-scenario}
 
-Dans les Paramètres de NexQ, sélectionnez le scénario **Cours**. Il règle l’IA sur le contenu pédagogique : résumé, extraction des concepts clés et aide utile pour les études.
+Dans les Paramètres de LasX, sélectionnez le scénario **Cours**. Il règle l’IA sur le contenu pédagogique : résumé, extraction des concepts clés et aide utile pour les études.
 
 ## Configuration audio pour les cours {#audio-setup-for-lectures}
 
@@ -50,7 +50,7 @@ La configuration audio dépend de la nature du cours : en présentiel ou virtue
 
 ### Cours virtuels (Zoom, Teams, Google Meet) {#virtual-lectures-zoom-teams-google-meet}
 
-- NexQ capture automatiquement l’audio du système via le loopback WASAPI
+- LasX capture automatiquement l’audio du système via le loopback WASAPI
 - Réglez le **canal « Autres »** sur le périphérique de sortie audio qu’utilise votre application de réunion
 - L’audio de l’enseignant est capturé via l’audio du système : aucune configuration supplémentaire n’est nécessaire
 - Réglez le canal « Vous » sur votre micro si vous voulez capturer vos propres questions
@@ -61,7 +61,7 @@ Voir le [Guide de configuration audio](audio-setup.md) pour la configuration dé
 
 ### Transcription en temps réel {#real-time-transcription}
 
-Démarrez la réunion avec `Ctrl+M` avant le début du cours. NexQ transcrit en continu avec des étiquettes d’intervenant (« Vous » et « Autres »).
+Démarrez la réunion avec `Ctrl+M` avant le début du cours. LasX transcrit en continu avec des étiquettes d’intervenant (« Vous » et « Autres »).
 
 ### Marquer les moments clés avec des signets {#bookmarking-key-moments}
 
@@ -73,11 +73,11 @@ Quand l’enseignant dit quelque chose d’important :
 
 ### Détection des sujets {#topic-detection}
 
-NexQ découpe automatiquement le cours en sujets au fil de la conversation. Chaque section de sujet reçoit un titre fondé sur le contenu abordé, ce qui facilite la navigation dans la transcription par la suite.
+LasX découpe automatiquement le cours en sujets au fil de la conversation. Chaque section de sujet reçoit un titre fondé sur le contenu abordé, ce qui facilite la navigation dans la transcription par la suite.
 
 ### Extraction des tâches {#action-item-extraction}
 
-NexQ guette le contenu qui appelle une action et l’extrait automatiquement :
+LasX guette le contenu qui appelle une action et l’extrait automatiquement :
 
 - Devoirs à rendre
 - Lectures à faire
@@ -120,13 +120,13 @@ Les noms de fichier d’export suggérés conservent le texte Unicode du titre d
 
 - **Pour les longs cours (plus de 2 heures)**, utilisez Web Speech API. Il gère les sessions prolongées sans expiration de session ni souci de coût d’API.
 - **Ajoutez beaucoup de signets.** Il est plus facile de revoir trop de signets que de manquer quelque chose d’important. Vous pouvez toujours supprimer ceux qui ne servent à rien plus tard.
-- **Chargez les supports de cours via le RAG.** Avant le cours, chargez votre programme, des extraits du manuel ou les notes des cours précédents dans la Bibliothèque d’un [espace de travail](workspaces.md) dédié au cours. L’IA peut alors s’y référer pour répondre à vos questions. Après quelques cours, le [chat de l’espace de travail](workspace-chat.md) peut répondre sur l’ensemble. Voir [Utiliser Context Intelligence (RAG)](rag-context.md).
+- **Chargez les supports de cours via le RAG.** Avant le cours, chargez votre programme, des extraits du manuel ou les notes des cours précédents dans la Bibliothèque d’un [espace de travail](workspaces.md) dédié au cours. L’IA peut alors s’y référer pour répondre à vos questions. Après quelques cours, le [chat de l’espace de travail](workspace-chat.md) peut répondre sur l’ensemble. Voir [Utiliser Context Intelligence (RAG)](../../rag-context.md).
 - **Relisez le jour même.** Les transcriptions sont plus utiles quand on les relit pendant que le contenu est encore frais. Utilisez le résumé de l’IA pour créer des notes d’étude condensées.
 - **Pour les cours en présentiel**, un microphone USB externe placé à l’avant de la salle capte un son nettement meilleur que le micro d’un ordinateur portable.
 
 ## Étapes suivantes {#next-steps}
 
 - [Guide de configuration audio](audio-setup.md) : optimisez la capture du micro et de l’audio du système
-- [Utiliser Context Intelligence (RAG)](rag-context.md) : chargez les supports de cours comme contexte pour l’IA
+- [Utiliser Context Intelligence (RAG)](../../rag-context.md) : chargez les supports de cours comme contexte pour l’IA
 - [Guide des fournisseurs d’IA](ai-providers.md) : comparez les fournisseurs pour la meilleure transcription de cours
 - [Raccourcis clavier](keyboard-shortcuts.md) : référence complète des raccourcis

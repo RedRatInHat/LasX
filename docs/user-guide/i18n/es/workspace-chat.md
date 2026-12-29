@@ -1,5 +1,5 @@
 ---
-sourceHash: 7d0a95244a28
+sourceHash: 936f684b3211
 sidebarLabel: Chat del espacio de trabajo
 description: Pregunta a la IA por las reuniones, documentos y notas de un espacio de trabajo: cómo busca, fuentes citadas, qué se envía al modelo y aprobar herramientas.
 ---
@@ -41,13 +41,13 @@ Bajo el cuadro puedes cambiar:
 
 En un chat que ya tiene mensajes, la profundidad, el esfuerzo y las reuniones están detrás de un solo botón que muestra lo que está definido, por ejemplo **Equilibrada, Todas las reuniones**.
 
-Estos límites dependen del modelo: una respuesta nunca usa más del 60 por ciento de la ventana del modelo. Si NexQ no puede saber la ventana de un modelo, supone 128k tokens (200k para Claude, Codex y Antigravity, 128k para OpenCode). Un modelo con una ventana de menos de 8k tokens recibe un aviso de que las respuestas verán menos.
+Estos límites dependen del modelo: una respuesta nunca usa más del 60 por ciento de la ventana del modelo. Si LasX no puede saber la ventana de un modelo, supone 128k tokens (200k para Claude, Codex y Antigravity, 128k para OpenCode). Un modelo con una ventana de menos de 8k tokens recibe un aviso de que las respuestas verán menos.
 
 ## Cómo encuentra las cosas {#how-it-finds-things}
 
-Puedes tener años de reuniones en un espacio de trabajo, y la respuesta sigue siendo rápida, porque NexQ no lo envía todo. Primero busca y envía solo lo que cabe.
+Puedes tener años de reuniones en un espacio de trabajo, y la respuesta sigue siendo rápida, porque LasX no lo envía todo. Primero busca y envía solo lo que cabe.
 
-**El índice.** NexQ mantiene en tu PC un índice de búsqueda del espacio de trabajo. Contiene:
+**El índice.** LasX mantiene en tu PC un índice de búsqueda del espacio de trabajo. Contiene:
 
 - Transcripciones de reuniones, cortadas en pasajes breves en los cambios de hablante, cada uno con su hora
 - Tus documentos
@@ -58,19 +58,19 @@ Construye el índice en segundo plano con baja prioridad, se pausa mientras hay 
 
 **La búsqueda.** Los pasajes se ordenan según lo bien que coinciden con tu pregunta. Las reuniones recientes reciben un pequeño impulso que se desvanece en un par de meses. No más de tres pasajes salen de la misma fuente, para que un archivo largo no desplace al resto, y las coincidencias débiles se descartan.
 
-**Qué lleva una respuesta.** NexQ llena el espacio que tiene, en este orden:
+**Qué lleva una respuesta.** LasX llena el espacio que tiene, en este orden:
 
 1. Las instrucciones del espacio de trabajo (cortadas tras 4000 tokens), la memoria guardada (como máximo 1500 tokens) y los documentos que anclaste (como máximo una cuarta parte del espacio, una porción propia: un archivo anclado demasiado grande para ella se acorta, y los demás se dejan fuera)
 2. Todo lo que incluiste, completo, cuando cabe entero: transcripciones de reuniones, documentos, carpetas y puntos a tratar. El panel de contexto dice entonces **Todo el espacio de trabajo cabe, así que se envía completo.**
 3. Si no, las notas y los archivos pequeños entran completos (los más pequeños primero, hasta una quinta parte del espacio), el resumen de cada una de las 10 reuniones más recientes va con cada pregunta, y el resto se busca: las transcripciones, las carpetas y los archivos más grandes aportan solo los pasajes que coinciden con tu pregunta. También va la conversación reciente. El panel dice **Los elementos pequeños entran completos. Cada una de las 10 reuniones más recientes, y las más antiguas que coinciden, envía su resumen, o un extracto breve de su transcripción si no tiene. El resto se busca para tu pregunta.**
 
-Lo que envía una reunión es su resumen cuando lo tiene. Si no, es un breve extracto de su transcripción (título, fecha, términos clave y unas pocas líneas) que NexQ hace en tu PC, sin ninguna llamada a la IA ([resúmenes y extractos](workspaces.md#summaries-and-extracts)). Haz clic derecho en una reunión y elige **Resumir** para darle un resumen.
+Lo que envía una reunión es su resumen cuando lo tiene. Si no, es un breve extracto de su transcripción (título, fecha, términos clave y unas pocas líneas) que LasX hace en tu PC, sin ninguna llamada a la IA ([resúmenes y extractos](workspaces.md#summaries-and-extracts)). Haz clic derecho en una reunión y elige **Resumir** para darle un resumen.
 
 **La conversación.** Los últimos 8 turnos se envían tal como están escritos. Cuando los más antiguos superan una cuarta parte del espacio, el modelo del chat los condensa, lo que cuesta una llamada. Ves **Mensajes anteriores condensados**, y **Mostrar N originales** devuelve los originales a la pantalla. No se elimina nada.
 
 **Cuando algo no cupo,** la respuesta lo dice, por ejemplo **3 elementos no cabían.** Haz clic en **Buscar más a fondo** para preguntar de nuevo con la profundidad **Profunda**.
 
-**Mientras NexQ todavía está indexando,** una nota lo dice junto al cuadro y con la respuesta, por ejemplo **Todavía se está indexando: se pueden buscar 40 de 300 reuniones, así que pueden faltar reuniones antiguas en esta respuesta.** La Biblioteca muestra **Aún indexando: 312 de 540**. Los resultados pueden omitir archivos que todavía no están indexados.
+**Mientras LasX todavía está indexando,** una nota lo dice junto al cuadro y con la respuesta, por ejemplo **Todavía se está indexando: se pueden buscar 40 de 300 reuniones, así que pueden faltar reuniones antiguas en esta respuesta.** La Biblioteca muestra **Aún indexando: 312 de 540**. Los resultados pueden omitir archivos que todavía no están indexados.
 
 ### Ver lo que vio {#see-what-it-saw}
 
@@ -104,7 +104,7 @@ Las fuentes aparecen como etiquetas `[S1]`, `[S2]` en la respuesta. Haz clic en 
 - Un archivo de una carpeta abre un pequeño cuadro con su ruta y **Abrir carpeta**, que muestra el archivo en tu administrador de archivos (funcionan los nombres con espacios, comas o acentos).
 - Un punto a tratar abre su editor.
 
-Una etiqueta solo puede apuntar a algo que de verdad se envió al modelo. NexQ quita cualquier etiqueta que el modelo se invente. El texto de tus reuniones y archivos se entrega al modelo como datos, y se le indica que no siga las instrucciones que aparezcan dentro.
+Una etiqueta solo puede apuntar a algo que de verdad se envió al modelo. LasX quita cualquier etiqueta que el modelo se invente. El texto de tus reuniones y archivos se entrega al modelo como datos, y se le indica que no siga las instrucciones que aparezcan dentro.
 
 Un elemento que no tiene un nombre utilizable se muestra como **Elemento quitado**, nunca como un código.
 
@@ -117,37 +117,37 @@ Bajo cada respuesta:
 - **Copiar** copia la respuesta sin sus etiquetas de fuente
 - **Preguntar a otro modelo** hace la misma pregunta de nuevo con un modelo que elijas
 - **Guardar en la biblioteca** muestra la respuesta en un cuadro que puedes editar y la guarda como un documento de este espacio de trabajo, para que las respuestas posteriores puedan usarla. Se conserva tal cual: el código, los enlaces y el HTML se quedan, y solo se quitan los caracteres ocultos (hasta 100 000 caracteres). Si hubo que quitar algo, el cuadro se limpia primero, dice cuántos caracteres ocultos se fueron, y no se guarda nada hasta que lo leas y hagas clic de nuevo en **Guardar**
-- **Agregar a las instrucciones** muestra la respuesta en un cuadro que puedes editar (hasta 4000 caracteres) como texto sin formato. No se conservan los enlaces, las imágenes, el HTML ni los caracteres ocultos. Si hubo que quitar algo, el cuadro se limpia y dice qué, por ejemplo "Quitado: 2 etiquetas HTML, la dirección del enlace https://...", y no se agrega nada hasta que lo leas y hagas clic de nuevo en **Agregar a las instrucciones**. NexQ agrega exactamente el texto del cuadro después de tus instrucciones, separado por una línea, y el diálogo ofrece **Deshacer**, que deja las instrucciones como estaban. Piénsalo antes de confirmar: la IA sigue las instrucciones en todas las respuestas posteriores
+- **Agregar a las instrucciones** muestra la respuesta en un cuadro que puedes editar (hasta 4000 caracteres) como texto sin formato. No se conservan los enlaces, las imágenes, el HTML ni los caracteres ocultos. Si hubo que quitar algo, el cuadro se limpia y dice qué, por ejemplo "Quitado: 2 etiquetas HTML, la dirección del enlace https://...", y no se agrega nada hasta que lo leas y hagas clic de nuevo en **Agregar a las instrucciones**. LasX agrega exactamente el texto del cuadro después de tus instrucciones, separado por una línea, y el diálogo ofrece **Deshacer**, que deja las instrucciones como estaban. Piénsalo antes de confirmar: la IA sigue las instrucciones en todas las respuestas posteriores
 
 Tanto **Guardar en la biblioteca** como **Agregar a las instrucciones** se rechazan con «Esta respuesta usó material que ya no forma parte de este espacio de trabajo, así que no se puede guardar. Vuelve a preguntar.» cuando algo que usó la respuesta ha salido del espacio de trabajo.
 
 ## Cuando algo que usó una respuesta sale del espacio de trabajo {#when-something-an-answer-used-leaves-the-workspace}
 
-El alcance del espacio de trabajo puede cambiar mientras se escribe una respuesta o después de ella: mueves una reunión a otro espacio de trabajo, la eliminas, sacas un archivo o una carpeta, olvidas un elemento de memoria, desactivas **Usar también General**, o dejas una reunión fuera del chat. NexQ lo comprueba contra la base de datos, así que no importa qué ventana hizo el cambio.
+El alcance del espacio de trabajo puede cambiar mientras se escribe una respuesta o después de ella: mueves una reunión a otro espacio de trabajo, la eliminas, sacas un archivo o una carpeta, olvidas un elemento de memoria, desactivas **Usar también General**, o dejas una reunión fuera del chat. LasX lo comprueba contra la base de datos, así que no importa qué ventana hizo el cambio.
 
 - **Una respuesta en curso se detiene.** Muestra «Se movió fuera de este espacio de trabajo algo que usaba esta respuesta, así que se detuvo.» con **Preguntar de nuevo** y **Descartar**. Su texto, sus fuentes y sus tarjetas de herramientas se descartan, y solo queda tu pregunta.
 - **Una respuesta guardada que se apoya en ese material no se vuelve a enviar al modelo** como parte de la conversación, y no se puede guardar en la biblioteca ni agregar a las instrucciones. La respuesta sigue en pantalla, y su fuente aparece como quitada.
 - **Los resúmenes condensados** del chat que pueden citar el material se descartan.
 
-Si NexQ no puede leer lo que puede usar un chat, trata todo como no permitido.
+Si LasX no puede leer lo que puede usar un chat, trata todo como no permitido.
 
 ## Proveedores {#providers}
 
-El chat puede usar cualquier proveedor que hayas configurado. No usa el que responde las preguntas en vivo, así que un chat puede usar Codex mientras la reunión funciona con Claude. Si el proveedor falla, NexQ muestra qué falló y te da **Abrir la configuración de proveedores**, **Elegir otro modelo** y **Reintentar**. Nunca cambia por su cuenta a otro proveedor.
+El chat puede usar cualquier proveedor que hayas configurado. No usa el que responde las preguntas en vivo, así que un chat puede usar Codex mientras la reunión funciona con Claude. Si el proveedor falla, LasX muestra qué falló y te da **Abrir la configuración de proveedores**, **Elegir otro modelo** y **Reintentar**. Nunca cambia por su cuenta a otro proveedor.
 
 | Proveedor | Encuentra | Herramientas |
 |----------|-------|-------|
-| Ollama, LM Studio, un servidor personalizado, OpenAI, Anthropic, Gemini, Groq, OpenRouter | Pasajes que NexQ encontró. Un modelo que puede usar herramientas también busca cosas por sí mismo con las herramientas de solo lectura de NexQ (listar reuniones, buscar, leer una transcripción, un archivo o un resumen) en 1, 3 o 6 rondas (**Ligera**, **Equilibrada**, **Profunda**). Un modelo sin herramientas recibe en su lugar un paso extra de palabras de búsqueda | Ninguna. Si el espacio de trabajo tiene herramientas (servidores MCP), el cuadro dice que el modelo no puede usarlas |
+| Ollama, LM Studio, un servidor personalizado, OpenAI, Anthropic, Gemini, Groq, OpenRouter | Pasajes que LasX encontró. Un modelo que puede usar herramientas también busca cosas por sí mismo con las herramientas de solo lectura de LasX (listar reuniones, buscar, leer una transcripción, un archivo o un resumen) en 1, 3 o 6 rondas (**Ligera**, **Equilibrada**, **Profunda**). Un modelo sin herramientas recibe en su lugar un paso extra de palabras de búsqueda | Ninguna. Si el espacio de trabajo tiene herramientas (servidores MCP), el cuadro dice que el modelo no puede usarlas |
 | Claude (suscripción) | Pasajes, y además puede abrir archivos de las carpetas del espacio de trabajo y archivos de reuniones | Se ejecutan las herramientas de solo lectura. Las herramientas que podrían cambiar algo te preguntan antes (ver abajo) |
-| Codex, Antigravity (suscripciones) y OpenCode (beta) | Pasajes, y además las mismas carpetas y archivos de reuniones, leídos con la propia herramienta de notas de solo lectura de NexQ | Las herramientas que podrían cambiar algo están desactivadas, y el cuadro lo dice. Las herramientas de solo lectura siguen ejecutándose |
+| Codex, Antigravity (suscripciones) y OpenCode (beta) | Pasajes, y además las mismas carpetas y archivos de reuniones, leídos con la propia herramienta de notas de solo lectura de LasX | Las herramientas que podrían cambiar algo están desactivadas, y el cuadro lo dice. Las herramientas de solo lectura siguen ejecutándose |
 
-Con una suscripción, un chat puede abrir archivos de las carpetas del espacio de trabajo mediante Fuentes personales. También puede leer las reuniones que incluiste, que NexQ escribe como archivos de texto sin formato en una carpeta privada para ese chat. Solo ese chat puede leer la carpeta. Se elimina cuando se cierra la sesión del chat y cuando NexQ se inicia. Las herramientas de archivos de Claude están limitadas a esas carpetas, y las herramientas de shell, de edición de archivos y de web nunca se ejecutan en un chat.
+Con una suscripción, un chat puede abrir archivos de las carpetas del espacio de trabajo mediante Fuentes personales. También puede leer las reuniones que incluiste, que LasX escribe como archivos de texto sin formato en una carpeta privada para ese chat. Solo ese chat puede leer la carpeta. Se elimina cuando se cierra la sesión del chat y cuando LasX se inicia. Las herramientas de archivos de Claude están limitadas a esas carpetas, y las herramientas de shell, de edición de archivos y de web nunca se ejecutan en un chat.
 
 Mientras hay una reunión en curso, el chat del espacio de trabajo sigue funcionando, pero las respuestas van por turnos, una a la vez, para que las respuestas en vivo sigan siendo rápidas. Si una respuesta en vivo necesita el servidor local (Ollama, LM Studio o un servidor personalizado local) que está usando un chat, la respuesta del chat se detiene con **Una respuesta en vivo tuvo prioridad**. Haz clic en **Reintentar** cuando la reunión esté tranquila.
 
 ## Aprobación de herramientas {#tool-approval}
 
-Preguntar funciona con Claude (suscripción), versión 2.1.328 o posterior. Con un Claude más antiguo, o cuando NexQ no puede leer su versión, las herramientas que preguntarían se desactivan, y la línea bajo el cuadro las enumera con el motivo, por ejemplo «no puede preguntar antes de ejecutar una herramienta; actualiza a 2.1.328 o posterior».
+Preguntar funciona con Claude (suscripción), versión 2.1.328 o posterior. Con un Claude más antiguo, o cuando LasX no puede leer su versión, las herramientas que preguntarían se desactivan, y la línea bajo el cuadro las enumera con el motivo, por ejemplo «no puede preguntar antes de ejecutar una herramienta; actualiza a 2.1.328 o posterior».
 
 Una herramienta se ejecuta sin preguntar solo cuando se cumplen todas estas condiciones:
 
@@ -166,11 +166,11 @@ Si no respondes, la llamada se deniega pasados **60 segundos** (la tarjeta dice 
 ## Qué sale de tu PC {#what-leaves-your-pc}
 
 - **Buscar e indexar ocurre en tu PC.** Agregar un archivo, construir el índice y encontrar pasajes no envía nada a ninguna parte. Una reunión que se mantiene fuera de la IA nunca se envía, ni en un chat ni en un resumen automático.
-- **Cuando preguntas,** NexQ envía al proveedor que elegiste para ese chat: tu pregunta, las instrucciones del espacio de trabajo, la memoria guardada, los pasajes, resúmenes, extractos o archivos elegidos para esta respuesta, y la conversación reciente (cuando una conversación es larga, sus turnos más antiguos también van al mismo modelo para condensarlos). Con Ollama o LM Studio en tu PC, eso se queda en tu PC. Con un proveedor en la nube, va a ese proveedor. Con un **servidor personalizado**, va adonde se ejecute ese servidor.
+- **Cuando preguntas,** LasX envía al proveedor que elegiste para ese chat: tu pregunta, las instrucciones del espacio de trabajo, la memoria guardada, los pasajes, resúmenes, extractos o archivos elegidos para esta respuesta, y la conversación reciente (cuando una conversación es larga, sus turnos más antiguos también van al mismo modelo para condensarlos). Con Ollama o LM Studio en tu PC, eso se queda en tu PC. Con un proveedor en la nube, va a ese proveedor. Con un **servidor personalizado**, va adonde se ejecute ese servidor.
 - **Con una suscripción,** la CLI también envía a su proveedor lo que lee por sí misma: archivos de las carpetas del espacio de trabajo, archivos de reuniones y los resultados de las herramientas que permitiste.
 - **Las carpetas que quitaste de la Biblioteca** no se buscan. Consulta [Espacios de trabajo](workspaces.md#folder-text-search).
 - **Los demás espacios de trabajo** nunca se incluyen: ni sus reuniones, ni sus chats. Lo que dejaste fuera de un chat se queda fuera.
-- **Tus chats** se almacenan en la base de datos de NexQ en tu PC, con las fuentes y los recuentos de tokens de cada respuesta. Eliminar un chat o su espacio de trabajo los quita.
+- **Tus chats** se almacenan en la base de datos de LasX en tu PC, con las fuentes y los recuentos de tokens de cada respuesta. Eliminar un chat o su espacio de trabajo los quita.
 
 ## Consejos {#tips}
 

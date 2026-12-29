@@ -1,18 +1,18 @@
 ---
-sourceHash: efd568efe33c
+sourceHash: bf05c01acaea
 sidebarLabel: Vorlesungsassistent
-description: NexQ als Vorlesungsassistent: Vorlesungen live transkribieren, Themen und Aufgaben erkennen, Lesezeichen setzen und mit KI-Hilfe lernen.
+description: LasX als Vorlesungsassistent: Vorlesungen live transkribieren, Themen und Aufgaben erkennen, Lesezeichen setzen und mit KI-Hilfe lernen.
 ---
 
-# NexQ als Vorlesungsassistent nutzen {#how-to-use-nexq-as-your-lecture-assistant}
+# LasX als Vorlesungsassistent nutzen {#how-to-use-lasx-as-your-lecture-assistant}
 
-![Das Overlay des NexQ-Vorlesungsassistenten](../../website/public/screenshots/Lecture.png)
+![Das Overlay des LasX-Vorlesungsassistenten](../../../../website/public/screenshots/Lecture.png)
 
-NexQ transkribiert Vorlesungen in Echtzeit, erkennt Themen automatisch, extrahiert Aufgaben und lässt Sie wichtige Momente für die spätere Wiederholung mit Lesezeichen markieren.
+LasX transkribiert Vorlesungen in Echtzeit, erkennt Themen automatisch, extrahiert Aufgaben und lässt Sie wichtige Momente für die spätere Wiederholung mit Lesezeichen markieren.
 
 ## Voraussetzungen {#prerequisites}
 
-- NexQ ist installiert und läuft ([Erste Schritte](getting-started.md))
+- LasX ist installiert und läuft ([Erste Schritte](getting-started.md))
 - Ein STT-Anbieter ist eingerichtet ([Leitfaden KI-Anbieter](ai-providers.md))
 - Ein LLM-Anbieter ist eingerichtet ([Leitfaden KI-Anbieter](ai-providers.md))
 
@@ -35,7 +35,7 @@ NexQ transkribiert Vorlesungen in Echtzeit, erkennt Themen automatisch, extrahie
 
 ### 3. Das Szenario Vorlesung wählen {#3-select-the-lecture-scenario}
 
-Wählen Sie in den NexQ-Einstellungen das Szenario **Vorlesung**. Damit richtet sich die KI auf Lerninhalte aus: Zusammenfassen, Herausarbeiten der Kernbegriffe und Unterstützung beim Lernen.
+Wählen Sie in den LasX-Einstellungen das Szenario **Vorlesung**. Damit richtet sich die KI auf Lerninhalte aus: Zusammenfassen, Herausarbeiten der Kernbegriffe und Unterstützung beim Lernen.
 
 ## Audio-Einrichtung für Vorlesungen {#audio-setup-for-lectures}
 
@@ -50,7 +50,7 @@ Die Audio-Einrichtung hängt davon ab, ob die Vorlesung vor Ort oder virtuell st
 
 ### Virtuelle Vorlesungen (Zoom, Teams, Google Meet) {#virtual-lectures-zoom-teams-google-meet}
 
-- NexQ nimmt das Systemaudio automatisch über WASAPI-Loopback auf
+- LasX nimmt das Systemaudio automatisch über WASAPI-Loopback auf
 - Stellen Sie den **Kanal „Andere“** auf das Audioausgabegerät ein, das Ihre Meeting-App nutzt
 - Das Audio der dozierenden Person wird über das Systemaudio aufgenommen: keine zusätzliche Konfiguration nötig
 - Stellen Sie den Kanal „Ich“ auf Ihr Mikrofon, wenn Sie Ihre eigenen Fragen aufnehmen möchten
@@ -61,7 +61,7 @@ Details zur Gerätekonfiguration finden Sie im [Leitfaden Audio-Einrichtung](aud
 
 ### Transkription in Echtzeit {#real-time-transcription}
 
-Starten Sie das Meeting mit `Ctrl+M`, bevor die Vorlesung beginnt. NexQ transkribiert durchgehend mit Sprecherkennzeichnung („Ich“ und „Andere“).
+Starten Sie das Meeting mit `Ctrl+M`, bevor die Vorlesung beginnt. LasX transkribiert durchgehend mit Sprecherkennzeichnung („Ich“ und „Andere“).
 
 ### Wichtige Momente mit Lesezeichen markieren {#bookmarking-key-moments}
 
@@ -73,11 +73,11 @@ Wenn die dozierende Person etwas Wichtiges sagt:
 
 ### Themenerkennung {#topic-detection}
 
-NexQ gliedert die Vorlesung im Verlauf des Gesprächs automatisch in Themen. Jeder Themenabschnitt erhält eine Bezeichnung nach dem besprochenen Inhalt, sodass Sie das Transkript später leicht durchsuchen können.
+LasX gliedert die Vorlesung im Verlauf des Gesprächs automatisch in Themen. Jeder Themenabschnitt erhält eine Bezeichnung nach dem besprochenen Inhalt, sodass Sie das Transkript später leicht durchsuchen können.
 
 ### Aufgaben extrahieren {#action-item-extraction}
 
-NexQ hört auf Inhalte, aus denen sich Aufgaben ergeben, und extrahiert sie automatisch:
+LasX hört auf Inhalte, aus denen sich Aufgaben ergeben, und extrahiert sie automatisch:
 
 - Hausaufgaben
 - Leseaufgaben
@@ -120,13 +120,13 @@ Vorgeschlagene Exportdateinamen behalten den Unicode-Text Ihres Meeting-Titels b
 
 - **Für lange Vorlesungen (ab 2 Stunden)** nutzen Sie die Web Speech API. Sie kommt mit langen Sitzungen ohne Sitzungs-Timeouts und ohne Gedanken an API-Kosten zurecht.
 - **Setzen Sie großzügig Lesezeichen.** Es ist leichter, zu viele Lesezeichen durchzusehen, als etwas Wichtiges zu verpassen. Unwichtige können Sie später immer löschen.
-- **Laden Sie Kursmaterial über RAG.** Laden Sie vor der Vorlesung Ihren Lehrplan, Auszüge aus dem Lehrbuch oder Notizen früherer Vorlesungen in die Bibliothek eines [Arbeitsbereichs](workspaces.md) für den Kurs. Die KI kann sich dann beim Beantworten Ihrer Fragen darauf beziehen. Nach einigen Vorlesungen kann der [Chat im Arbeitsbereich](workspace-chat.md) über alle hinweg antworten. Siehe [Context Intelligence (RAG) nutzen](rag-context.md).
+- **Laden Sie Kursmaterial über RAG.** Laden Sie vor der Vorlesung Ihren Lehrplan, Auszüge aus dem Lehrbuch oder Notizen früherer Vorlesungen in die Bibliothek eines [Arbeitsbereichs](workspaces.md) für den Kurs. Die KI kann sich dann beim Beantworten Ihrer Fragen darauf beziehen. Nach einigen Vorlesungen kann der [Chat im Arbeitsbereich](workspace-chat.md) über alle hinweg antworten. Siehe [Context Intelligence (RAG) nutzen](../../rag-context.md).
 - **Wiederholen Sie noch am selben Tag.** Transkripte sind am nützlichsten, wenn Sie sie durchsehen, solange der Inhalt frisch ist. Erstellen Sie mit der KI-Zusammenfassung kompakte Lernnotizen.
 - **Bei Vorlesungen vor Ort** nimmt ein externes USB-Mikrofon vorn im Raum deutlich besseres Audio auf als ein Laptop-Mikrofon.
 
 ## Nächste Schritte {#next-steps}
 
 - [Leitfaden Audio-Einrichtung](audio-setup.md): Mikrofon- und Systemaudio-Aufnahme optimieren
-- [Context Intelligence (RAG) nutzen](rag-context.md): Kursmaterial als KI-Kontext laden
+- [Context Intelligence (RAG) nutzen](../../rag-context.md): Kursmaterial als KI-Kontext laden
 - [Leitfaden KI-Anbieter](ai-providers.md): Anbieter für die beste Vorlesungstranskription vergleichen
 - [Tastenkombinationen](keyboard-shortcuts.md): Vollständige Übersicht der Tastenkombinationen

@@ -1,23 +1,23 @@
 ---
-sourceHash: 94b1d9f135b5
+sourceHash: c0762942cb42
 sidebarLabel: Meeting-Erkennung
-description: NexQ erkennt Anrufe in Zoom, Teams und Google Meet, startet und beendet Meetings automatisch und legt pro App fest, ob es vorher fragt.
+description: LasX erkennt Anrufe in Zoom, Teams und Google Meet, startet und beendet Meetings automatisch und legt pro App fest, ob es vorher fragt.
 ---
 
 # Meeting-Erkennung {#meeting-detection}
 
-Beginnt ein Anruf in Zoom, Microsoft Teams, Google Meet, Webex oder einer anderen Anruf-App, bemerkt NexQ das. Für jede App legen Sie fest, was geschieht: NexQ fragt Sie, startet ein Meeting von selbst oder lässt diese App in Ruhe. Wenn der Anruf endet, kann NexQ auch das Meeting beenden.
+Beginnt ein Anruf in Zoom, Microsoft Teams, Google Meet, Webex oder einer anderen Anruf-App, bemerkt LasX das. Für jede App legen Sie fest, was geschieht: LasX fragt Sie, startet ein Meeting von selbst oder lässt diese App in Ruhe. Wenn der Anruf endet, kann LasX auch das Meeting beenden.
 
 Die Meeting-Erkennung funktioniert unter Windows, unter macOS 14 (Sonoma) oder neuer und unter Linux mit PipeWire. Was sie auf einem Mac oder unter Linux erkennen kann, hängt von Ihrem System ab: siehe [macOS und Linux](#macos-and-linux). Wo sie nicht funktionieren kann, ist der Schalter aus und sagt, warum.
 
 ## So funktioniert es {#how-it-works}
 
-NexQ prüft alle 3 Sekunden, welche App Ihr Mikrofon nutzt (das lässt sich von jeder Sekunde bis alle 10 Sekunden ändern). Jede Prüfung dauert einige Millisekunden. Hält eine Anruf-App das Mikrofon einige Sekunden lang, wertet NexQ das als Meeting. **NexQ hört nie Audio, bevor ein Meeting beginnt**: Es liest nur, welcher Prozess das Mikrofon geöffnet hat, und die Titel der Fenster dieser App.
+LasX prüft alle 3 Sekunden, welche App Ihr Mikrofon nutzt (das lässt sich von jeder Sekunde bis alle 10 Sekunden ändern). Jede Prüfung dauert einige Millisekunden. Hält eine Anruf-App das Mikrofon einige Sekunden lang, wertet LasX das als Meeting. **LasX hört nie Audio, bevor ein Meeting beginnt**: Es liest nur, welcher Prozess das Mikrofon geöffnet hat, und die Titel der Fenster dieser App.
 
 - **Desktop-Apps.** Eine Anruf-App zählt, sobald sie das Mikrofon nutzt.
 - **Browser.** Chrome, Edge, Firefox, Brave, Opera, Vivaldi, Arc und, auf einem Mac, Safari zählen nur, wenn ihr aktiver Tab ein Anruf ist. Browser nutzen das Mikrofon auch für anderes, etwa Spracheingabe und Rekorder.
 - **Eine Meldung pro Anruf.** Wenn Sie die Meldung schließen, kommt sie für denselben Anruf nicht wieder. Ein Anruf gilt etwa 10 Sekunden, nachdem die App das Mikrofon freigegeben hat, als beendet.
-- **Nie während einer Aufnahme.** Solange schon ein NexQ-Meeting läuft, erscheint keine Meldung.
+- **Nie während einer Aufnahme.** Solange schon ein LasX-Meeting läuft, erscheint keine Meldung.
 
 ## Welche Apps erkannt werden {#which-apps-are-detected}
 
@@ -43,26 +43,26 @@ Eine App, die nicht in dieser Liste steht, wird nicht erkannt. Um sie trotzdem a
 
 ## macOS und Linux {#macos-and-linux}
 
-Anruf-Apps auf dem Desktop werden auf jedem unterstützten System erkannt. Für einen Anruf in einem Browser-Tab muss NexQ die Titel der Browserfenster lesen, und nicht jedes System lässt das zu:
+Anruf-Apps auf dem Desktop werden auf jedem unterstützten System erkannt. Für einen Anruf in einem Browser-Tab muss LasX die Titel der Browserfenster lesen, und nicht jedes System lässt das zu:
 
 | System | Anrufe in einem Browser-Tab |
 |---|---|
-| macOS 14 oder neuer | Sobald Sie NexQ unter **Systemeinstellungen > Datenschutz & Sicherheit > Bedienungshilfen** erlauben. Der Zugriff auf die Bildschirmaufnahme genügt auch. |
+| macOS 14 oder neuer | Sobald Sie LasX unter **Systemeinstellungen > Datenschutz & Sicherheit > Bedienungshilfen** erlauben. Der Zugriff auf die Bildschirmaufnahme genügt auch. |
 | Linux unter X11 | Ja |
 | Linux unter KDE Plasma (Wayland) | Ja |
 | Linux unter einem anderen Wayland-Desktop, etwa GNOME | In Firefox. In anderen Browsern nur, wenn sie unter XWayland laufen. |
 
-Fehlt etwas, sagt **Einstellungen > Allgemein > Meetings erkennen** das. Auf einem Mac fragt **In den Systemeinstellungen erlauben** dort nach dem Zugriff. Sagt NexQ nach einem Update immer noch, dass der Zugriff fehlt, obwohl sein Schalter an ist, entfernen Sie NexQ aus der Liste der Bedienungshilfen und fügen Sie es erneut hinzu.
+Fehlt etwas, sagt **Einstellungen > Allgemein > Meetings erkennen** das. Auf einem Mac fragt **In den Systemeinstellungen erlauben** dort nach dem Zugriff. Sagt LasX nach einem Update immer noch, dass der Zugriff fehlt, obwohl sein Schalter an ist, entfernen Sie LasX aus der Liste der Bedienungshilfen und fügen Sie es erneut hinzu.
 
-Gibt eine Anruf-App das Mikrofon frei, während Sie stummgeschaltet sind, kann NexQ das für das Ende des Anrufs halten. Klicken Sie auf **Weitermachen**, wenn der Countdown erscheint, oder schalten Sie [das Beenden des Meetings mit dem Anruf](#ending-the-meeting-when-the-call-ends) aus.
+Gibt eine Anruf-App das Mikrofon frei, während Sie stummgeschaltet sind, kann LasX das für das Ende des Anrufs halten. Klicken Sie auf **Weitermachen**, wenn der Countdown erscheint, oder schalten Sie [das Beenden des Meetings mit dem Anruf](#ending-the-meeting-when-the-call-ends) aus.
 
 ## Pro App festlegen, was geschieht {#choose-what-happens-for-each-app}
 
 Öffnen Sie **Einstellungen > Allgemein > Meetings erkennen**. Unter **Wenn ein Anruf beginnt in** hat jede App drei Möglichkeiten:
 
-| Auswahl | Was NexQ tut |
+| Auswahl | Was LasX tut |
 |---|---|
-| **Fragen** | Zeigt die Meldung oben auf Ihrem Bildschirm. Klicken Sie auf **NexQ starten**, um zu beginnen. |
+| **Fragen** | Zeigt die Meldung oben auf Ihrem Bildschirm. Klicken Sie auf **LasX starten**, um zu beginnen. |
 | **Automatisch starten** | Startet ein Meeting ohne Nachfrage. Es startet leise: Das Meeting-Fenster nimmt dem Anruf weder den Bildschirm noch die Tastatur weg. |
 | **Nicht fragen** | Lässt die App in Ruhe. |
 
@@ -72,7 +72,7 @@ Ein automatisch gestartetes Meeting wird nach dem Anruf benannt (oder nach der A
 
 ### Wenn Sie eine frühere Version genutzt haben {#if-you-used-an-earlier-version}
 
-Frühere Versionen hatten für Zoom, Teams, Google Meet, Webex, Slack und Discord je einen Ein/Aus-Schalter. NexQ behält Ihre Auswahl: Eine App, die an war, steht jetzt auf **Fragen**, eine, die aus war, auf **Nicht fragen**. Slack und Discord, die aus starteten, bleiben also auf **Nicht fragen**, sofern Sie das nicht geändert haben. Die in Version 3.3.0 neuen Apps übernehmen die oben genannten Standards. Nichts wird für Sie auf **Automatisch starten** gestellt.
+Frühere Versionen hatten für Zoom, Teams, Google Meet, Webex, Slack und Discord je einen Ein/Aus-Schalter. LasX behält Ihre Auswahl: Eine App, die an war, steht jetzt auf **Fragen**, eine, die aus war, auf **Nicht fragen**. Slack und Discord, die aus starteten, bleiben also auf **Nicht fragen**, sofern Sie das nicht geändert haben. Die in Version 3.3.0 neuen Apps übernehmen die oben genannten Standards. Nichts wird für Sie auf **Automatisch starten** gestellt.
 
 ## Der Meeting-Name {#the-meeting-name}
 
@@ -85,15 +85,15 @@ Die Meldung übernimmt den Titel des Anrufs, wenn die App einen anzeigt:
 | Zoom | Das Meeting-Fenster von Zoom heißt meist nur „Zoom Meeting“, daher ist der Name oft leer. |
 | Webex | Der Titel des Meeting-Fensters, wenn es einen hat |
 | GoTo, RingCentral, Whereby, Jitsi | In einem Browser das, was vom Tab-Titel nach dem Namen der App übrig bleibt. Ihre Desktop-Apps zeigen keinen Titel. |
-| Slack, Discord, WhatsApp, Element, Gather | Keine. Ein Anruf dort wird nach einer Person oder einem Raum benannt, daher nimmt NexQ den Namen der App. |
+| Slack, Discord, WhatsApp, Element, Gather | Keine. Ein Anruf dort wird nach einer Person oder einem Raum benannt, daher nimmt LasX den Namen der App. |
 
-Klicken Sie in der Meldung auf den Namen, um einen eigenen einzutippen. NexQ stellt ihn vor den üblichen Namen und verbindet beide mit einem Bindestrich. Tippen Sie `Weekly sync` ein, heißt das Meeting `Weekly sync`, ein Bindestrich, dann `Meeting 2026-10-23 15:02`. Ohne Titel steht stattdessen der Name der App vorn, zum Beispiel `Zoom`, ein Bindestrich, dann `Meeting 2026-10-23 15:02`.
+Klicken Sie in der Meldung auf den Namen, um einen eigenen einzutippen. LasX stellt ihn vor den üblichen Namen und verbindet beide mit einem Bindestrich. Tippen Sie `Weekly sync` ein, heißt das Meeting `Weekly sync`, ein Bindestrich, dann `Meeting 2026-10-23 15:02`. Ohne Titel steht stattdessen der Name der App vorn, zum Beispiel `Zoom`, ein Bindestrich, dann `Meeting 2026-10-23 15:02`.
 
-Der Pfeil neben **NexQ starten** wählt für diesen Anruf die Meeting-Art (Team-Meeting, Interview, Vorlesung …), und die Schaltfläche für den Arbeitsbereich wählt den Arbeitsbereich.
+Der Pfeil neben **LasX starten** wählt für diesen Anruf die Meeting-Art (Team-Meeting, Interview, Vorlesung …), und die Schaltfläche für den Arbeitsbereich wählt den Arbeitsbereich.
 
 ## Die kleine Anzeige {#the-pill}
 
-Sobald ein Meeting aus einem Anruf gestartet wurde, egal ob Sie auf **NexQ starten** gedrückt haben oder die App auf **Automatisch starten** stand, wird die Meldung zu einer kleinen Anzeige oben auf Ihrem Bildschirm: **Meeting gestartet · Zoom**. Sie hat zwei Schaltflächen:
+Sobald ein Meeting aus einem Anruf gestartet wurde, egal ob Sie auf **LasX starten** gedrückt haben oder die App auf **Automatisch starten** stand, wird die Meldung zu einer kleinen Anzeige oben auf Ihrem Bildschirm: **Meeting gestartet · Zoom**. Sie hat zwei Schaltflächen:
 
 - **Rückgängig** beendet das Meeting und löscht es. Es gibt sie nur in den ersten 60 Sekunden des Meetings. Danach heißt die Schaltfläche **Beenden**, die das Meeting stoppt und behält.
 - **Öffnen** holt das Meeting-Fenster nach vorn. Ein automatisch gestartetes Meeting bleibt Ihnen aus dem Weg, bis Sie **Öffnen** drücken.
@@ -121,8 +121,8 @@ Schalten Sie den Schalter unter **Einstellungen > Allgemein > Meetings erkennen*
 - **Ein/Aus.** Die Erkennung ist standardmäßig an.
 - **Starten als.** Die Meeting-Art, mit der eine Meldung startet.
 - **Meldung ausblenden nach.** 30 Sekunden, 1 Minute (Standard), 2 Minuten oder bis der Anruf endet. Der Timer pausiert, solange Ihre Maus über der Meldung ist.
-- **Nach Anrufen suchen.** Wie oft NexQ prüft: jede Sekunde oder alle 2, 3 (Standard), 5 oder 10 Sekunden.
+- **Nach Anrufen suchen.** Wie oft LasX prüft: jede Sekunde oder alle 2, 3 (Standard), 5 oder 10 Sekunden.
 
-Tastatur: **Enter** startet das Meeting, und **Esc** schließt die Meldung. Ist [Bei Bildschirmfreigabe ausblenden](../../README.md#privacy) an, sind die Meldung und die kleine Anzeige auch in der Bildschirmfreigabe verborgen.
+Tastatur: **Enter** startet das Meeting, und **Esc** schließt die Meldung. Ist [Bei Bildschirmfreigabe ausblenden](../../../../README.md#privacy) an, sind die Meldung und die kleine Anzeige auch in der Bildschirmfreigabe verborgen.
 
 Bitte sagen Sie den anderen Teilnehmenden immer, dass das Meeting transkribiert wird.

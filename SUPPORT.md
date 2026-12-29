@@ -1,43 +1,26 @@
-# Getting Support
+# LasX support
 
-If you use a [LasX preview](docs/fork/README.md), include the RedRatInHat release tag or commit when reporting a problem. Check whether the same issue occurs in an official NexQ build before filing an upstream bug. The channels below belong to upstream NexQ.
+Use the [meeting controls guide](docs/fork/README.md) for the features maintained by RedRatInHat.[^source] The [Russian edition](docs/fork/README.ru.md) covers the same workflow.
 
-Thanks for using NexQ. Here is where to go for help.
+## Set up a meeting
 
-## Start with the docs
+- [Download a LasX preview](https://github.com/RedRatInHat/LasX/releases) or [build from source](docs/DEVELOPMENT.md).
+- [Configure the microphone and system audio](docs/user-guide/audio-setup.md).
+- [Choose speech engines and AI providers](docs/user-guide/ai-providers.md).
+- [Add documents and set up local search](docs/user-guide/rag-context.md).
+- [Check shortcuts](docs/user-guide/keyboard-shortcuts.md) and the [troubleshooting guide](docs/user-guide/troubleshooting.md).
 
-Most setup questions are answered in the user guide:
+## Report a problem
 
-- [Getting started](docs/user-guide/getting-started.md)
-- [Audio setup](docs/user-guide/audio-setup.md): microphones, system audio, devices
-- [Choosing AI providers](docs/user-guide/ai-providers.md): STT and LLM options, local vs cloud
-- [Claude subscription](docs/user-guide/claude-subscription.md): using your Claude Pro/Max login
-- [Context and RAG](docs/user-guide/rag-context.md)
-- [Keyboard shortcuts](docs/user-guide/keyboard-shortcuts.md)
-- [Troubleshooting](docs/user-guide/troubleshooting.md)
+1. Note your LasX release tag or commit, OS, speech engines, answer provider and active mode.
+2. Reproduce the behavior with a short example. Replace private meeting data and documents with synthetic material.
+3. If a log is needed, use **Settings → About → Diagnostics**. Inspect every excerpt and screenshot for names, paths, secrets and conversation content before sharing.
+4. For a regression in a LasX pull request, use the [relevant discussion on the pull request](https://github.com/RedRatInHat/LasX/pulls). If you have a fix, see [Contributing](CONTRIBUTING.md).
 
-## Ask a question
+The fork has no separate issue tracker. Only use the original project's [issue tracker](https://github.com/naxhq/NexQ/issues) for problems reproduced there. Search for existing reports first.
 
-For "how do I...?" questions, setup help, ideas and show-and-tell, use
-**[GitHub Discussions](https://github.com/naxhq/NexQ/discussions)**. Others can find and
-benefit from the answer there, and the issue tracker stays focused on actionable work.
+## Security
 
-## Report a bug or request a feature
+Keep vulnerability details private. Read [Security](SECURITY.md) before sharing a report.
 
-Use the [issue forms](https://github.com/naxhq/NexQ/issues/new/choose). Before opening one:
-
-1. Update to the [latest release](https://github.com/naxhq/NexQ/releases/latest); the bug may already be fixed.
-2. Search [existing issues](https://github.com/naxhq/NexQ/issues?q=is%3Aissue), including closed ones.
-3. Include your NexQ version, OS, STT and LLM providers, and **your log**: in NexQ, open
-   **Settings → About → Diagnostics** and click **Copy recent log**. See
-   [collecting logs](docs/user-guide/troubleshooting.md#collecting-logs-for-a-bug-report).
-
-## Security issues
-
-Never report vulnerabilities publicly. Follow [SECURITY.md](SECURITY.md) to report privately.
-
-## What to expect
-
-NexQ is maintained by volunteers. We read everything, but responses can take a few days.
-There is no paid support. Clear, reproducible reports get fixed fastest, and pull requests
-are the quickest route of all; see [CONTRIBUTING.md](CONTRIBUTING.md).
+[^source]: LasX is based on [NexQ](https://github.com/naxhq/NexQ). RedRatInHat maintains the fork and its preview builds independently.

@@ -1,5 +1,5 @@
 ---
-sourceHash: 33b321e73f4b
+sourceHash: 92ff1a8b1a28
 sidebarLabel: Notes en direct et briefing
 description: Des notes par sujets, décisions et tâches pendant la réunion, et un briefing tiré de votre espace de travail. Activation, modèle, limite et confidentialité.
 ---
@@ -20,7 +20,7 @@ Ils tournent sur un modèle à eux, avec leur propre limite, et ils ne ralentiss
 
 ## Afficher les panneaux {#show-the-panels}
 
-Les deux sont des panneaux de la fenêtre de réunion. Ils sont masqués dans la disposition par défaut. Choisissez **Disposition > Panneaux > Notes en direct** (ou **Briefing**), ou choisissez la disposition **Notes**, qui les place côte à côte à droite ([Disposition de la fenêtre de réunion](meeting-layout.md)). Masquer le panneau n’arrête ni les notes ni le briefing.
+Les deux sont des panneaux de la fenêtre de réunion. Ils sont masqués dans la disposition par défaut. Choisissez **Disposition > Panneaux > Notes en direct** (ou **Briefing**), ou choisissez la disposition **Notes**, qui les place côte à côte à droite ([Disposition de la fenêtre de réunion](../../meeting-layout.md)). Masquer le panneau n’arrête ni les notes ni le briefing.
 
 ## Notes en direct {#live-notes}
 
@@ -51,11 +51,11 @@ Cliquez sur une heure pour aller à ce moment de la transcription.
 
 Vous pouvez modifier n’importe quelle ligne. Cliquez dessus et appuyez sur `Enter` (ou `F2`) pour la modifier, sur `P` pour l’épingler, sur `Delete` pour la supprimer. Le menu **...** d’une ligne propose **Modifier**, **Épingler**, **Ajouter une ligne en dessous**, **Copier au format Markdown**, **Aller à ... dans la transcription** et **Supprimer**. Vous pouvez changer une ligne entre **Note**, **Décision**, **Tâche** et **Question**. **Annuler**, en bas, reprend votre dernière modification.
 
-NexQ ne modifie ni ne supprime jamais une ligne que vous avez modifiée ou épinglée. Il ne touche que les deux derniers sujets, ajoute au plus 12 changements par mise à jour, et plafonne la longueur d’une ligne.
+LasX ne modifie ni ne supprime jamais une ligne que vous avez modifiée ou épinglée. Il ne touche que les deux derniers sujets, ajoute au plus 12 changements par mise à jour, et plafonne la longueur d’une ligne.
 
 ### Quand elles se mettent à jour {#when-they-update}
 
-Avec **Mises à jour** sur **Automatique** (le réglage par défaut), NexQ met les notes à jour :
+Avec **Mises à jour** sur **Automatique** (le réglage par défaut), LasX met les notes à jour :
 
 - Après environ 100 nouveaux mots et une courte pause de 2 secondes, et au moins 20 secondes après la dernière mise à jour
 - Après 90 secondes sans mise à jour, si au moins 15 nouveaux mots attendent
@@ -78,13 +78,13 @@ Rien ne tourne pendant les silences, et une seule mise à jour s’exécute à l
 | **Non mises à jour automatiquement** | Les notes étaient en mode manuel, elles n’ont donc pas été mises à jour d’elles-mêmes. |
 | **Arrêtées prématurément** | La dernière mise à jour a manqué de temps. |
 | **Arrêtées** | Vous avez arrêté les notes, ou vous les avez désactivées, avant la fin de la réunion. |
-| **Interrompues** | NexQ a été fermé avant la fin des notes. |
+| **Interrompues** | LasX a été fermé avant la fin des notes. |
 | **Rien à noter** | Les notes ont lu tout l’appel et n’ont rien trouvé à noter. (La page des notes affiche alors **Rien à noter** au lieu d’être vide.) |
 | **Arrêtées pour une autre réunion** | Les notes se sont arrêtées parce qu’une autre réunion a commencé (pendant leur mise à jour). |
 
-**Non couvert.** NexQ détermine quelle partie de l’appel n’a jamais atteint les notes à partir de ce qui a été enregistré, donc on le sait quelle que soit la cause de l’arrêt (même si NexQ a été fermé en cours de route). Le panneau et l’onglet l’indiquent, par exemple **Non couvert : de 2:00 à 40:00**.
+**Non couvert.** LasX détermine quelle partie de l’appel n’a jamais atteint les notes à partir de ce qui a été enregistré, donc on le sait quelle que soit la cause de l’arrêt (même si LasX a été fermé en cours de route). Le panneau et l’onglet l’indiquent, par exemple **Non couvert : de 2:00 à 40:00**.
 
-**Mettre à jour les notes** le couvre. Une seule pression fait autant de mises à jour que nécessaire sur la transcription enregistrée, jusqu’à ce que tout soit couvert, que la limite soit atteinte ou qu’une mise à jour échoue (10 minutes au plus en tout). Si les notes se sont terminées à la limite, **Continuer** relève la limite du montant fixé dans vos paramètres, puis couvre le reste en une seule pression. Ces deux boutons apparaissent aussi après la réunion, dans l’onglet **Notes**. Pendant que la mise à jour travaille, y compris entre ses passes, l’état reste **Prise de notes** et aucun bouton n’est proposé. Le panneau dit pourquoi elle ne peut pas s’exécuter quand c’est le cas : une autre réunion est en direct (elle n’entre jamais en concurrence avec une réunion en direct : elle est refusée tant qu’une autre réunion est en direct, et une mise à jour en cours s’arrête aussitôt quand une nouvelle réunion démarre, en indiquant **Arrêtées pour une autre réunion**), il n’y a pas de notes, rien de nouveau à ajouter, la limite est atteinte, ou la transcription enregistrée ne contient rien dans cette partie (l’avis **Non mises à jour**). Supprimer la réunion, ou arrêter les notes, arrête une mise à jour en cours. À la fin d’une réunion en direct, après trois échecs, NexQ fait un dernier essai limité, sauf si la cause ne peut pas changer en réessayant (pas de clé) ou s’il s’agit d’une limite du forfait.
+**Mettre à jour les notes** le couvre. Une seule pression fait autant de mises à jour que nécessaire sur la transcription enregistrée, jusqu’à ce que tout soit couvert, que la limite soit atteinte ou qu’une mise à jour échoue (10 minutes au plus en tout). Si les notes se sont terminées à la limite, **Continuer** relève la limite du montant fixé dans vos paramètres, puis couvre le reste en une seule pression. Ces deux boutons apparaissent aussi après la réunion, dans l’onglet **Notes**. Pendant que la mise à jour travaille, y compris entre ses passes, l’état reste **Prise de notes** et aucun bouton n’est proposé. Le panneau dit pourquoi elle ne peut pas s’exécuter quand c’est le cas : une autre réunion est en direct (elle n’entre jamais en concurrence avec une réunion en direct : elle est refusée tant qu’une autre réunion est en direct, et une mise à jour en cours s’arrête aussitôt quand une nouvelle réunion démarre, en indiquant **Arrêtées pour une autre réunion**), il n’y a pas de notes, rien de nouveau à ajouter, la limite est atteinte, ou la transcription enregistrée ne contient rien dans cette partie (l’avis **Non mises à jour**). Supprimer la réunion, ou arrêter les notes, arrête une mise à jour en cours. À la fin d’une réunion en direct, après trois échecs, LasX fait un dernier essai limité, sauf si la cause ne peut pas changer en réessayant (pas de clé) ou s’il s’agit d’une limite du forfait.
 
 Le panneau vous dit ce qu’il fait, avec des mots :
 
@@ -116,11 +116,11 @@ Dans **Paramètres > Notes en direct et briefing**, ou **Modèle, niveau de dét
 
 Si votre modèle Automatique passe d’Ollama ou de LM Studio (un modèle sur votre PC) à un fournisseur en ligne, par exemple parce que vous avez changé de fournisseur dans les Paramètres, une ligne indique **Les notes utilisent maintenant (fournisseur) (en ligne).** avec **Ignorer**, pour que vous sachiez que la transcription quitte désormais votre PC. Le briefing dit la même chose. Elle s’affiche une fois par changement, jusqu’à ce que vous l’ignoriez.
 
-Si le modèle ne peut pas répondre (pas de clé, limite du forfait, serveur arrêté), NexQ ne passe pas à un autre. Une limite du forfait affiche **Notes en pause** avec la raison et **Réessayer**. Trois échecs de suite affichent **Notes arrêtées** avec la raison. Les deux proposent **Changer de modèle**, ainsi que **Réessayer** ou **Relancer les notes**. NexQ peut aussi lire des notes venant d’un petit modèle local qui répond en lignes simples au lieu d’une sortie structurée, et il écarte tout ce qu’il ne peut pas lire.
+Si le modèle ne peut pas répondre (pas de clé, limite du forfait, serveur arrêté), LasX ne passe pas à un autre. Une limite du forfait affiche **Notes en pause** avec la raison et **Réessayer**. Trois échecs de suite affichent **Notes arrêtées** avec la raison. Les deux proposent **Changer de modèle**, ainsi que **Réessayer** ou **Relancer les notes**. LasX peut aussi lire des notes venant d’un petit modèle local qui répond en lignes simples au lieu d’une sortie structurée, et il écarte tout ce qu’il ne peut pas lire.
 
 ### Coût et limite {#cost-and-the-limit}
 
-Les notes utilisent les jetons de votre fournisseur, donc elles coûtent ce que votre fournisseur facture pour eux. NexQ garde chaque requête petite : il envoie les nouvelles lignes de la transcription et un court plan des notes jusqu’ici, pas toute la réunion de nouveau. Il compte les jetons que le fournisseur indique comme nouvelle entrée plus la sortie (ou une estimation quand le fournisseur ne le dit pas). Le pied de page l’affiche, par exemple **12k sur 120k jetons**.
+Les notes utilisent les jetons de votre fournisseur, donc elles coûtent ce que votre fournisseur facture pour eux. LasX garde chaque requête petite : il envoie les nouvelles lignes de la transcription et un court plan des notes jusqu’ici, pas toute la réunion de nouveau. Il compte les jetons que le fournisseur indique comme nouvelle entrée plus la sortie (ou une estimation quand le fournisseur ne le dit pas). Le pied de page l’affiche, par exemple **12k sur 120k jetons**.
 
 La limite par défaut est de **120k jetons** par réunion. Quand les notes l’atteignent, elles se mettent en pause et le panneau demande :
 
@@ -135,10 +135,10 @@ Avec un abonnement Claude, Codex ou Antigravity, les notes utilisent votre forfa
 Les **sujets** de vos notes sont aussi les **chapitres** de la réunion. Les chapitres ne demandent aucun appel de modèle supplémentaire ni aucun réglage : ils suivent les titres de sujets des notes en direct. Sans les notes, une réunion n’a pas de chapitres.
 
 - **Dans la transcription en direct**, un chapitre apparaît sous forme d’un fin trait avec son heure de début et son titre, avant la première ligne prononcée après son début. Un sujet renommé dans les notes est renommé ici, et un sujet que vous supprimez des notes disparaît de la transcription.
-- **Dans une réunion enregistrée**, les chapitres sont marqués sur la forme d’onde de l’audio par des lignes pointillées, et dans les exports par scénario ils deviennent des sections avec les lignes prononcées dans chacune : **Topics Covered** dans Notes d’étude (Cours) et **Agenda Items** dans Compte rendu de réunion (Réunion d’équipe). Ils sont enregistrés quand les notes se terminent, à la fin de la réunion, donc une réunion dont les notes ont été interrompues (NexQ fermé en cours de route) n’en garde aucun.
-- **Pour d’autres applications**, l’outil `get_meeting` de [Connecter des applications d’IA](other-ai-apps.md) liste les chapitres d’une réunion avec leurs heures de début et de fin.
+- **Dans une réunion enregistrée**, les chapitres sont marqués sur la forme d’onde de l’audio par des lignes pointillées, et dans les exports par scénario ils deviennent des sections avec les lignes prononcées dans chacune : **Topics Covered** dans Notes d’étude (Cours) et **Agenda Items** dans Compte rendu de réunion (Réunion d’équipe). Ils sont enregistrés quand les notes se terminent, à la fin de la réunion, donc une réunion dont les notes ont été interrompues (LasX fermé en cours de route) n’en garde aucun.
+- **Pour d’autres applications**, l’outil `get_meeting` de [Connecter des applications d’IA](../../other-ai-apps.md) liste les chapitres d’une réunion avec leurs heures de début et de fin.
 
-Un chapitre se termine là où commence le suivant. Si vous supprimez la transcription d’une réunion avec la [conservation](configuration.md#keeping-recordings-and-transcripts), ses chapitres restent.
+Un chapitre se termine là où commence le suivant. Si vous supprimez la transcription d’une réunion avec la [conservation](../../configuration.md#keeping-recordings-and-transcripts), ses chapitres restent.
 
 ### Conserver et exporter {#keep-and-export}
 
@@ -174,7 +174,7 @@ Une courte fiche qui suit la conversation :
 
 Rien n’est tronqué à l’écran : un long fait, sujet ou nom de source passe sur plusieurs lignes, et la fiche garde tout le texte. Seul un texte d’environ 1 000 caractères ou plus est coupé, et il se termine alors par des points de suspension (...) ; le survol le dit, et sa source contient le reste. (Les réponses en direct reçoivent une forme plus courte de chaque ligne, donc la longueur de ce que vous voyez ne change pas ce qu’elles coûtent.) Survolez une pastille de source pour voir son nom complet, ce qu’elle est et ce que fait un clic.
 
-Une source dont NexQ n’a pas conservé l’origine s’affiche comme une simple étiquette en pointillés, pas comme un bouton, et son aide au survol dit pourquoi.
+Une source dont LasX n’a pas conservé l’origine s’affiche comme une simple étiquette en pointillés, pas comme un bouton, et son aide au survol dit pourquoi.
 
 Ouvrir une source fait apparaître la fenêtre principale et masque la fenêtre de réunion ; le bouton **Revenir à la réunion** en haut de la fenêtre principale ramène la réunion. Avec **Masquer lors du partage d’écran** activé pendant une réunion, la fenêtre principale n’est jamais affichée depuis le briefing : la source y est préparée, vous recevez un message, et vous pouvez l’ouvrir après la réunion.
 
@@ -188,7 +188,7 @@ Un fait n’apparaît que s’il cite un passage réellement envoyé au modèle,
 
 ### Comment ça marche {#how-it-works}
 
-1. Toutes les 30 secondes de parole environ, NexQ cherche dans l’espace de travail **sur votre PC**. C’est une recherche par mots-clés parmi les réunions passées de l’espace de travail, les documents, les dossiers de sa Bibliothèque ([Dossiers](workspaces.md#folder-text-search)), les points à aborder marqués comme contexte d’IA et la mémoire enregistrée. Elle ne fait aucun appel au modèle.
+1. Toutes les 30 secondes de parole environ, LasX cherche dans l’espace de travail **sur votre PC**. C’est une recherche par mots-clés parmi les réunions passées de l’espace de travail, les documents, les dossiers de sa Bibliothèque ([Dossiers](workspaces.md#folder-text-search)), les points à aborder marqués comme contexte d’IA et la mémoire enregistrée. Elle ne fait aucun appel au modèle.
 2. Il ne demande une nouvelle fiche au modèle que lorsque la moitié des meilleurs passages a changé, que le sujet a changé, ou que vous cliquez sur **Actualiser**, et jamais plus souvent que toutes les 45 secondes. Il envoie environ 2 500 jetons de passages, la transcription récente, votre mémoire enregistrée, les instructions de l’espace de travail et les notes en direct de la réunion, s’il y en a.
 3. Le modèle rédige la fiche en 350 jetons au plus.
 
@@ -225,7 +225,7 @@ La transcription récente, les passages trouvés dans l’espace de travail pour
 
 ## Étapes suivantes {#next-steps}
 
-- [Disposition de la fenêtre de réunion](meeting-layout.md) : placez les panneaux où vous voulez
+- [Disposition de la fenêtre de réunion](../../meeting-layout.md) : placez les panneaux où vous voulez
 - [Espaces de travail](workspaces.md) : ce que le briefing consulte
 - [Chat de l’espace de travail](workspace-chat.md) : posez des questions après la réunion
 - [Guide des fournisseurs d’IA](ai-providers.md) : choisissez le modèle des notes et du briefing

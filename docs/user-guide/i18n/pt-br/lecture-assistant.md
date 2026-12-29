@@ -1,18 +1,18 @@
 ---
-sourceHash: efd568efe33c
+sourceHash: bf05c01acaea
 sidebarLabel: Assistente de aulas
-description: Transcreva aulas em tempo real com o NexQ: marcadores, tópicos, tarefas, perguntas de estudo com IA e exportação de notas, em aulas presenciais ou online.
+description: Transcreva aulas em tempo real com o LasX: marcadores, tópicos, tarefas, perguntas de estudo com IA e exportação de notas, em aulas presenciais ou online.
 ---
 
-# Como usar o NexQ como seu assistente de aulas {#how-to-use-nexq-as-your-lecture-assistant}
+# Como usar o LasX como seu assistente de aulas {#how-to-use-lasx-as-your-lecture-assistant}
 
-![Sobreposição do assistente de aulas do NexQ](../../website/public/screenshots/Lecture.png)
+![Sobreposição do assistente de aulas do LasX](../../../../website/public/screenshots/Lecture.png)
 
-O NexQ pode transcrever aulas em tempo real, detectar tópicos e extrair tarefas automaticamente, e deixar você marcar momentos importantes para revisar depois.
+O LasX pode transcrever aulas em tempo real, detectar tópicos e extrair tarefas automaticamente, e deixar você marcar momentos importantes para revisar depois.
 
 ## Pré-requisitos {#prerequisites}
 
-- O NexQ instalado e em execução ([Primeiros passos](getting-started.md))
+- O LasX instalado e em execução ([Primeiros passos](getting-started.md))
 - Um provedor de STT configurado ([Guia de provedores de IA](ai-providers.md))
 - Um provedor de LLM configurado ([Guia de provedores de IA](ai-providers.md))
 
@@ -35,7 +35,7 @@ Abra as Configurações > Provedores de LLM:
 
 ### 3. Selecione o cenário de aula {#3-select-the-lecture-scenario}
 
-Nas Configurações do NexQ, selecione o cenário **Aula**. Isso ajusta a IA para o conteúdo educacional: resumos, extração de conceitos-chave e ajuda voltada ao estudo.
+Nas Configurações do LasX, selecione o cenário **Aula**. Isso ajusta a IA para o conteúdo educacional: resumos, extração de conceitos-chave e ajuda voltada ao estudo.
 
 ## Configuração de áudio para aulas {#audio-setup-for-lectures}
 
@@ -50,7 +50,7 @@ A configuração de áudio depende de a aula ser presencial ou virtual.
 
 ### Aulas virtuais (Zoom, Teams, Google Meet) {#virtual-lectures-zoom-teams-google-meet}
 
-- O NexQ captura o áudio do sistema automaticamente por loopback do WASAPI
+- O LasX captura o áudio do sistema automaticamente por loopback do WASAPI
 - Defina o **canal "Outros"** como o dispositivo de saída de áudio que o seu aplicativo de reunião usa
 - O áudio do professor é captado pelo áudio do sistema: nenhuma configuração extra
 - Defina o canal "Você" como o seu microfone se quiser captar as suas próprias perguntas
@@ -61,7 +61,7 @@ Veja o [Guia de configuração de áudio](audio-setup.md) para a configuração 
 
 ### Transcrição em tempo real {#real-time-transcription}
 
-Inicie a reunião com `Ctrl+M` antes de a aula começar. O NexQ transcreve continuamente, com rótulos de falante ("Você" e "Outros").
+Inicie a reunião com `Ctrl+M` antes de a aula começar. O LasX transcreve continuamente, com rótulos de falante ("Você" e "Outros").
 
 ### Marcando momentos importantes {#bookmarking-key-moments}
 
@@ -73,11 +73,11 @@ Quando o professor diz algo importante:
 
 ### Detecção de tópicos {#topic-detection}
 
-O NexQ divide a aula automaticamente em tópicos conforme a conversa avança. Cada seção de tópico recebe um rótulo baseado no conteúdo discutido, o que facilita navegar pela transcrição depois.
+O LasX divide a aula automaticamente em tópicos conforme a conversa avança. Cada seção de tópico recebe um rótulo baseado no conteúdo discutido, o que facilita navegar pela transcrição depois.
 
 ### Extração de tarefas {#action-item-extraction}
 
-O NexQ identifica o que exige uma ação e extrai isso automaticamente:
+O LasX identifica o que exige uma ação e extrai isso automaticamente:
 
 - Deveres de casa
 - Leituras
@@ -120,13 +120,13 @@ Os nomes de arquivo sugeridos na exportação preservam o texto Unicode do títu
 
 - **Para aulas longas (mais de 2 horas)**, use a Web Speech API. Ela lida com sessões longas sem tempo limite de sessão nem preocupação com custo de API.
 - **Marque à vontade.** É mais fácil revisar marcadores demais do que perder algo importante. Você sempre pode excluir os irrelevantes depois.
-- **Carregue o material do curso via RAG.** Antes da aula, carregue o seu plano de ensino, trechos do livro ou notas de aulas anteriores na Biblioteca de um [espaço de trabalho](workspaces.md) para o curso. A IA então pode consultá-los ao responder às suas perguntas. Depois de algumas aulas, o [chat do espaço de trabalho](workspace-chat.md) pode responder sobre todas elas. Veja [Usando a Context Intelligence (RAG)](rag-context.md).
+- **Carregue o material do curso via RAG.** Antes da aula, carregue o seu plano de ensino, trechos do livro ou notas de aulas anteriores na Biblioteca de um [espaço de trabalho](workspaces.md) para o curso. A IA então pode consultá-los ao responder às suas perguntas. Depois de algumas aulas, o [chat do espaço de trabalho](workspace-chat.md) pode responder sobre todas elas. Veja [Usando a Context Intelligence (RAG)](../../rag-context.md).
 - **Revise no mesmo dia.** As transcrições são mais úteis quando revisadas com o conteúdo ainda fresco. Use o resumo da IA para criar notas de estudo condensadas.
 - **Para aulas presenciais**, um microfone USB externo colocado perto da frente da sala capta um áudio muito melhor do que o microfone de um notebook.
 
 ## Próximos passos {#next-steps}
 
 - [Guia de configuração de áudio](audio-setup.md): otimize a captação do microfone e do áudio do sistema
-- [Usando a Context Intelligence (RAG)](rag-context.md): carregue o material do curso para dar contexto à IA
+- [Usando a Context Intelligence (RAG)](../../rag-context.md): carregue o material do curso para dar contexto à IA
 - [Guia de provedores de IA](ai-providers.md): compare provedores para a melhor transcrição de aulas
 - [Atalhos de teclado](keyboard-shortcuts.md): referência completa de atalhos

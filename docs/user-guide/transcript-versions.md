@@ -13,7 +13,7 @@ Every meeting starts with one version:
 - **Live**: made while the meeting ran.
 - **Imported**: made when you [added the recording](import-recordings.md).
 
-A version you make with **Transcribe again** is named after the engine, for example **Transcribed again · Deepgram nova-3**. A version made when NexQ tells the speakers apart from the recording, by itself after an import or when **Recognize people** finds a meeting has none, is named **Speakers found on this PC**: the same words, with speakers told apart (see [Speakers in a past meeting](audio-setup.md#speakers-in-a-past-meeting)).
+A version you make with **Transcribe again** is named after the engine, for example **Transcribed again · Deepgram nova-3**. A version made when LasX tells the speakers apart from the recording, by itself after an import or when **Recognize people** finds a meeting has none, is named **Speakers found on this PC**: the same words, with speakers told apart (see [Speakers in a past meeting](audio-setup.md#speakers-in-a-past-meeting)).
 
 Each version in the panel shows its name, **In use** if it is the one the meeting uses, where it came from (**Made while the meeting ran**, **Made when the recording was added**, or **Transcribed again with** the engine), when it was made, and its size in lines and words. A version with edits says how many lines are edited.
 
@@ -29,17 +29,17 @@ Each version in the panel shows its name, **In use** if it is the one the meetin
 
 The panel shows the job while it runs ("Transcribing again"), and the new version appears when it is done. One meeting can have one such job at a time.
 
-**Two tracks or one.** A recording made by NexQ 3.2.0 or later keeps your microphone and the other people on separate tracks, and each is transcribed on its own. A switch, **Use another provider for my microphone**, lets you pick a different engine for your side. A track with no speech in it is skipped, so no model invents words for it. An older recording has everyone on one track. It is transcribed as one stream, and each new line takes the speaker of the original line it overlaps most in time (or **Unknown**). That version is named **Speakers matched by time**.
+**Two tracks or one.** A recording made by LasX 3.2.0 or later keeps your microphone and the other people on separate tracks, and each is transcribed on its own. A switch, **Use another provider for my microphone**, lets you pick a different engine for your side. A track with no speech in it is skipped, so no model invents words for it. An older recording has everyone on one track. It is transcribed as one stream, and each new line takes the speaker of the original line it overlaps most in time (or **Unknown**). That version is named **Speakers matched by time**.
 
 **Where the audio goes.** A cloud engine receives the recording. A model on this PC keeps it here, and the job waits while a meeting is running (it shows **Waiting for your meeting to end**). A job that uses a local engine for either side waits.
 
 **When it can't run.** The button is off, with the reason under it, when the meeting has no recording ("This meeting has no recording to transcribe again.") or the file is gone ("The recording of this meeting is gone, so it can not be transcribed again."). If you [delete recordings automatically](configuration.md#keeping-recordings-and-transcripts), old meetings lose this option along with their audio.
 
-It is also off while the last try is still on the list. A job that is running or waiting gives "This meeting is already being transcribed again." One that failed gives "The last try failed. Retry or remove it first." and one that was interrupted (NexQ closed while it ran) gives "The last try was interrupted. Retry or remove it first." The panel row for that job shows the error with **Retry** and **Remove**, and **Cancel** while the job is waiting or running. Retry it or remove it, and the button comes back.
+It is also off while the last try is still on the list. A job that is running or waiting gives "This meeting is already being transcribed again." One that failed gives "The last try failed. Retry or remove it first." and one that was interrupted (LasX closed while it ran) gives "The last try was interrupted. Retry or remove it first." The panel row for that job shows the error with **Retry** and **Remove**, and **Cancel** while the job is waiting or running. Retry it or remove it, and the button comes back.
 
 ## Switch to another version
 
-Click **Use this transcript** on a version. Search and the AI read it from then on, and NexQ offers to regenerate the summary, since it was written from the other transcript. Nothing is written again by itself.
+Click **Use this transcript** on a version. Search and the AI read it from then on, and LasX offers to regenerate the summary, since it was written from the other transcript. Nothing is written again by itself.
 
 Edits belong to their version. A new version starts clean, and when you switch back to a version, its edits are still there.
 
@@ -56,7 +56,7 @@ Use it to see whether another engine got names, numbers and technical terms righ
 
 ## Delete a version
 
-**Delete** on a version removes it, with any edits made to it. NexQ asks first. The recording and the transcript in use are not touched. You can't delete the version in use: switch to another one first.
+**Delete** on a version removes it, with any edits made to it. LasX asks first. The recording and the transcript in use are not touched. You can't delete the version in use: switch to another one first.
 
 When a meeting's transcript is removed, by [retention](configuration.md#keeping-recordings-and-transcripts) or because you delete the meeting, every version goes with it.
 

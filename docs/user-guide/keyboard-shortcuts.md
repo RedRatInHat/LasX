@@ -1,20 +1,20 @@
 # Keyboard Shortcuts
 
-NexQ has three kinds of keyboard shortcut: **global shortcuts** that work even when the app is not focused, **meeting shortcuts** that work during an active meeting when the NexQ window is focused, and single **overlay keys** for the panels of the meeting overlay. Every one of them can be changed in Settings > Hotkeys (Escape, which closes the open panels, is the one exception). The keys in the tables below are the defaults.
+LasX has three kinds of keyboard shortcut: **global shortcuts** that work even when the app is not focused, **meeting shortcuts** that work during an active meeting when the LasX window is focused, and single **overlay keys** for the panels of the meeting overlay. Every one of them can be changed in Settings > Hotkeys (Escape, which closes the open panels, is the one exception). The keys in the tables below are the defaults.
 
 ## Hotkey Configuration
 
 ![Hotkey settings panel](../../website/public/screenshots/docs/settings-hotkeys.webp)
 
-Settings > Hotkeys is one list of every shortcut, grouped by what it does: Meetings, Windows and view, AI and Ask, Privacy and Overlay panels. Each row has the action, a short description, a label for where the key works (Any app, Overlay, Meeting window or In NexQ) and the key itself. The search box at the top finds an action by its name or by its key, such as `ctrl+m`.
+Settings > Hotkeys is one list of every shortcut, grouped by what it does: Meetings, Windows and view, AI and Ask, Privacy and Overlay panels. Each row has the action, a short description, a label for where the key works (Any app, Overlay, Meeting window or In LasX) and the key itself. The search box at the top finds an action by its name or by its key, such as `ctrl+m`.
 
 - **Change a key**: click it and press the new one. `Esc` cancels, and `Tab` leaves without changing anything. The change takes effect at once and is saved.
 - **Not set**: if two actions were saved on the same key (an older version allowed it), the second one keeps its default key when that is free, and otherwise shows **Not set**. Nothing else changes. Click the row to give it a key.
 - **Reset**: a row that is not on its default key has a small reset button. **Reset all** in the header puts every key back (the switches below stay as they are).
-- **Where a key works**: a key for **Any app** needs Ctrl, Alt or Cmd/Win held with another key, for example `Ctrl+Shift+H`. A key for **In NexQ** is one key, with or without modifiers; the workspace keys and the Dev log key are In NexQ keys that need Ctrl, Alt or Cmd, so they can't get in the way of typing. An **Overlay** key is a single letter or number, pressed on its own.
-- **One conflict check**: a key can only belong to one action. If you pick one that is taken, NexQ says which action has it and keeps the old key. Keys NexQ keeps for itself (`Escape`, Ctrl+C and the other editing keys, and `Ctrl+Shift+D`, which switches demo mode, a developer key that isn't listed) can't be used.
-- **Another app has the key**: if the system refuses a key for Any app because another program already holds it, NexQ tells you and you can pick a different one. If that happens later, when NexQ starts, a notice names the action that is off.
-- **Switches**: each Any app key has a switch. Turn it off to give the key back to other apps while NexQ runs; the action still works from the menus and buttons.
+- **Where a key works**: a key for **Any app** needs Ctrl, Alt or Cmd/Win held with another key, for example `Ctrl+Shift+H`. A key for **In LasX** is one key, with or without modifiers; the workspace keys and the Dev log key are In LasX keys that need Ctrl, Alt or Cmd, so they can't get in the way of typing. An **Overlay** key is a single letter or number, pressed on its own.
+- **One conflict check**: a key can only belong to one action. If you pick one that is taken, LasX says which action has it and keeps the old key. Keys LasX keeps for itself (`Escape`, Ctrl+C and the other editing keys, and `Ctrl+Shift+D`, which switches demo mode, a developer key that isn't listed) can't be used.
+- **Another app has the key**: if the system refuses a key for Any app because another program already holds it, LasX tells you and you can pick a different one. If that happens later, when LasX starts, a notice names the action that is off.
+- **Switches**: each Any app key has a switch. Turn it off to give the key back to other apps while LasX runs; the action still works from the menus and buttons.
 
 The hide from screen share, Assist from any app and capture rows in Settings > General show their key and a **Change in Hotkeys** link: it opens this page at that row and lights it up for a moment.
 
@@ -27,7 +27,7 @@ Enable the desired “from any app” actions in **Settings → Hotkeys**. The n
 | Shortcut | Action | Description |
 |----------|--------|-------------|
 | `Ctrl+M` | Start / End Meeting | Starts a new meeting if none is active; ends the current meeting if one is running |
-| `Ctrl+B` | Switch between overlay and dashboard | Switches between the launcher (dashboard) and the overlay (meeting) window. With no meeting running, it brings the dashboard back. In a NexQ text editor, such as the talking points editor, it makes the selection bold instead |
+| `Ctrl+B` | Switch between overlay and dashboard | Switches between the launcher (dashboard) and the overlay (meeting) window. With no meeting running, it brings the dashboard back. In a LasX text editor, such as the talking points editor, it makes the selection bold instead |
 | `Ctrl+,` | Open / Close Settings | Toggles the settings panel |
 | `Ctrl+Shift+H` | Hide from screen share | Turns Hide from screen share on or off |
 | `Ctrl+Shift+Space` | Assist from any app | Press again to stop the current Assist turn. Press once more to include new speech. |
@@ -36,10 +36,10 @@ Enable the desired “from any app” actions in **Settings → Hotkeys**. The n
 | `Ctrl+Shift+3` | Follow-Up | Suggests follow-up questions |
 | `Ctrl+Shift+4` | Recap | Summarizes the conversation |
 | `Ctrl+Shift+5` | Ask Question | Brings back the overlay and focuses the question box. A second press keeps your draft. Press Enter to send |
-| `Ctrl+Shift+S` | Capture screen into Ask | During a meeting with Claude (subscription), Codex (subscription) or OpenCode, freezes your screens so you can drag an area (`Enter` takes the whole screen your mouse is on, `Esc` or a right click cancels), then attaches a picture of that area to the Ask box, opens it and puts the cursor there; press Enter to send. NexQ's own windows are left out of the picture on Windows; [macOS and Linux](#screenshots-and-screen-text-on-macos-and-linux) depend on the system. Not used with other providers, or with a Codex or OpenCode model that can't see images, so the key stays free for your other apps (use **Read screen text** there instead) |
+| `Ctrl+Shift+S` | Capture screen into Ask | During a meeting with Claude (subscription), Codex (subscription) or OpenCode, freezes your screens so you can drag an area (`Enter` takes the whole screen your mouse is on, `Esc` or a right click cancels), then attaches a picture of that area to the Ask box, opens it and puts the cursor there; press Enter to send. LasX's own windows are left out of the picture on Windows; [macOS and Linux](#screenshots-and-screen-text-on-macos-and-linux) depend on the system. Not used with other providers, or with a Codex or OpenCode model that can't see images, so the key stays free for your other apps (use **Read screen text** there instead) |
 | `Ctrl+Shift+U` | Voice note | Off until you turn it on. Records a note from your microphone and saves it to the workspace open in the dashboard; press it again to save. See [Voice notes](#voice-notes) |
 
-**On Linux with Wayland**, **Start / end meeting**, **Switch overlay / dashboard**, **Capture screen into Ask** and **Voice note** (`Ctrl+M`, `Ctrl+B`, `Ctrl+Shift+S` and `Ctrl+Shift+U` unless you changed them; Capture only while your AI provider takes images, Voice note only once you turn it on) go through your desktop's global shortcuts service (GNOME 48 or later, KDE Plasma 6), so they work from any app. The first time NexQ starts, the desktop asks you to confirm them (you can pick other keys there), and it remembers your choice. The desktop then owns the keys: Settings > Hotkeys shows the key it reports and sends you to the system settings to change it (GNOME: Settings > Apps > NexQ; KDE Plasma: System Settings > Keyboard > Shortcuts). Turning one off in Settings > Hotkeys gives the key back to other apps; turning it on again shows the desktop's dialog again. On Wayland the desktop holds the Capture key between meetings too, when it does nothing in NexQ: if you need `Ctrl+Shift+S` in another app, such as for Save As, turn Capture off or give it another key. The other global shortcuts (Settings, Hide from screen share, Assist from any app) still go through X11 for now: on KDE Plasma and on X11 they work from any app, but on GNOME with Wayland only while an X11 app (one running through XWayland) has focus. The meeting shortcuts below work as usual inside the NexQ windows.
+**On Linux with Wayland**, **Start / end meeting**, **Switch overlay / dashboard**, **Capture screen into Ask** and **Voice note** (`Ctrl+M`, `Ctrl+B`, `Ctrl+Shift+S` and `Ctrl+Shift+U` unless you changed them; Capture only while your AI provider takes images, Voice note only once you turn it on) go through your desktop's global shortcuts service (GNOME 48 or later, KDE Plasma 6), so they work from any app. The first time LasX starts, the desktop asks you to confirm them (you can pick other keys there), and it remembers your choice. The desktop then owns the keys: Settings > Hotkeys shows the key it reports and sends you to the system settings to change it (GNOME: Settings > Apps > LasX; KDE Plasma: System Settings > Keyboard > Shortcuts). Turning one off in Settings > Hotkeys gives the key back to other apps; turning it on again shows the desktop's dialog again. On Wayland the desktop holds the Capture key between meetings too, when it does nothing in LasX: if you need `Ctrl+Shift+S` in another app, such as for Save As, turn Capture off or give it another key. The other global shortcuts (Settings, Hide from screen share, Assist from any app) still go through X11 for now: on KDE Plasma and on X11 they work from any app, but on GNOME with Wayland only while an X11 app (one running through XWayland) has focus. The meeting shortcuts below work as usual inside the LasX windows.
 
 ## Voice notes
 
@@ -51,7 +51,7 @@ Enable the desired “from any app” actions in **Settings → Hotkeys**. The n
 
 With a speech engine on this PC, the text is worked out while you speak, so saving takes only a moment, however long the note is. A service receives nothing while you speak: the audio is sent once, after **Save**, and a cancelled note never leaves the PC.
 
-By default the note is transcribed by the engine that transcribes you in meetings (the **You** side), in the language of that side, using its microphone. If that engine is a service you have a key for, such as Deepgram or Groq, the audio of the note is sent to it, and the card shows its name while you speak. If it can't take a recording (Web Speech, Windows Speech, Azure, Cartesia, GigaAM), or has no key or model, the best speech model downloaded to this PC is used instead. NexQ never sends a note to a service you didn't pick. If neither works, the card says so before it records anything.
+By default the note is transcribed by the engine that transcribes you in meetings (the **You** side), in the language of that side, using its microphone. If that engine is a service you have a key for, such as Deepgram or Groq, the audio of the note is sent to it, and the card shows its name while you speak. If it can't take a recording (Web Speech, Windows Speech, Azure, Cartesia, GigaAM), or has no key or model, the best speech model downloaded to this PC is used instead. LasX never sends a note to a service you didn't pick. If neither works, the card says so before it records anything.
 
 You can change this under **Voice notes** in Settings > STT Providers:
 
@@ -61,11 +61,11 @@ You can change this under **Voice notes** in Settings > STT Providers:
 
 You can also start a note from the dashboard: click the microphone beside the Library's **Add** (+) button. The note goes to that workspace, and this works even with the key off. Click the microphone again to stop and save.
 
-If a note can't be transcribed or saved, it is not lost. The same goes for a note longer than a few seconds in which no words were recognized. The card stays on screen with the reason: press **Retry** (or the key) to try again, for example after you download a model or choose another engine, or **Discard** to throw the recording away. For a problem with the engine, **Open settings** takes you to Settings > STT Providers. NexQ won't restart for an update while a note is waiting. A note that couldn't be transcribed or saved is stored on this PC, so it survives closing NexQ: its card comes back the next time you open it. The same happens to a note you are still recording, or that is still being transcribed, when you quit. NexQ deletes it once it is saved or you discard it.
+If a note can't be transcribed or saved, it is not lost. The same goes for a note longer than a few seconds in which no words were recognized. The card stays on screen with the reason: press **Retry** (or the key) to try again, for example after you download a model or choose another engine, or **Discard** to throw the recording away. For a problem with the engine, **Open settings** takes you to Settings > STT Providers. LasX won't restart for an update while a note is waiting. A note that couldn't be transcribed or saved is stored on this PC, so it survives closing LasX: its card comes back the next time you open it. The same happens to a note you are still recording, or that is still being transcribed, when you quit. LasX deletes it once it is saved or you discard it.
 
 Voice notes are off while a meeting is running: the meeting's own transcription needs the PC's speech models then. A note you are still recording when a meeting starts stops and is saved. A note that is waiting for a retry can be hidden with **Hide**; its card comes back when the meeting ends. A note stops on its own after 10 minutes.
 
-A note that saves right away is never written to disk as a recording: NexQ keeps its audio in memory until then. Some speech engines on this PC need each piece of speech as a short-lived temporary file, which is deleted right after.
+A note that saves right away is never written to disk as a recording: LasX keeps its audio in memory until then. Some speech engines on this PC need each piece of speech as a short-lived temporary file, which is deleted right after.
 
 ## Screenshots with Assist on Windows
 
@@ -76,17 +76,17 @@ In an active meeting, open the arrow next to **Assist**. Choose a source once fo
 - **Entire screen** captures one selected display.
 - **Area** captures whatever is visible inside a fixed rectangle on one display. Drag to select it. Pressing Esc keeps the previous choice.
 
-The source appears beside **Assist**. Click **Assist**, press **Space** in the overlay or **Ctrl+Shift+Space** from another app. NexQ takes a fresh screenshot and sends it to the selected image-capable agent with the meeting context. You can also select transcript lines or click a detected question. No typing or preview confirmation is required. With Codex, the image goes to OpenAI.
+The source appears beside **Assist**. Click **Assist**, press **Space** in the overlay or **Ctrl+Shift+Space** from another app. LasX takes a fresh screenshot and sends it to the selected image-capable agent with the meeting context. You can also select transcript lines or click a detected question. No typing or preview confirmation is required. With Codex, the image goes to OpenAI.
 
 Auto-Answer uses the same source and takes a fresh screenshot for a confirmed question without another confirmation. Choose **Stop screenshots** for text-only Assist. If a window closes or is minimized, the request stops until you restore the window or select another source. The source clears at meeting end. **Ask** manages its own attachments.
 
 ## Meeting Shortcuts
 
-These shortcuts work when a meeting is active and the NexQ window (launcher or overlay) is focused. They do not trigger when typing in input fields, text areas, or dropdowns.
+These shortcuts work when a meeting is active and the LasX window (launcher or overlay) is focused. They do not trigger when typing in input fields, text areas, or dropdowns.
 
 | Shortcut | Action | AI Mode |
 |----------|--------|---------|
-| `Space` | Assist in NexQ | Start or stop Assist when the meeting window has focus. |
+| `Space` | Assist in LasX | Start or stop Assist when the meeting window has focus. |
 | `1` | What to Say | Suggests what you should say next based on the conversation |
 | `2` | Shorten | Condenses the recent discussion into a brief summary |
 | `3` | Follow-Up | Generates follow-up questions or discussion points |
@@ -108,17 +108,17 @@ These overlay keys need a running meeting. They work only as bare keys (no Ctrl,
 
 With transcript lines picked (hover a line and click its circle, or `Ctrl`-click it; `Shift`-click for a range), the Assist, What to Say and Follow-Up keys ask about those lines instead of the whole conversation, and `5` opens the question box of the selection bar. See [Ask about lines you pick](interview-copilot.md#ask-about-lines-you-pick).
 
-> In the Ask box, `Ctrl+V` attaches a copied screenshot (Claude, Codex or OpenCode with a model that reads images). `Ctrl+Shift+S` captures the screen for you; see [Asking about something on screen](claude-subscription.md#asking-about-something-on-screen). Screenshots can include other people's video or documents and go, with your question, to the company behind the model you chose (Anthropic for Claude, OpenAI for Codex, or the provider of your OpenCode model); NexQ doesn't save them.
+> In the Ask box, `Ctrl+V` attaches a copied screenshot (Claude, Codex or OpenCode with a model that reads images). `Ctrl+Shift+S` captures the screen for you; see [Asking about something on screen](claude-subscription.md#asking-about-something-on-screen). Screenshots can include other people's video or documents and go, with your question, to the company behind the model you chose (Anthropic for Claude, OpenAI for Codex, or the provider of your OpenCode model); LasX doesn't save them.
 
-**Read screen text** in Ask freezes your screens like the screenshot key: drag the area you want (a smaller area keeps unrelated text out), or press `Enter` for the whole screen your mouse is on, or `Esc` to cancel. NexQ recognizes the text locally, at the screen's full resolution, and only for that area. NexQ's own windows are left out of what it reads on Windows; on macOS and Linux it depends on the system (see below). It works with every model, since only the text is sent. The result appears in the editable draft (up to 2000 characters; NexQ tells you if the text was trimmed to fit). Review it before pressing Enter, since it can include text from other people's windows or documents. Sending the draft shares its text with your selected model. The captured area is discarded after recognition. Screenshots, by contrast, need a model that reads images; with any other model, use Read screen text.
+**Read screen text** in Ask freezes your screens like the screenshot key: drag the area you want (a smaller area keeps unrelated text out), or press `Enter` for the whole screen your mouse is on, or `Esc` to cancel. LasX recognizes the text locally, at the screen's full resolution, and only for that area. LasX's own windows are left out of what it reads on Windows; on macOS and Linux it depends on the system (see below). It works with every model, since only the text is sent. The result appears in the editable draft (up to 2000 characters; LasX tells you if the text was trimmed to fit). Review it before pressing Enter, since it can include text from other people's windows or documents. Sending the draft shares its text with your selected model. The captured area is discarded after recognition. Screenshots, by contrast, need a model that reads images; with any other model, use Read screen text.
 
 > **Note:** The number keys (`1` to `5`) work with both the main keyboard and the numpad. They only trigger when no modifier keys (Ctrl, Alt, Meta, Shift) are held, and the same goes for the other action keys.
 
 ### Screenshots and screen text on macOS and Linux
 
-The picker works the same way as on Windows. What differs is the permission, whether NexQ's own windows are in the picture, and what reads the text:
+The picker works the same way as on Windows. What differs is the permission, whether LasX's own windows are in the picture, and what reads the text:
 
-| System | Permission | NexQ's own windows | Reads the text |
+| System | Permission | LasX's own windows | Reads the text |
 |--------|------------|--------------------|----------------|
 | macOS 14 or later | Screen Recording | Left out | Apple's Vision, on your Mac |
 | macOS 12.3 to 13 | Screen Recording | Can show, unless **Hide from screen share** is on | Apple's Vision, on your Mac |
@@ -126,20 +126,20 @@ The picker works the same way as on Windows. What differs is the permission, whe
 | GNOME and other Wayland desktops | The desktop may ask once | Can show | Tesseract, on your PC |
 | X11 | None | Can show | Tesseract, on your PC |
 
-Where NexQ's windows can show, a screenshot of an area under the meeting window includes your transcript and answers. Move the window aside first, or pick an area without it.
+Where LasX's windows can show, a screenshot of an area under the meeting window includes your transcript and answers. Move the window aside first, or pick an area without it.
 
-**macOS:** allow NexQ under **System Settings > Privacy & Security > Screen Recording**, then quit and reopen it: macOS applies the permission only after a restart. If NexQ still says it needs the permission after an update although its switch is on, remove NexQ from that list, add it again and reopen it.
+**macOS:** allow LasX under **System Settings > Privacy & Security > Screen Recording**, then quit and reopen it: macOS applies the permission only after a restart. If LasX still says it needs the permission after an update although its switch is on, remove LasX from that list, add it again and reopen it.
 
-**Linux:** screen text needs [Tesseract](https://github.com/tesseract-ocr/tesseract). The `.deb` and `.rpm` packages recommend it, so your package manager normally installs it with NexQ. With the AppImage, or if NexQ says it is missing, install it:
+**Linux:** screen text needs [Tesseract](https://github.com/tesseract-ocr/tesseract). The `.deb` and `.rpm` packages recommend it, so your package manager normally installs it with LasX. With the AppImage, or if LasX says it is missing, install it:
 
 - **Ubuntu and Debian:** `sudo apt install tesseract-ocr`
 - **Fedora:** `sudo dnf install tesseract`
 - **openSUSE:** `sudo zypper install tesseract-ocr`
 - **Arch:** `sudo pacman -S tesseract tesseract-data-eng`
 
-It reads English, NexQ's language and your system's language, when their language packs are installed (for German, `tesseract-ocr-deu` on Ubuntu, `tesseract-langpack-deu` on Fedora).
+It reads English, LasX's language and your system's language, when their language packs are installed (for German, `tesseract-ocr-deu` on Ubuntu, `tesseract-langpack-deu` on Fedora).
 
-On Wayland the picture comes from your desktop's screenshot service (`xdg-desktop-portal`). It arrives as a file, which NexQ deletes as soon as it has read it.
+On Wayland the picture comes from your desktop's screenshot service (`xdg-desktop-portal`). It arrives as a file, which LasX deletes as soon as it has read it.
 
 ## Workspaces
 
@@ -204,18 +204,18 @@ In the editor: `Ctrl+B`, `Ctrl+I` and `Ctrl+U` for bold, italic and underline, `
 
 ## System Tray
 
-NexQ lives in the Windows system tray. Interaction patterns:
+LasX lives in the Windows system tray. Interaction patterns:
 
 | Action | Result |
 |--------|--------|
-| Click tray icon | Bring NexQ back: the meeting overlay during a meeting, otherwise the dashboard |
+| Click tray icon | Bring LasX back: the meeting overlay during a meeting, otherwise the dashboard |
 | Middle-click tray icon | Toggle microphone mute |
 | Right-click tray icon | Open the context menu: Open Dashboard (and Show Overlay during a meeting) first, then start/stop meeting, quick copy, settings and quit |
 
-With **Hide from screen share** on, NexQ has no taskbar button, so the tray icon and `Ctrl+B` are the way back to it. On macOS, clicking the menu-bar icon opens the menu.
+With **Hide from screen share** on, LasX has no taskbar button, so the tray icon and `Ctrl+B` are the way back to it. On macOS, clicking the menu-bar icon opens the menu.
 
 ## Tips
 
 - **Overlay during meetings**: Use `Ctrl+B` to bring up the always-on-top overlay while your meeting app (Zoom, Teams, etc.) is in the foreground. The overlay is transparent and stays above other windows.
-- **Quick AI assist**: During a meeting, press `Ctrl+Shift+Space` from any app (your meeting app included) to get an instant AI answer without switching to NexQ, which matters when you're sharing your screen. `Space` does the same while the NexQ window is focused.
+- **Quick AI assist**: During a meeting, press `Ctrl+Shift+Space` from any app (your meeting app included) to get an instant AI answer without switching to LasX, which matters when you're sharing your screen. `Space` does the same while the LasX window is focused.
 - **Mute sources independently**: You can mute "You" (mic) or "Them" (system audio) STT independently from the overlay controls. This pauses transcription for that source without stopping audio capture or recording.

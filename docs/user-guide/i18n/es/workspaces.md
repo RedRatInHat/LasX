@@ -1,7 +1,7 @@
 ---
-sourceHash: e3d8a35ef5af
+sourceHash: 9c13832608fe
 sidebarLabel: Espacios de trabajo
-description: Espacios de trabajo de NexQ: separa reuniones, chats y archivos por trabajo, cliente o curso, qué se comparte, mover, archivar y recuperar la base de datos.
+description: Espacios de trabajo de LasX: separa reuniones, chats y archivos por trabajo, cliente o curso, qué se comparte, mover, archivar y recuperar la base de datos.
 ---
 
 # Espacios de trabajo {#workspaces}
@@ -10,7 +10,7 @@ Un espacio de trabajo es un lugar con nombre para las reuniones, los chats y los
 
 ## Requisitos previos {#prerequisites}
 
-- NexQ instalado y en ejecución ([Primeros pasos](getting-started.md))
+- LasX instalado y en ejecución ([Primeros pasos](getting-started.md))
 - Nada más. Ya tienes un espacio de trabajo, llamado **General**
 
 ## La pantalla principal {#the-main-screen}
@@ -19,7 +19,7 @@ El lanzador se abre en tus espacios de trabajo. Tiene tres partes:
 
 - **La lista de la izquierda.** Tus espacios de trabajo y, debajo, las reuniones del que está abierto, con un cuadro de búsqueda que mira **Aquí** o **En todas partes**. Cada espacio de trabajo tiene una pequeña marca de forma de onda de su propio color, para distinguirlos de un vistazo.
 - **El centro.** El nombre del espacio de trabajo abierto, una barra por cada una de sus reuniones (más alta significa una reunión más larga; haz clic en una barra para abrirla; las 60 más recientes son barras sueltas, y las más antiguas se agrupan en una barra por mes, con un nombre como «12 reuniones anteriores»), el botón **Iniciar reunión** y el [chat del espacio de trabajo](workspace-chat.md).
-- **La Biblioteca de la derecha.** Los documentos, carpetas y herramientas que usa este espacio de trabajo, sus instrucciones, sus [puntos a tratar](talking-points.md) y su memoria.
+- **La Biblioteca de la derecha.** Los documentos, carpetas y herramientas que usa este espacio de trabajo, sus instrucciones, sus [puntos a tratar](../../talking-points.md) y su memoria.
 
 Cuánto ves depende del ancho de la ventana:
 
@@ -35,7 +35,7 @@ El lanzador se abre a 1180 por 740 píxeles, o al 92 por ciento de tu pantalla s
 
 Haz clic en una reunión anterior, o pon el foco en su fila y pulsa `Enter`. La reunión se abre junto a la lista, con su fila resaltada. La Biblioteca se oculta mientras lees. Elige otra fila para cambiar de reunión, o usa la flecha de volver en el encabezado de la reunión para regresar al espacio de trabajo. En ventanas de menos de 820 px de ancho, usa el botón de reuniones de la izquierda para mostrar la lista.
 
-Si cambias el tamaño de la ventana o arrastras el divisor, NexQ mantiene en su sitio, cuando es posible, la línea de la transcripción seleccionada o el resultado de búsqueda actual. Sin ninguna selección, usa una línea cercana al centro de la transcripción visible.
+Si cambias el tamaño de la ventana o arrastras el divisor, LasX mantiene en su sitio, cuando es posible, la línea de la transcripción seleccionada o el resultado de búsqueda actual. Sin ninguna selección, usa una línea cercana al centro de la transcripción visible.
 
 ## General {#general}
 
@@ -111,7 +111,7 @@ Para cambiar el predeterminado, elige **Establecer como predeterminado** en otro
 
 ## Reuniones sin espacio de trabajo {#meetings-in-no-workspace}
 
-**Un espacio de trabajo que ya no está.** Si el espacio de trabajo en el que se pide iniciar una reunión se ha archivado, eliminado o no se puede leer, NexQ no clasifica la reunión en otro sitio, porque eso usaría material que no elegiste. La reunión empieza **sin clasificar en un espacio de trabajo** y no usa material de nadie. Un aviso lo indica, y el botón del espacio de trabajo en la ventana de la reunión dice **Sin espacio de trabajo**. Elige uno en ese botón para clasificarla. Hasta entonces tampoco puede usar otros espacios de trabajo.
+**Un espacio de trabajo que ya no está.** Si el espacio de trabajo en el que se pide iniciar una reunión se ha archivado, eliminado o no se puede leer, LasX no clasifica la reunión en otro sitio, porque eso usaría material que no elegiste. La reunión empieza **sin clasificar en un espacio de trabajo** y no usa material de nadie. Un aviso lo indica, y el botón del espacio de trabajo en la ventana de la reunión dice **Sin espacio de trabajo**. Elige uno en ese botón para clasificarla. Hasta entonces tampoco puede usar otros espacios de trabajo.
 
 **Sin clasificar.** Las reuniones sin espacio de trabajo se agrupan en **Sin clasificar**: una fila en la lista de la izquierda (con su número) y una fila en la página **Todos los espacios de trabajo**. Ambas solo aparecen cuando hay al menos una. La página las enumera, de la más reciente a la más antigua, con un cuadro de búsqueda cuando hay más de cinco. **Clasificar en…** en una reunión la mueve a un espacio de trabajo que elijas, y **Clasificar todas en…** las mueve todas a un espacio de trabajo. Clasificar es el movimiento normal, así que sigue [las reglas para mover una reunión](#move-a-meeting).
 
@@ -121,13 +121,13 @@ El panel **Biblioteca** enumera lo que la IA puede usar en este espacio de traba
 
 ### Agregar documentos {#add-documents}
 
-Haz clic en **Agregar** en la parte superior de la Biblioteca, o usa **Elegir archivos** bajo la lista. También puedes soltar archivos en la ventana. NexQ lee archivos PDF, de texto, Markdown, Word y Excel (`.xlsx`). Un archivo que agregas aquí pertenece a este espacio de trabajo. **Pegar texto como nota** guarda lo que pegas como un documento Markdown.
+Haz clic en **Agregar** en la parte superior de la Biblioteca, o usa **Elegir archivos** bajo la lista. También puedes soltar archivos en la ventana. LasX lee archivos PDF, de texto, Markdown, Word y Excel (`.xlsx`). Un archivo que agregas aquí pertenece a este espacio de trabajo. **Pegar texto como nota** guarda lo que pegas como un documento Markdown.
 
-Si usas la base de conocimiento local (consulta [Usar Context Intelligence](rag-context.md)), los documentos nuevos se indexan para ella automáticamente.
+Si usas la base de conocimiento local (consulta [Usar Context Intelligence](../../rag-context.md)), los documentos nuevos se indexan para ella automáticamente.
 
 ### Agregar una carpeta {#add-a-folder}
 
-Elige **Agregar > Carpeta** y selecciona una carpeta, por ejemplo una bóveda de notas. La IA la lee pero nunca la cambia. Una carpeta de la Biblioteca se usa: NexQ la lee y la mantiene al día por sí solo (consulta [Carpetas](#folder-text-search)). Quítala de la Biblioteca para dejar de usarla.
+Elige **Agregar > Carpeta** y selecciona una carpeta, por ejemplo una bóveda de notas. La IA la lee pero nunca la cambia. Una carpeta de la Biblioteca se usa: LasX la lee y la mantiene al día por sí solo (consulta [Carpetas](#folder-text-search)). Quítala de la Biblioteca para dejar de usarla.
 
 ### Agregar una herramienta (servidor MCP) {#add-a-tool-mcp-server}
 
@@ -149,19 +149,19 @@ El estado de una fila es uno de estos:
 
 | Lo que ves | Qué significa |
 |--------------|---------------|
-| **Listo**, con un recuento de tokens | Un documento que NexQ ha leído |
-| **Leyendo su texto** o **Indexando** | NexQ todavía está trabajando en él |
-| **Indexado · 638 archivos** | Una carpeta que NexQ ha leído, con el número de archivos |
-| **Indexando 120 de 638** | NexQ está leyendo la carpeta ahora |
-| **Actualizado ahora mismo** | Un archivo de la carpeta cambió y NexQ lo leyó de nuevo |
+| **Listo**, con un recuento de tokens | Un documento que LasX ha leído |
+| **Leyendo su texto** o **Indexando** | LasX todavía está trabajando en él |
+| **Indexado · 638 archivos** | Una carpeta que LasX ha leído, con el número de archivos |
+| **Indexando 120 de 638** | LasX está leyendo la carpeta ahora |
+| **Actualizado ahora mismo** | Un archivo de la carpeta cambió y LasX lo leyó de nuevo |
 | **Falta** | El archivo o la carpeta se movió o se eliminó. Haz clic en **Quitar**, o vuelve a ponerlo |
 | **Desactivado en Configuración** | Lo desactivaste en Configuración > Fuentes personales |
 
 ### Búsqueda de texto en carpetas {#folder-text-search}
 
-Se usa cada carpeta de la Biblioteca de un espacio de trabajo. No hay ningún interruptor que activar. NexQ lee los archivos que contiene, así que el chat del espacio de trabajo, el [briefing](live-notes-and-brief.md) y el asistente de la reunión pueden encontrar pasajes en ella. Con un proveedor de API, los pasajes que coinciden con una pregunta van a ese proveedor. Para dejar de usar una carpeta, quítala de la Biblioteca.
+Se usa cada carpeta de la Biblioteca de un espacio de trabajo. No hay ningún interruptor que activar. LasX lee los archivos que contiene, así que el chat del espacio de trabajo, el [briefing](live-notes-and-brief.md) y el asistente de la reunión pueden encontrar pasajes en ella. Con un proveedor de API, los pasajes que coinciden con una pregunta van a ese proveedor. Para dejar de usar una carpeta, quítala de la Biblioteca.
 
-NexQ lee archivos `.md`, `.txt`, `.pdf`, `.docx` y `.xlsx` y omite:
+LasX lee archivos `.md`, `.txt`, `.pdf`, `.docx` y `.xlsx` y omite:
 
 - Las carpetas ocultas y del sistema, y `node_modules`
 - Los archivos que parecen secretos: nombres que empiezan por `.env` o `id_`, que terminan en `.pem`, `.key` o similar, o que contienen `credential`, `secret`, `token` o `password`
@@ -170,7 +170,7 @@ NexQ lee archivos `.md`, `.txt`, `.pdf`, `.docx` y `.xlsx` y omite:
 
 Los archivos omitidos se enumeran. Una carpeta con archivos omitidos muestra **N archivos omitidos** en su fila. Haz clic en él para abrir **Omitidos en (carpeta)**, con la ruta de cada archivo y el motivo (demasiado grande, un nombre que parece un secreto, oculto, por encima del límite). No se cambia ni se quita nada. Los archivos omitidos que no se pueden asociar a una carpeta se enumeran bajo la Biblioteca como **N archivos omitidos**.
 
-NexQ vigila cada carpeta de la Biblioteca: un archivo que agregas, editas, renombras o eliminas se lee de nuevo un par de segundos después de que deja de cambiar. Cada 30 minutos también lo revisa todo una vez, por si se pasó por alto algún cambio (una unidad de red, por ejemplo). Si algo parece ir mal, abre el menú **...** de la fila de la carpeta y elige **Reindexar ahora**. La indexación espera mientras hay una reunión en curso.
+LasX vigila cada carpeta de la Biblioteca: un archivo que agregas, editas, renombras o eliminas se lee de nuevo un par de segundos después de que deja de cambiar. Cada 30 minutos también lo revisa todo una vez, por si se pasó por alto algún cambio (una unidad de red, por ejemplo). Si algo parece ir mal, abre el menú **...** de la fila de la carpeta y elige **Reindexar ahora**. La indexación espera mientras hay una reunión en curso.
 
 Mientras se construye el índice, la Biblioteca dice **Aún indexando: 312 de 540**, y el cuadro del chat y la estimación del contexto dicen que los resultados pueden omitir archivos que todavía no están indexados.
 
@@ -178,13 +178,13 @@ Con una suscripción (Claude, Codex o Antigravity) o con OpenCode (beta), un cha
 
 ### Resúmenes y extractos {#summaries-and-extracts}
 
-Una reunión tiene un solo resumen: el que escribiste tú o escribió NexQ en su pestaña **Resumen**. El chat lo lee primero cuando busca en muchas reuniones. Una reunión sin resumen envía en su lugar un breve **extracto**: su título, fecha, términos clave y algunas líneas de su transcripción, hecho en tu PC sin ninguna llamada a la IA.
+Una reunión tiene un solo resumen: el que escribiste tú o escribió LasX en su pestaña **Resumen**. El chat lo lee primero cuando busca en muchas reuniones. Una reunión sin resumen envía en su lugar un breve **extracto**: su título, fecha, términos clave y algunas líneas de su transcripción, hecho en tu PC sin ninguna llamada a la IA.
 
-NexQ ya no escribe «recapitulaciones» aparte en segundo plano. De forma predeterminada escribe el resumen normal por sí mismo cuando termina una reunión (**Escribir un resumen después de cada reunión** en **Configuración > General**, activado de forma predeterminada; consulta [Configuración](configuration.md#write-a-summary-after-each-meeting)). Envía la transcripción a tu modelo de IA, así que nunca lo hace con una reunión que se mantiene fuera de la IA ni con una muy corta. Si falla, la pestaña Resumen de la reunión muestra el error con **Reintentar**. Nada se reintenta por sí solo.
+LasX ya no escribe «recapitulaciones» aparte en segundo plano. De forma predeterminada escribe el resumen normal por sí mismo cuando termina una reunión (**Escribir un resumen después de cada reunión** en **Configuración > General**, activado de forma predeterminada; consulta [Configuración](../../configuration.md#write-a-summary-after-each-meeting)). Envía la transcripción a tu modelo de IA, así que nunca lo hace con una reunión que se mantiene fuera de la IA ni con una muy corta. Si falla, la pestaña Resumen de la reunión muestra el error con **Reintentar**. Nada se reintenta por sí solo.
 
 Las reuniones antiguas no se resumen en bloque. Para escribir el resumen de una, haz clic derecho en ella en una lista y elige **Resumir**, o ábrela y usa la pestaña Resumen.
 
-Si usaste **Preparar recapitulaciones con IA** en una versión anterior, esas recapitulaciones se eliminan cuando NexQ se inicia. Tus propios resúmenes no se tocan, y el ajuste ya no existe.
+Si usaste **Preparar recapitulaciones con IA** en una versión anterior, esas recapitulaciones se eliminan cuando LasX se inicia. Tus propios resúmenes no se tocan, y el ajuste ya no existe.
 
 ### Los botones de la base de conocimiento {#the-knowledge-base-buttons}
 
@@ -212,11 +212,11 @@ Un chat del espacio de trabajo usa su propio espacio de trabajo y, si **Usar tam
 - No puede tomar prestado otro espacio de trabajo
 - No puede ser tomado prestado por otro espacio de trabajo
 
-NexQ explica por qué cuando lo intentas. Si un espacio de trabajo pasa a mantenerse separado, termina todo préstamo en el que participe.
+LasX explica por qué cuando lo intentas. Si un espacio de trabajo pasa a mantenerse separado, termina todo préstamo en el que participe.
 
 ### Cambiarlo durante una reunión {#changing-it-during-a-meeting}
 
-La ventana de la reunión tiene un botón de espacio de trabajo en su encabezado. Su menú tiene opciones **Clasificar en ...** (el espacio base) e interruptores **Usar también ...**. El cambio se aplica a partir de la siguiente respuesta, y NexQ lo dice: lo que ya se dijo se queda en la llamada. Una sesión de suscripción a Claude puede reiniciarse en segundo plano para recoger el cambio. Si un cambio quita material, también se va lo que se hizo con ese material para esta reunión: su briefing, sus propias versiones de los puntos a tratar y sus casillas marcadas.
+La ventana de la reunión tiene un botón de espacio de trabajo en su encabezado. Su menú tiene opciones **Clasificar en ...** (el espacio base) e interruptores **Usar también ...**. El cambio se aplica a partir de la siguiente respuesta, y LasX lo dice: lo que ya se dijo se queda en la llamada. Una sesión de suscripción a Claude puede reiniciarse en segundo plano para recoger el cambio. Si un cambio quita material, también se va lo que se hizo con ese material para esta reunión: su briefing, sus propias versiones de los puntos a tratar y sus casillas marcadas.
 
 ## Mover una reunión {#move-a-meeting}
 
@@ -230,7 +230,7 @@ Cuando una reunión sale de un espacio de trabajo, ese espacio de trabajo olvida
 
 ## Archivos, carpetas y herramientas sin espacio de trabajo {#files-folders-and-tools-in-no-workspace}
 
-NexQ solo llena General una vez, en la actualización. Después, un documento, una carpeta o una herramienta que llega a la biblioteca sin clasificarse en ninguna parte aparece como **no está en ningún espacio de trabajo** en **Agregar > De la biblioteca: archivos, notas, carpetas, herramientas**, y ninguna reunión ni chat lo usa. Agrégalo a un espacio de trabajo desde esa lista. Lo que agregas desde un espacio de trabajo, o desde Configuración, se clasifica junto con la adición (desde Configuración va al espacio de trabajo predeterminado).
+LasX solo llena General una vez, en la actualización. Después, un documento, una carpeta o una herramienta que llega a la biblioteca sin clasificarse en ninguna parte aparece como **no está en ningún espacio de trabajo** en **Agregar > De la biblioteca: archivos, notas, carpetas, herramientas**, y ninguna reunión ni chat lo usa. Agrégalo a un espacio de trabajo desde esa lista. Lo que agregas desde un espacio de trabajo, o desde Configuración, se clasifica junto con la adición (desde Configuración va al espacio de trabajo predeterminado).
 
 ## Empezar desde otro espacio de trabajo {#start-from-another-workspace}
 
@@ -267,27 +267,27 @@ Los chats de otros espacios de trabajo que usaban material de este dejan de usar
 
 ## Qué pasa cuando actualizas {#what-happens-when-you-upgrade}
 
-NexQ agrega los espacios de trabajo a tus datos existentes, y lo hace con seguridad:
+LasX agrega los espacios de trabajo a tus datos existentes, y lo hace con seguridad:
 
-1. **Primero una copia.** Antes de cambiar tu base de datos por primera vez, NexQ guarda una copia con el nombre `nexq-before-workspaces.db` en la carpeta de datos de la aplicación, junto a `nexq.db` (`%APPDATA%\com.nexq.app\` en Windows). Lo hace solo si tienes reuniones o documentos, y solo una vez. La copia se elimina en el primer inicio pasados 14 días, porque todavía contiene transcripciones que quizá hayas eliminado desde entonces. Si no se puede hacer la copia, NexQ lo escribe en su registro y continúa, ya que la actualización solo agrega cosas.
+1. **Primero una copia.** Antes de cambiar tu base de datos por primera vez, LasX guarda una copia con el nombre `nexq-before-workspaces.db` en la carpeta de datos de la aplicación, junto a `nexq.db` (`%APPDATA%\com.nexq.app\` en Windows). Lo hace solo si tienes reuniones o documentos, y solo una vez. La copia se elimina en el primer inicio pasados 14 días, porque todavía contiene transcripciones que quizá hayas eliminado desde entonces. Si no se puede hacer la copia, LasX lo escribe en su registro y continúa, ya que la actualización solo agrega cosas.
 2. **Todo va a General.** Todas tus reuniones, documentos, carpetas y herramientas están en General, y General es el espacio de trabajo predeterminado. Hasta que crees otro espacio de trabajo, las respuestas funcionan como antes. Una nota en la parte superior lo dice hasta que la descartes: «Tus reuniones y archivos están en General. Los espacios de trabajo nuevos tienen los suyos.»
-3. **La actualización es todo o nada.** Si falla un paso de la actualización de los espacios de trabajo, no se cambia nada. NexQ muestra «Los espacios de trabajo no están disponibles ahora. Todo está en General y NexQ funciona como antes.» y lo intenta de nuevo la próxima vez que se inicia.
+3. **La actualización es todo o nada.** Si falla un paso de la actualización de los espacios de trabajo, no se cambia nada. LasX muestra «Los espacios de trabajo no están disponibles ahora. Todo está en General y LasX funciona como antes.» y lo intenta de nuevo la próxima vez que se inicia.
 4. **Las carpetas se leen una vez que están en un espacio de trabajo.** Una carpeta de General se lee en segundo plano, poco a poco, y nunca durante una reunión.
 
-## Si NexQ no puede abrir tus reuniones {#if-nexq-cant-open-your-meetings}
+## Si LasX no puede abrir tus reuniones {#if-lasx-cant-open-your-meetings}
 
-NexQ nunca crea, actualiza ni sobrescribe una base de datos que no puede usar. En lugar de los espacios de trabajo, el lanzador muestra una pantalla que dice qué falla, que no se eliminó nada y la ruta completa de tu archivo (`nexq.db`). Configuración y el pie siguen funcionando, y no puedes iniciar una reunión desde ella. Los cuatro casos:
+LasX nunca crea, actualiza ni sobrescribe una base de datos que no puede usar. En lugar de los espacios de trabajo, el lanzador muestra una pantalla que dice qué falla, que no se eliminó nada y la ruta completa de tu archivo (`nexq.db`). Configuración y el pie siguen funcionando, y no puedes iniciar una reunión desde ella. Los cuatro casos:
 
 | Título | Qué significa | Qué puedes hacer |
 |-------|---------------|-----------------|
-| **NexQ no pudo abrir tus reuniones** | No se pudo leer el archivo (dañado, cortado, vacío) | **Restaurar una copia**, **Abrir carpeta de datos**, o **Empezar con una base de datos vacía** |
-| **Una versión más reciente de NexQ guardó tus reuniones** | Esta versión es anterior a la que las usó por última vez, así que no las toca | **Instalar la versión más reciente de NexQ**, **Abrir carpeta de datos** |
-| **NexQ no pudo terminar de actualizar tus datos** | No se completó la actualización de tus reuniones a esta versión | **Reintentar** (reinicia NexQ), **Abrir carpeta de datos** |
-| **Tus reuniones están en uso** | Otro NexQ u otro programa está usando el archivo | **Reintentar** cuando hayas cerrado el otro programa, **Abrir carpeta de datos** |
+| **LasX no pudo abrir tus reuniones** | No se pudo leer el archivo (dañado, cortado, vacío) | **Restaurar una copia**, **Abrir carpeta de datos**, o **Empezar con una base de datos vacía** |
+| **Una versión más reciente de LasX guardó tus reuniones** | Esta versión es anterior a la que las usó por última vez, así que no las toca | **Instalar la versión más reciente de LasX**, **Abrir carpeta de datos** |
+| **LasX no pudo terminar de actualizar tus datos** | No se completó la actualización de tus reuniones a esta versión | **Reintentar** (reinicia LasX), **Abrir carpeta de datos** |
+| **Tus reuniones están en uso** | Otro LasX u otro programa está usando el archivo | **Reintentar** cuando hayas cerrado el otro programa, **Abrir carpeta de datos** |
 
-**Copias.** Para un archivo dañado, **Restaurar una copia** enumera las copias que NexQ puede abrir y comprobar, con la fecha, la hora, el número de reuniones y el tamaño. NexQ crea `nexq-before-workspaces.db` en la actualización (se conserva 14 días); una restauración también conserva los archivos que reemplaza, como `nexq.db.damaged-` y un número. Una restauración, y **Empezar con una base de datos vacía** (que pregunta antes), apartan los archivos antiguos con nombres nuevos. Nunca eliminan nada, y NexQ te pide que reinicies después. Si se va la luz a mitad, el siguiente inicio deshace una recuperación que no había apartado todos los archivos antiguos, y deja tu archivo como estaba. Si todos los archivos antiguos ya estaban apartados, termina la recuperación. Ninguna de las dos funciona mientras hay una reunión o una grabación en curso.
+**Copias.** Para un archivo dañado, **Restaurar una copia** enumera las copias que LasX puede abrir y comprobar, con la fecha, la hora, el número de reuniones y el tamaño. LasX crea `nexq-before-workspaces.db` en la actualización (se conserva 14 días); una restauración también conserva los archivos que reemplaza, como `nexq.db.damaged-` y un número. Una restauración, y **Empezar con una base de datos vacía** (que pregunta antes), apartan los archivos antiguos con nombres nuevos. Nunca eliminan nada, y LasX te pide que reinicies después. Si se va la luz a mitad, el siguiente inicio deshace una recuperación que no había apartado todos los archivos antiguos, y deja tu archivo como estaba. Si todos los archivos antiguos ya estaban apartados, termina la recuperación. Ninguna de las dos funciona mientras hay una reunión o una grabación en curso.
 
-**Una comprobación diaria.** Unos dos minutos después de que NexQ se inicia, y después como máximo una vez al día (nunca durante una reunión ni mientras se guarda una grabación), NexQ comprueba si el archivo abierto está dañado, sin cambiarlo. Si encuentra daños, un aviso dice **El archivo de tus reuniones está dañado**, que NexQ sigue funcionando con él y no ha cambiado nada, y dónde están las copias de tus reuniones. Al cerrar el aviso se oculta hasta el siguiente inicio, y vuelve mientras el daño siga ahí.
+**Una comprobación diaria.** Unos dos minutos después de que LasX se inicia, y después como máximo una vez al día (nunca durante una reunión ni mientras se guarda una grabación), LasX comprueba si el archivo abierto está dañado, sin cambiarlo. Si encuentra daños, un aviso dice **El archivo de tus reuniones está dañado**, que LasX sigue funcionando con él y no ha cambiado nada, y dónde están las copias de tus reuniones. Al cerrar el aviso se oculta hasta el siguiente inicio, y vuelve mientras el daño siga ahí.
 
 ## Consejos {#tips}
 
@@ -299,9 +299,9 @@ NexQ nunca crea, actualiza ni sobrescribe una base de datos que no puede usar. E
 ## Siguientes pasos {#next-steps}
 
 - [Chat del espacio de trabajo](workspace-chat.md): haz preguntas sobre las reuniones y los archivos de un espacio de trabajo
-- [Diseño de la ventana de la reunión](meeting-layout.md): organiza los paneles
-- [Puntos a tratar](talking-points.md): notas que lees durante una llamada
+- [Diseño de la ventana de la reunión](../../meeting-layout.md): organiza los paneles
+- [Puntos a tratar](../../talking-points.md): notas que lees durante una llamada
 - [Notas en vivo y el briefing](live-notes-and-brief.md): notas escritas mientras hablas
-- [Memoria](memory.md): datos que conserva el espacio de trabajo
-- [La Biblioteca](library.md): documentos, carpetas y herramientas, y los botones Conocimiento y Herramientas
-- [Usar Context Intelligence](rag-context.md): documentos y la base de conocimiento local
+- [Memoria](../../memory.md): datos que conserva el espacio de trabajo
+- [La Biblioteca](../../library.md): documentos, carpetas y herramientas, y los botones Conocimiento y Herramientas
+- [Usar Context Intelligence](../../rag-context.md): documentos y la base de conocimiento local

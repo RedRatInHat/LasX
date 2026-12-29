@@ -1,10 +1,10 @@
 # LasX meeting controls
 
-LasX is the technical fork RedRatInHat uses to test changes and prepare pull requests for [NexQ](https://github.com/naxhq/NexQ). Features described here can appear in the fork before they reach an upstream release.
+RedRatInHat tests changes together in LasX before proposing individual pull requests upstream.[^source] This guide follows `main`. Check the release notes when using a tagged preview.
 
 [Русский](README.ru.md) · [Provider setup](../user-guide/ai-providers.md#live-agent-modes) · [Keyboard shortcuts](../user-guide/keyboard-shortcuts.md)
 
-This fork adds agent permissions, screen sources, live model controls and optional two-pass GigaAM recognition. Install a [community build](https://github.com/RedRatInHat/LasX/releases) or [build from source](DISTRIBUTION.md). The preview uses the same application data as upstream NexQ. Back up your data before switching. Updates are manual.
+[Download a LasX preview](https://github.com/RedRatInHat/LasX/releases) or [build from source](DISTRIBUTION.md). Preview builds share the original app’s data directory. Back up your data before switching. Updates are manual.
 
 ## 1. Choose what the agent may do
 
@@ -12,9 +12,9 @@ Open the mode button in the meeting header. **Interview** answers from the conve
 
 ![Assistant mode with Ask me and a project folder selector](images/agents.png)
 
-Choose a project directory and a permission level supported by your harness. NexQ remembers the mode, folder and permission per provider. It checks previously selected permissions against the current model. If the combination is unavailable, change it in the agent menu. Microphone activation and approvals for individual commands expire with the meeting.
+Choose a project directory and a permission level supported by your harness. LasX remembers the mode, folder and permission per provider. It checks previously selected permissions against the current model. If the combination is unavailable, change it in the agent menu. Microphone activation and approvals for individual commands expire with the meeting.
 
-For a separate Codex configuration, turn on **Separate CLI profile**, restart NexQ and sign in to that profile if necessary. Its home is the `codex-nexq` directory under NexQ application data. Project instructions still apply. The setting is available only to harnesses that declare profile support.
+For a separate Codex configuration, turn on **Separate CLI profile**, restart LasX and sign in to that profile if necessary. Its home is the `codex-nexq` directory in the shared application data directory. Project instructions still apply. The setting is available only to harnesses that declare profile support.
 
 ## 2. Decide when and what to send
 
@@ -40,9 +40,9 @@ The walkthrough uses a synthetic meeting and example model names. Screen-source 
 
 ## 4. Local speech and Library
 
-Install GigaAM Streaming in NexQ before enabling CUDA. On Windows x64, follow the [CUDA setup](CUDA-STT.ru.md) or run `scripts/setup-gigaam-cuda.ps1` with a dedicated `-Root` and then `-VerifyOnly`. Set `NEXQ_CUDA_STT_HOME` to that root before starting NexQ. For each input choose GigaAM Streaming, Russian, 320 ms and Multilingual v2 for the second pass. Streaming uses GigaAM v4. The second pass refines the completed utterance locally.
+Install GigaAM Streaming in LasX before enabling CUDA. On Windows x64, follow the [CUDA setup](CUDA-STT.ru.md) or run `scripts/setup-gigaam-cuda.ps1` with a dedicated `-Root` and then `-VerifyOnly`. Set `NEXQ_CUDA_STT_HOME` to that root before starting LasX. For each input choose GigaAM Streaming, Russian, 320 ms and Multilingual v2 for the second pass. Streaming uses GigaAM v4. The second pass refines the completed utterance locally.
 
-For a one-time Library import, close all NexQ windows and exit the tray process. Use an isolated workspace with General disabled. Pass its ID or `default` for the default isolated workspace, an absolute root and an explicit list of absolute files.
+For a one-time Library import, close all LasX windows and exit the tray process. Use an isolated workspace with General disabled. Pass its ID or `default` for the default isolated workspace, an absolute root and an explicit list of absolute files.
 
 ```powershell
 $root = Join-Path $HOME "meeting-notes"
@@ -50,4 +50,6 @@ $note = Join-Path $root "queue.md"
 & .\nexq.exe --index-library default $root $note
 ```
 
-NexQ validates the whole list against the resolved root. It never walks the folder. Names must be unique. A matching copy can be reindexed. Resolve a different file with the same name in Library first. The legacy `--index-interview` entry point requires `NEXQ_LIBRARY_ROOT` and uses the default isolated workspace. Select a local embedding provider in settings before indexing if the documents must stay on the device.
+LasX validates the whole list against the resolved root. It never walks the folder. Names must be unique. A matching copy can be reindexed. Resolve a different file with the same name in Library first. The legacy `--index-interview` entry point requires `NEXQ_LIBRARY_ROOT` and uses the default isolated workspace. Select a local embedding provider in settings before indexing if the documents must stay on the device.
+
+[^source]: LasX is based on [NexQ](https://github.com/naxhq/NexQ) by Vahid Alizadeh and contributors. Preview 1 and some screenshots retain the original name. The executable, environment variables and profile paths keep their existing names for compatibility.

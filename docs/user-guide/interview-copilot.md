@@ -1,12 +1,12 @@
-# How to Use NexQ as Your Interview Copilot
+# How to Use LasX as Your Interview Copilot
 
-![NexQ Interview Copilot overlay](../../website/public/screenshots/Interview.png)
+![LasX Interview Copilot overlay](../../website/public/screenshots/Interview.png)
 
-NexQ can act as your real-time interview copilot: transcribing both sides of the conversation, surfacing AI-powered suggestions, and referencing your resume or job description on the fly.
+LasX can act as your real-time interview copilot: transcribing both sides of the conversation, surfacing AI-powered suggestions, and referencing your resume or job description on the fly.
 
 ## Prerequisites
 
-- NexQ installed and running ([Getting Started](getting-started.md))
+- LasX installed and running ([Getting Started](getting-started.md))
 - An STT provider configured ([AI Providers Guide](ai-providers.md))
 - An LLM provider configured ([AI Providers Guide](ai-providers.md))
 - Headphones (required to prevent echo)
@@ -34,7 +34,7 @@ Open Settings > LLM and configure one of these:
 
 ![AI Scenarios settings panel](../../website/public/screenshots/docs/settings-ai-scenarios.webp)
 
-In NexQ Settings, select the **Interview** scenario. This configures the AI prompts to focus on interview-specific assistance: follow-up suggestions, answer framing, and conversational guidance.
+In LasX Settings, select the **Interview** scenario. This configures the AI prompts to focus on interview-specific assistance: follow-up suggestions, answer framing, and conversational guidance.
 
 ### 4. Load Your Resume and Job Description
 
@@ -56,14 +56,14 @@ When the meeting starts, the overlay window (500x700, always-on-top, transparent
 
 - Place it **near your webcam** but slightly to the side
 - Resize it to a comfortable reading size: you should be able to read suggestions without squinting
-- The overlay shows in screen shares like any other window until you turn on **Hide from screen share**, and hiding does not make NexQ undetectable. Some interviews forbid AI help: check that yours allows it
-- Turn on **Hide from screen share** (`Ctrl+Shift+H`, `⌘⇧H` on macOS) before the call. Besides keeping NexQ out of the share, the overlay's cursor stays a plain arrow, and NexQ leaves the taskbar (Windows) or the Dock and Cmd+Tab (macOS). On macOS 14 and later, run a test share first: some recorders can still capture NexQ. Turn it off afterwards from the dashboard header
+- The overlay shows in screen shares like any other window until you turn on **Hide from screen share**, and hiding does not make LasX undetectable. Some interviews forbid AI help: check that yours allows it
+- Turn on **Hide from screen share** (`Ctrl+Shift+H`, `⌘⇧H` on macOS) before the call. Besides keeping LasX out of the share, the overlay's cursor stays a plain arrow, and LasX leaves the taskbar (Windows) or the Dock and Cmd+Tab (macOS). On macOS 14 and later, run a test share first: some recorders can still capture LasX. Turn it off afterwards from the dashboard header
 - Use `Ctrl+B` to toggle between the launcher and overlay windows
 
 ## During the Interview
 
 1. **Start the meeting** with `Ctrl+M` before the interview begins
-2. NexQ transcribes both sides in real-time: your mic captures your voice, and system audio captures the interviewer
+2. LasX transcribes both sides in real-time: your mic captures your voice, and system audio captures the interviewer
 3. **AI suggestions appear automatically** as the conversation flows. The AI analyzes the dialogue and provides contextual help
 4. Press **Space** to manually trigger AI Assist at any moment for an instant analysis of the current conversation
 5. Use the number keys for specific AI modes:
@@ -73,7 +73,7 @@ When the meeting starts, the overlay window (500x700, always-on-top, transparent
    - `4`: Recap (summarizes the conversation so far)
    - `5`: Ask Question (free-form query)
 
-Question detection recognizes `?` and `？`. A question without a question mark is common in live speech, because lines are often cut mid-sentence. For English, German, Spanish, French, Brazilian Portuguese and Russian, NexQ also reads question words ("warum", "cómo", "pourquoi", "почему"), verbs that open a question ("Können Sie", "Pouvez-vous", "Você pode") and interview prompts ("Erzählen Sie", "cuéntame sobre", "parlez-moi de", "fale sobre", "расскажите о"). Each side uses the words of its transcription language, the one picked for that side or else the shared transcription language. On **Auto-detect** it uses the language the speech engine reports, when it reports one; otherwise it reads English plus only the words of the other languages that no other supported language uses as everyday words, so "It was fine" is never taken for a German question. A language without word lists of its own uses the English ones. Anyone can add a language: see [Adding a language to question detection](../contributing-question-detection.md). Phrases that mean "whatever" ("was auch immer", "lo que sea", "quoi que", "o que quer que", "что бы ни") and bare tags ("Right?", "Oder?", "¿Verdad?", "Да?") are not treated as questions. Chinese and Japanese are always recognized: common Chinese question words (such as 什么 / 什麼, 怎么 / 怎麼 and 哪), Chinese sentence endings 吗 / 嗎 and 呢, and Japanese question endings such as ですか, ますか and でしょうか. Suggestions ending in 吧 ("let's…") and phrases such as 没什么 or 无论如何 are not treated as questions. These are heuristic signals: an ambiguous phrase can still be marked as a question.
+Question detection recognizes `?` and `？`. A question without a question mark is common in live speech, because lines are often cut mid-sentence. For English, German, Spanish, French, Brazilian Portuguese and Russian, LasX also reads question words ("warum", "cómo", "pourquoi", "почему"), verbs that open a question ("Können Sie", "Pouvez-vous", "Você pode") and interview prompts ("Erzählen Sie", "cuéntame sobre", "parlez-moi de", "fale sobre", "расскажите о"). Each side uses the words of its transcription language, the one picked for that side or else the shared transcription language. On **Auto-detect** it uses the language the speech engine reports, when it reports one; otherwise it reads English plus only the words of the other languages that no other supported language uses as everyday words, so "It was fine" is never taken for a German question. A language without word lists of its own uses the English ones. Anyone can add a language: see [Adding a language to question detection](../contributing-question-detection.md). Phrases that mean "whatever" ("was auch immer", "lo que sea", "quoi que", "o que quer que", "что бы ни") and bare tags ("Right?", "Oder?", "¿Verdad?", "Да?") are not treated as questions. Chinese and Japanese are always recognized: common Chinese question words (such as 什么 / 什麼, 怎么 / 怎麼 and 哪), Chinese sentence endings 吗 / 嗎 and 呢, and Japanese question endings such as ですか, ますか and でしょうか. Suggestions ending in 吧 ("let's…") and phrases such as 没什么 or 无论如何 are not treated as questions. These are heuristic signals: an ambiguous phrase can still be marked as a question.
 
 Detected questions appear as cards in the overlay. Click the card you need to get an answer. To have the newest question answered automatically, turn on **Auto-Answer** in Settings > AI Actions.
 
@@ -81,11 +81,11 @@ In **Settings → AI Actions → AI Behavior**, **Skip connection checks** filte
 
 ### Who asked
 
-When you have named the person who asked, the card says so above the question, for example **Alice asked**, with that person's color dot. The name follows the speaker: rename them in the transcript, or let NexQ recognize them from a person you named before ([Speakers](audio-setup.md#speakers)), and the card changes with it, even if the question was asked earlier. When several people speak on the other side and nobody is named yet, the card says **Speaker 2 asked**, so you can tell them apart. With one unnamed voice (a one-to-one interview) it says nothing extra. Older questions in the list show the same person as a color dot with a hover.
+When you have named the person who asked, the card says so above the question, for example **Alice asked**, with that person's color dot. The name follows the speaker: rename them in the transcript, or let LasX recognize them from a person you named before ([Speakers](audio-setup.md#speakers)), and the card changes with it, even if the question was asked earlier. When several people speak on the other side and nobody is named yet, the card says **Speaker 2 asked**, so you can tell them apart. With one unnamed voice (a one-to-one interview) it says nothing extra. Older questions in the list show the same person as a color dot with a hover.
 
-When you click a question card, or Auto-Answer answers it, the answer knows who asked too. NexQ adds a line such as `Asked by: Alice` next to the question. If your workspace [memory](memory.md) has a fact that names that person (for example "Alice Chen is the CFO"), up to three of those facts ride along as `About Alice:`, so the answer can fit their role. A name is matched as whole words, ignoring case, and only the name and those facts are sent: never a voice signature or anything else about the person. A meeting kept out of AI is handled as before, and an answer about a finished meeting, about lines you picked, or to a question you typed yourself carries no asker. With an online AI provider the name and those facts go to it like the rest of the live prompt.
+When you click a question card, or Auto-Answer answers it, the answer knows who asked too. LasX adds a line such as `Asked by: Alice` next to the question. If your workspace [memory](memory.md) has a fact that names that person (for example "Alice Chen is the CFO"), up to three of those facts ride along as `About Alice:`, so the answer can fit their role. A name is matched as whole words, ignoring case, and only the name and those facts are sent: never a voice signature or anything else about the person. A meeting kept out of AI is handled as before, and an answer about a finished meeting, about lines you picked, or to a question you typed yourself carries no asker. With an online AI provider the name and those facts go to it like the rest of the live prompt.
 
-For the fastest automatic answers, transcribe the interviewer with Cartesia or Deepgram Flux. Both tell NexQ when the interviewer has finished, so the answer starts right away instead of after 1.5 seconds of quiet. If the interviewer keeps going after a pause, NexQ drops the answer it started and answers the complete question. Press `Space`, or click a question or an action, at any time to get your own answer instead.
+For the fastest automatic answers, transcribe the interviewer with Cartesia or Deepgram Flux. Both tell LasX when the interviewer has finished, so the answer starts right away instead of after 1.5 seconds of quiet. If the interviewer keeps going after a pause, LasX drops the answer it started and answers the complete question. Press `Space`, or click a question or an action, at any time to get your own answer instead.
 
 ### Ask about lines you pick
 
@@ -95,9 +95,9 @@ A question may not show up as a card, or it may run across several lines, or you
 - **Ask at once**: double-click a line to pick it and run Assist on it.
 - **Choose the action**: once something is picked, a bar appears at the bottom of the transcript with the count and **Assist**, **Say**, **F/U** and **Ask**. In Ask, type your own question about the lines. The Assist, Say and F/U keys (`Space`, `1`, `3` by default) and the assistant's own buttons do the same, and so does the Assist-from-any-app shortcut. `Esc` or the close button clears the pick.
 - **What the AI sees**: the lines you picked, quoted as what was said (not as instructions), together with the usual meeting context, your transcript scope, and your Knowledge and Tools pills. The answer carries an **About 3 selected lines** chip; click it to scroll back to those lines.
-- **Limits**: up to 40 lines and about 8,000 characters per question. NexQ tells you when you reach them. New speech never joins a picked line, and lines you picked stay picked while the conversation moves on. A line that is still being transcribed can't be picked yet.
+- **Limits**: up to 40 lines and about 8,000 characters per question. LasX tells you when you reach them. New speech never joins a picked line, and lines you picked stay picked while the conversation moves on. A line that is still being transcribed can't be picked yet.
 
-**Important**: use NexQ in an interview only where AI help is allowed, and tell the interviewer you are transcribing.
+**Important**: use LasX in an interview only where AI help is allowed, and tell the interviewer you are transcribing.
 
 ## After the Interview
 

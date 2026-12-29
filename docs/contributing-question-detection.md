@@ -1,6 +1,6 @@
 # Adding a language to question detection
 
-NexQ finds questions in a live transcript. A question with a question mark is easy. A question without one ("Warum haben Sie sich beworben", "Cuéntame sobre tu último proyecto") is found by reading the words it starts with and the interview prompts it contains. Those words are different in every language, so each language has a **pack**: two plain text files that you can write without touching any Rust code.
+LasX finds questions in a live transcript. A question with a question mark is easy. A question without one ("Warum haben Sie sich beworben", "Cuéntame sobre tu último proyecto") is found by reading the words it starts with and the interview prompts it contains. Those words are different in every language, so each language has a **pack**: two plain text files that you can write without touching any Rust code.
 
 ```
 src-tauri/resources/question-packs/
@@ -53,7 +53,7 @@ n	Wie gesagt, das dauert
 
 ## Auto-detect and `common_words`
 
-When a side is set to Auto-detect and the speech engine has not said which language it hears yet, NexQ does not know which pack to use. It reads English in full plus those entries of the other packs that no other language uses as everyday words. Otherwise "It was fine" would be read as the German question "Was ..." and "Come in" as a French one.
+When a side is set to Auto-detect and the speech engine has not said which language it hears yet, LasX does not know which pack to use. It reads English in full plus those entries of the other packs that no other language uses as everyday words. Otherwise "It was fine" would be read as the German question "Was ..." and "Come in" as a French one.
 
 This set is worked out automatically from the `common_words` of all packs:
 

@@ -1,7 +1,7 @@
 ---
-sourceHash: e3d8a35ef5af
+sourceHash: 9c13832608fe
 sidebarLabel: Arbeitsbereiche
-description: Arbeitsbereiche in NexQ: Meetings, Chats und Dateien pro Job, Kunde oder Kurs getrennt halten, Bibliothek, Standard-Arbeitsbereich, Archivieren und Löschen.
+description: Arbeitsbereiche in LasX: Meetings, Chats und Dateien pro Job, Kunde oder Kurs getrennt halten, Bibliothek, Standard-Arbeitsbereich, Archivieren und Löschen.
 ---
 
 # Arbeitsbereiche {#workspaces}
@@ -10,7 +10,7 @@ Ein Arbeitsbereich ist ein benannter Ort für die Meetings, Chats und Dateien ei
 
 ## Voraussetzungen {#prerequisites}
 
-- NexQ ist installiert und läuft ([Erste Schritte](getting-started.md))
+- LasX ist installiert und läuft ([Erste Schritte](getting-started.md))
 - Sonst nichts. Einen Arbeitsbereich haben Sie schon, er heißt **Allgemein**
 
 ## Der Hauptbildschirm {#the-main-screen}
@@ -19,7 +19,7 @@ Der Launcher öffnet sich mit Ihren Arbeitsbereichen. Er hat drei Teile:
 
 - **Die Liste links.** Ihre Arbeitsbereiche, dann die Meetings des geöffneten, mit einem Suchfeld, das **Hier** oder **Überall** sucht. Jeder Arbeitsbereich hat ein kleines Wellenform-Symbol in seiner eigenen Farbe, sodass Sie sie auf einen Blick unterscheiden können.
 - **Die Mitte.** Der Name des geöffneten Arbeitsbereichs, ein Balken für jedes seiner Meetings (höher heißt ein längeres Meeting; klicken Sie auf einen Balken, um es zu öffnen; die 60 neuesten sind einzelne Balken, ältere werden pro Monat zu einem Balken zusammengefasst, benannt etwa „12 frühere Meetings“), die Schaltfläche **Meeting starten** und der [Chat im Arbeitsbereich](workspace-chat.md).
-- **Die Bibliothek rechts.** Die Dokumente, Ordner und Werkzeuge, die dieser Arbeitsbereich nutzt, seine Anweisungen, seine [Gesprächspunkte](talking-points.md) und sein Gedächtnis.
+- **Die Bibliothek rechts.** Die Dokumente, Ordner und Werkzeuge, die dieser Arbeitsbereich nutzt, seine Anweisungen, seine [Gesprächspunkte](../../talking-points.md) und sein Gedächtnis.
 
 Wie viel Sie sehen, hängt von der Breite des Fensters ab:
 
@@ -35,7 +35,7 @@ Der Launcher öffnet sich mit 1180 mal 740 Pixeln oder mit 92 Prozent Ihres Bild
 
 Klicken Sie auf ein früheres Meeting oder setzen Sie den Fokus auf seine Zeile und drücken Sie `Enter`. Das Meeting öffnet sich neben der Liste, und seine Zeile ist hervorgehoben. Die Bibliothek ist ausgeblendet, während Sie lesen. Wählen Sie eine andere Zeile, um das Meeting zu wechseln, oder kehren Sie mit dem Zurück-Pfeil in der Kopfzeile des Meetings zum Arbeitsbereich zurück. In Fenstern, die schmaler als 820 px sind, holen Sie die Liste mit der Meetings-Schaltfläche links hervor.
 
-Wenn Sie die Größe des Fensters ändern oder den Trenner ziehen, behält NexQ die ausgewählte Transkriptzeile oder den aktuellen Suchtreffer nach Möglichkeit an Ort und Stelle. Ohne Auswahl nimmt es eine Zeile nahe der Mitte des sichtbaren Transkripts.
+Wenn Sie die Größe des Fensters ändern oder den Trenner ziehen, behält LasX die ausgewählte Transkriptzeile oder den aktuellen Suchtreffer nach Möglichkeit an Ort und Stelle. Ohne Auswahl nimmt es eine Zeile nahe der Mitte des sichtbaren Transkripts.
 
 ## Allgemein {#general}
 
@@ -111,7 +111,7 @@ Um den Standard zu ändern, wählen Sie bei einem anderen Arbeitsbereich **Als S
 
 ## Meetings in keinem Arbeitsbereich {#meetings-in-no-workspace}
 
-**Ein Arbeitsbereich, den es nicht mehr gibt.** Wurde der Arbeitsbereich, in dem ein Meeting starten soll, archiviert, gelöscht oder lässt sich nicht lesen, legt NexQ das Meeting nicht woanders ab, denn das würde Material nutzen, das Sie nicht gewählt haben. Das Meeting startet **in keinem Arbeitsbereich abgelegt** und nutzt kein Material von irgendjemandem. Ein Hinweis sagt das, und die Schaltfläche für den Arbeitsbereich im Meeting-Fenster zeigt **Kein Arbeitsbereich**. Wählen Sie über diese Schaltfläche einen aus, um es abzulegen. Bis dahin kann es auch keine anderen Arbeitsbereiche mitnutzen.
+**Ein Arbeitsbereich, den es nicht mehr gibt.** Wurde der Arbeitsbereich, in dem ein Meeting starten soll, archiviert, gelöscht oder lässt sich nicht lesen, legt LasX das Meeting nicht woanders ab, denn das würde Material nutzen, das Sie nicht gewählt haben. Das Meeting startet **in keinem Arbeitsbereich abgelegt** und nutzt kein Material von irgendjemandem. Ein Hinweis sagt das, und die Schaltfläche für den Arbeitsbereich im Meeting-Fenster zeigt **Kein Arbeitsbereich**. Wählen Sie über diese Schaltfläche einen aus, um es abzulegen. Bis dahin kann es auch keine anderen Arbeitsbereiche mitnutzen.
 
 **Nicht abgelegt.** Meetings in keinem Arbeitsbereich werden unter **Nicht abgelegt** gesammelt: eine Zeile in der Liste links (mit ihrer Anzahl) und eine Zeile auf der Seite **Alle Arbeitsbereiche**. Beide erscheinen nur, wenn es mindestens eines gibt. Die Seite listet sie auf, die neuesten zuerst, mit einem Suchfeld, sobald es mehr als fünf sind. **Ablegen in…** bei einem Meeting verschiebt es in einen Arbeitsbereich, den Sie wählen, und **Alle ablegen in…** verschiebt alle in einen Arbeitsbereich. Das Ablegen ist der Normalfall und folgt daher [den Regeln für das Verschieben eines Meetings](#move-a-meeting).
 
@@ -121,13 +121,13 @@ Der Bereich **Bibliothek** listet auf, was die KI in diesem Arbeitsbereich nutze
 
 ### Dokumente hinzufügen {#add-documents}
 
-Klicken Sie oben in der Bibliothek auf **Hinzufügen** oder nutzen Sie **Dateien auswählen** unter der Liste. Sie können auch Dateien auf dem Fenster ablegen. NexQ liest PDF-, Text-, Markdown-, Word- und Excel-Dateien (`.xlsx`). Eine Datei, die Sie hier hinzufügen, gehört zu diesem Arbeitsbereich. **Text als Notiz einfügen** speichert das, was Sie einfügen, als Markdown-Dokument.
+Klicken Sie oben in der Bibliothek auf **Hinzufügen** oder nutzen Sie **Dateien auswählen** unter der Liste. Sie können auch Dateien auf dem Fenster ablegen. LasX liest PDF-, Text-, Markdown-, Word- und Excel-Dateien (`.xlsx`). Eine Datei, die Sie hier hinzufügen, gehört zu diesem Arbeitsbereich. **Text als Notiz einfügen** speichert das, was Sie einfügen, als Markdown-Dokument.
 
-Nutzen Sie die lokale Wissensdatenbank (siehe [Context Intelligence nutzen](rag-context.md)), werden neue Dokumente dafür automatisch indexiert.
+Nutzen Sie die lokale Wissensdatenbank (siehe [Context Intelligence nutzen](../../rag-context.md)), werden neue Dokumente dafür automatisch indexiert.
 
 ### Einen Ordner hinzufügen {#add-a-folder}
 
-Wählen Sie **Hinzufügen > Ordner** und einen Ordner, zum Beispiel einen Notiz-Vault. Die KI liest ihn, ändert ihn aber nie. Ein Ordner in der Bibliothek wird genutzt: NexQ liest ihn und hält ihn selbst auf dem neuesten Stand (siehe [Ordner](#folder-text-search)). Nehmen Sie ihn aus der Bibliothek, um ihn nicht mehr zu nutzen.
+Wählen Sie **Hinzufügen > Ordner** und einen Ordner, zum Beispiel einen Notiz-Vault. Die KI liest ihn, ändert ihn aber nie. Ein Ordner in der Bibliothek wird genutzt: LasX liest ihn und hält ihn selbst auf dem neuesten Stand (siehe [Ordner](#folder-text-search)). Nehmen Sie ihn aus der Bibliothek, um ihn nicht mehr zu nutzen.
 
 ### Ein Werkzeug (MCP-Server) hinzufügen {#add-a-tool-mcp-server}
 
@@ -149,19 +149,19 @@ Der Zustand in einer Zeile ist einer der folgenden:
 
 | Was Sie sehen | Was es bedeutet |
 |--------------|---------------|
-| **Bereit**, mit einer Tokenzahl | Ein Dokument, das NexQ gelesen hat |
-| **Der Text wird gelesen** oder **Wird indiziert** | NexQ arbeitet noch daran |
-| **Indiziert · 638 Dateien** | Ein Ordner, den NexQ gelesen hat, mit der Zahl der Dateien |
-| **Wird indiziert: 120 von 638** | NexQ liest den Ordner gerade |
-| **Gerade aktualisiert** | Eine Datei im Ordner hat sich geändert, und NexQ hat sie erneut gelesen |
+| **Bereit**, mit einer Tokenzahl | Ein Dokument, das LasX gelesen hat |
+| **Der Text wird gelesen** oder **Wird indiziert** | LasX arbeitet noch daran |
+| **Indiziert · 638 Dateien** | Ein Ordner, den LasX gelesen hat, mit der Zahl der Dateien |
+| **Wird indiziert: 120 von 638** | LasX liest den Ordner gerade |
+| **Gerade aktualisiert** | Eine Datei im Ordner hat sich geändert, und LasX hat sie erneut gelesen |
 | **Fehlt** | Die Datei oder der Ordner wurde verschoben oder gelöscht. Klicken Sie auf **Entfernen** oder legen Sie ihn zurück |
 | **In den Einstellungen deaktiviert** | Sie haben es in Einstellungen > Persönliche Quellen ausgeschaltet |
 
 ### Textsuche in Ordnern {#folder-text-search}
 
-Jeder Ordner in der Bibliothek eines Arbeitsbereichs wird genutzt. Es gibt keinen Schalter zum Einschalten. NexQ liest die Dateien darin, sodass der Chat im Arbeitsbereich, das [Briefing](live-notes-and-brief.md) und der Meeting-Assistent Passagen darin finden können. Bei einem API-Anbieter gehen die Passagen, die zu einer Frage passen, an diesen Anbieter. Um einen Ordner nicht mehr zu nutzen, entfernen Sie ihn aus der Bibliothek.
+Jeder Ordner in der Bibliothek eines Arbeitsbereichs wird genutzt. Es gibt keinen Schalter zum Einschalten. LasX liest die Dateien darin, sodass der Chat im Arbeitsbereich, das [Briefing](live-notes-and-brief.md) und der Meeting-Assistent Passagen darin finden können. Bei einem API-Anbieter gehen die Passagen, die zu einer Frage passen, an diesen Anbieter. Um einen Ordner nicht mehr zu nutzen, entfernen Sie ihn aus der Bibliothek.
 
-NexQ liest `.md`-, `.txt`-, `.pdf`-, `.docx`- und `.xlsx`-Dateien und überspringt:
+LasX liest `.md`-, `.txt`-, `.pdf`-, `.docx`- und `.xlsx`-Dateien und überspringt:
 
 - Versteckte und Systemordner sowie `node_modules`
 - Dateien, die nach geheimen Zugangsdaten aussehen: Namen, die mit `.env` oder `id_` beginnen, auf `.pem`, `.key` oder Ähnliches enden oder `credential`, `secret`, `token` oder `password` enthalten
@@ -170,7 +170,7 @@ NexQ liest `.md`-, `.txt`-, `.pdf`-, `.docx`- und `.xlsx`-Dateien und übersprin
 
 Übersprungene Dateien werden aufgelistet. Ein Ordner mit übersprungenen Dateien zeigt in seiner Zeile **N Dateien übersprungen**. Klicken Sie darauf, um **Übersprungen in (Ordner)** zu öffnen, mit dem Pfad jeder Datei und dem Grund (zu groß, ein Name, der nach geheimen Zugangsdaten aussieht, versteckt, über dem Limit). Nichts wird geändert oder entfernt. Übersprungene Dateien, die keinem Ordner zugeordnet werden können, stehen unter der Bibliothek als **N Dateien übersprungen**.
 
-NexQ überwacht jeden Ordner in der Bibliothek: Eine Datei, die Sie hinzufügen, bearbeiten, umbenennen oder löschen, wird ein paar Sekunden nach der letzten Änderung erneut gelesen. Alle 30 Minuten prüft es außerdem einmal alles, falls eine Änderung verpasst wurde (zum Beispiel bei einem Netzlaufwerk). Sieht etwas falsch aus, öffnen Sie das Menü **...** der Ordnerzeile und wählen **Jetzt neu indizieren**. Das Indizieren wartet, solange ein Meeting läuft.
+LasX überwacht jeden Ordner in der Bibliothek: Eine Datei, die Sie hinzufügen, bearbeiten, umbenennen oder löschen, wird ein paar Sekunden nach der letzten Änderung erneut gelesen. Alle 30 Minuten prüft es außerdem einmal alles, falls eine Änderung verpasst wurde (zum Beispiel bei einem Netzlaufwerk). Sieht etwas falsch aus, öffnen Sie das Menü **...** der Ordnerzeile und wählen **Jetzt neu indizieren**. Das Indizieren wartet, solange ein Meeting läuft.
 
 Während der Index aufgebaut wird, sagt die Bibliothek **Indizierung läuft noch: 312 von 540**, und das Chatfeld und die Kontextschätzung sagen, dass Ergebnisse Dateien auslassen können, die noch nicht indiziert sind.
 
@@ -178,13 +178,13 @@ Mit einem Abonnement (Claude, Codex oder Antigravity) oder OpenCode (Beta) könn
 
 ### Zusammenfassungen und Auszüge {#summaries-and-extracts}
 
-Ein Meeting hat eine Zusammenfassung: die, die Sie oder NexQ auf seiner Registerkarte **Zusammenfassung** geschrieben haben. Der Chat liest sie zuerst, wenn er über viele Meetings hinweg sucht. Ein Meeting ohne Zusammenfassung sendet stattdessen einen kurzen **Auszug**: seinen Titel, sein Datum, Schlüsselbegriffe und einige Zeilen seines Transkripts, auf Ihrem PC ohne KI-Aufruf erstellt.
+Ein Meeting hat eine Zusammenfassung: die, die Sie oder LasX auf seiner Registerkarte **Zusammenfassung** geschrieben haben. Der Chat liest sie zuerst, wenn er über viele Meetings hinweg sucht. Ein Meeting ohne Zusammenfassung sendet stattdessen einen kurzen **Auszug**: seinen Titel, sein Datum, Schlüsselbegriffe und einige Zeilen seines Transkripts, auf Ihrem PC ohne KI-Aufruf erstellt.
 
-NexQ schreibt keine separaten „Rückblicke“ mehr im Hintergrund. Standardmäßig schreibt es die normale Zusammenfassung selbst, wenn ein Meeting endet (**Nach jedem Meeting eine Zusammenfassung schreiben** unter **Einstellungen > Allgemein**, standardmäßig an; siehe [Konfiguration](configuration.md#write-a-summary-after-each-meeting)). Dabei sendet es das Transkript an Ihr KI-Modell, deshalb tut es das nie für ein Meeting, das von der KI ausgenommen ist, oder für ein sehr kurzes. Schlägt es fehl, zeigt die Registerkarte Zusammenfassung des Meetings den Fehler mit **Erneut versuchen**. Nichts wiederholt sich von selbst.
+LasX schreibt keine separaten „Rückblicke“ mehr im Hintergrund. Standardmäßig schreibt es die normale Zusammenfassung selbst, wenn ein Meeting endet (**Nach jedem Meeting eine Zusammenfassung schreiben** unter **Einstellungen > Allgemein**, standardmäßig an; siehe [Konfiguration](../../configuration.md#write-a-summary-after-each-meeting)). Dabei sendet es das Transkript an Ihr KI-Modell, deshalb tut es das nie für ein Meeting, das von der KI ausgenommen ist, oder für ein sehr kurzes. Schlägt es fehl, zeigt die Registerkarte Zusammenfassung des Meetings den Fehler mit **Erneut versuchen**. Nichts wiederholt sich von selbst.
 
 Ältere Meetings werden nicht gesammelt zusammengefasst. Um die Zusammenfassung eines Meetings zu schreiben, klicken Sie es in einer Liste mit der rechten Maustaste an und wählen **Zusammenfassen**, oder öffnen Sie es und nutzen die Registerkarte Zusammenfassung.
 
-Haben Sie in einer früheren Version **Rückblicke mit KI vorbereiten** genutzt, werden diese Rückblicke beim Start von NexQ entfernt. Ihre eigenen Zusammenfassungen bleiben unberührt, und die Einstellung ist weg.
+Haben Sie in einer früheren Version **Rückblicke mit KI vorbereiten** genutzt, werden diese Rückblicke beim Start von LasX entfernt. Ihre eigenen Zusammenfassungen bleiben unberührt, und die Einstellung ist weg.
 
 ### Die Schaltflächen der Wissensdatenbank {#the-knowledge-base-buttons}
 
@@ -212,11 +212,11 @@ Ein Chat im Arbeitsbereich nutzt seinen eigenen Arbeitsbereich und, wenn **Allge
 - Kann keinen anderen Arbeitsbereich ausleihen
 - Kann von keinem anderen Arbeitsbereich ausgeliehen werden
 
-NexQ erklärt, warum, wenn Sie es versuchen. Wird ein Arbeitsbereich getrennt gehalten, enden alle Ausleihen, an denen er beteiligt ist.
+LasX erklärt, warum, wenn Sie es versuchen. Wird ein Arbeitsbereich getrennt gehalten, enden alle Ausleihen, an denen er beteiligt ist.
 
 ### Während eines Meetings ändern {#changing-it-during-a-meeting}
 
-Das Meeting-Fenster hat in seiner Kopfzeile eine Schaltfläche für den Arbeitsbereich. Ihr Menü hat Einträge **Ablegen in ...** (der Ablageort) und Schalter **Auch verwenden ...**. Die Änderung gilt ab der nächsten Antwort, und NexQ sagt das: Was schon gesagt wurde, bleibt im Gespräch. Eine Sitzung des Claude-Abonnements kann im Hintergrund neu starten, um die Änderung zu übernehmen. Nimmt eine Änderung Material weg, geht auch das, was für dieses Meeting daraus erstellt wurde: sein Briefing, seine eigenen Versionen der Gesprächspunkte und deren Häkchen.
+Das Meeting-Fenster hat in seiner Kopfzeile eine Schaltfläche für den Arbeitsbereich. Ihr Menü hat Einträge **Ablegen in ...** (der Ablageort) und Schalter **Auch verwenden ...**. Die Änderung gilt ab der nächsten Antwort, und LasX sagt das: Was schon gesagt wurde, bleibt im Gespräch. Eine Sitzung des Claude-Abonnements kann im Hintergrund neu starten, um die Änderung zu übernehmen. Nimmt eine Änderung Material weg, geht auch das, was für dieses Meeting daraus erstellt wurde: sein Briefing, seine eigenen Versionen der Gesprächspunkte und deren Häkchen.
 
 ## Ein Meeting verschieben {#move-a-meeting}
 
@@ -230,7 +230,7 @@ Verlässt ein Meeting einen Arbeitsbereich, vergisst dieser, was er daraus geler
 
 ## Dateien, Ordner und Werkzeuge in keinem Arbeitsbereich {#files-folders-and-tools-in-no-workspace}
 
-NexQ füllt Allgemein nur einmal, beim Upgrade. Danach wird ein Dokument, Ordner oder Werkzeug, das in die Bibliothek gelangt, ohne irgendwo abgelegt zu sein, unter **Hinzufügen > Aus der Bibliothek: Dateien, Notizen, Ordner, Werkzeuge** als **in keinem Arbeitsbereich** aufgeführt, und kein Meeting oder Chat nutzt es. Fügen Sie es aus dieser Liste einem Arbeitsbereich hinzu. Was Sie aus einem Arbeitsbereich oder aus den Einstellungen hinzufügen, wird zusammen mit dem Hinzufügen abgelegt (aus den Einstellungen im Standard-Arbeitsbereich).
+LasX füllt Allgemein nur einmal, beim Upgrade. Danach wird ein Dokument, Ordner oder Werkzeug, das in die Bibliothek gelangt, ohne irgendwo abgelegt zu sein, unter **Hinzufügen > Aus der Bibliothek: Dateien, Notizen, Ordner, Werkzeuge** als **in keinem Arbeitsbereich** aufgeführt, und kein Meeting oder Chat nutzt es. Fügen Sie es aus dieser Liste einem Arbeitsbereich hinzu. Was Sie aus einem Arbeitsbereich oder aus den Einstellungen hinzufügen, wird zusammen mit dem Hinzufügen abgelegt (aus den Einstellungen im Standard-Arbeitsbereich).
 
 ## Mit einem anderen Arbeitsbereich beginnen {#start-from-another-workspace}
 
@@ -267,27 +267,27 @@ Chats anderer Arbeitsbereiche, die Material dieses Arbeitsbereichs genutzt haben
 
 ## Was beim Upgrade geschieht {#what-happens-when-you-upgrade}
 
-NexQ fügt Ihren vorhandenen Daten Arbeitsbereiche hinzu, und zwar auf sichere Weise:
+LasX fügt Ihren vorhandenen Daten Arbeitsbereiche hinzu, und zwar auf sichere Weise:
 
-1. **Zuerst eine Kopie.** Bevor NexQ Ihre Datenbank zum ersten Mal ändert, speichert es eine Kopie als `nexq-before-workspaces.db` im Ordner mit den App-Daten, neben `nexq.db` (unter Windows `%APPDATA%\com.nexq.app\`). Das geschieht nur, wenn Sie Meetings oder Dokumente haben, und nur einmal. Die Kopie wird beim ersten Start nach 14 Tagen gelöscht, weil sie noch Transkripte enthält, die Sie seither vielleicht gelöscht haben. Lässt sich die Kopie nicht erstellen, schreibt NexQ das in sein Protokoll und macht weiter, da das Upgrade nur Dinge hinzufügt.
+1. **Zuerst eine Kopie.** Bevor LasX Ihre Datenbank zum ersten Mal ändert, speichert es eine Kopie als `nexq-before-workspaces.db` im Ordner mit den App-Daten, neben `nexq.db` (unter Windows `%APPDATA%\com.nexq.app\`). Das geschieht nur, wenn Sie Meetings oder Dokumente haben, und nur einmal. Die Kopie wird beim ersten Start nach 14 Tagen gelöscht, weil sie noch Transkripte enthält, die Sie seither vielleicht gelöscht haben. Lässt sich die Kopie nicht erstellen, schreibt LasX das in sein Protokoll und macht weiter, da das Upgrade nur Dinge hinzufügt.
 2. **Alles kommt nach Allgemein.** Alle Ihre Meetings, Dokumente, Ordner und Werkzeuge sind in Allgemein, und Allgemein ist der Standard-Arbeitsbereich. Bis Sie einen weiteren Arbeitsbereich anlegen, funktionieren Antworten wie zuvor. Ein Hinweis oben sagt das, bis Sie ihn ausblenden: „Ihre Meetings und Dateien sind in Allgemein. Neue Arbeitsbereiche behalten ihre eigenen.“
-3. **Das Upgrade gelingt ganz oder gar nicht.** Schlägt ein Schritt des Upgrades auf Arbeitsbereiche fehl, wird nichts geändert. NexQ zeigt „Arbeitsbereiche sind gerade nicht verfügbar. Alles ist in Allgemein, und NexQ funktioniert wie zuvor.“ und versucht es beim nächsten Start erneut.
+3. **Das Upgrade gelingt ganz oder gar nicht.** Schlägt ein Schritt des Upgrades auf Arbeitsbereiche fehl, wird nichts geändert. LasX zeigt „Arbeitsbereiche sind gerade nicht verfügbar. Alles ist in Allgemein, und LasX funktioniert wie zuvor.“ und versucht es beim nächsten Start erneut.
 4. **Ordner werden gelesen, sobald sie in einem Arbeitsbereich sind.** Ein Ordner in Allgemein wird im Hintergrund gelesen, ein wenig auf einmal und nie während eines Meetings.
 
-## Wenn NexQ Ihre Meetings nicht öffnen kann {#if-nexq-cant-open-your-meetings}
+## Wenn LasX Ihre Meetings nicht öffnen kann {#if-lasx-cant-open-your-meetings}
 
-NexQ erstellt, aktualisiert oder überschreibt nie eine Datenbank, die es nicht nutzen kann. Statt der Arbeitsbereiche zeigt der Launcher einen Bildschirm, der sagt, was nicht stimmt, dass nichts gelöscht wurde, und den vollständigen Pfad Ihrer Datei (`nexq.db`). Die Einstellungen und die Fußzeile funktionieren weiterhin, und von dort aus können Sie kein Meeting starten. Die vier Fälle:
+LasX erstellt, aktualisiert oder überschreibt nie eine Datenbank, die es nicht nutzen kann. Statt der Arbeitsbereiche zeigt der Launcher einen Bildschirm, der sagt, was nicht stimmt, dass nichts gelöscht wurde, und den vollständigen Pfad Ihrer Datei (`nexq.db`). Die Einstellungen und die Fußzeile funktionieren weiterhin, und von dort aus können Sie kein Meeting starten. Die vier Fälle:
 
 | Titel | Was es bedeutet | Was Sie tun können |
 |-------|---------------|-----------------|
-| **NexQ konnte Ihre Meetings nicht öffnen** | Die Datei konnte nicht gelesen werden (beschädigt, abgeschnitten, leer) | **Eine Kopie wiederherstellen**, **Datenordner öffnen** oder **Mit einer leeren Datenbank beginnen** |
-| **Ihre Meetings wurden von einem neueren NexQ gespeichert** | Diese Version ist älter als die, die sie zuletzt genutzt hat, und lässt sie daher unberührt | **Das neuere NexQ installieren**, **Datenordner öffnen** |
-| **NexQ konnte das Aktualisieren Ihrer Daten nicht abschließen** | Das Aktualisieren Ihrer Meetings auf diese Version wurde nicht abgeschlossen | **Erneut versuchen** (startet NexQ neu), **Datenordner öffnen** |
-| **Ihre Meetings sind in Verwendung** | Ein anderes NexQ oder Programm nutzt die Datei | **Erneut versuchen**, sobald Sie das andere Programm geschlossen haben, **Datenordner öffnen** |
+| **LasX konnte Ihre Meetings nicht öffnen** | Die Datei konnte nicht gelesen werden (beschädigt, abgeschnitten, leer) | **Eine Kopie wiederherstellen**, **Datenordner öffnen** oder **Mit einer leeren Datenbank beginnen** |
+| **Ihre Meetings wurden von einem neueren LasX gespeichert** | Diese Version ist älter als die, die sie zuletzt genutzt hat, und lässt sie daher unberührt | **Das neuere LasX installieren**, **Datenordner öffnen** |
+| **LasX konnte das Aktualisieren Ihrer Daten nicht abschließen** | Das Aktualisieren Ihrer Meetings auf diese Version wurde nicht abgeschlossen | **Erneut versuchen** (startet LasX neu), **Datenordner öffnen** |
+| **Ihre Meetings sind in Verwendung** | Ein anderes LasX oder Programm nutzt die Datei | **Erneut versuchen**, sobald Sie das andere Programm geschlossen haben, **Datenordner öffnen** |
 
-**Kopien.** Bei einer beschädigten Datei listet **Eine Kopie wiederherstellen** die Kopien auf, die NexQ öffnen und prüfen kann, mit Datum, Uhrzeit, Zahl der Meetings und Größe. NexQ erstellt `nexq-before-workspaces.db` beim Upgrade (14 Tage aufbewahrt); eine Wiederherstellung behält auch die Dateien, die sie ersetzt, als `nexq.db.damaged-` und eine Zahl. Eine Wiederherstellung und **Mit einer leeren Datenbank beginnen** (das vorher fragt) legen die alten Dateien unter neuen Namen beiseite. Sie löschen nie etwas, und NexQ bittet Sie danach, neu zu starten. Fällt mittendrin der Strom aus, macht der nächste Start eine Wiederherstellung rückgängig, die nicht alle alten Dateien beiseitegelegt hatte, und lässt Ihre Datei, wie sie war. Waren schon alle alten Dateien beiseitegelegt, schließt er die Wiederherstellung ab. Beides funktioniert nicht, während ein Meeting oder eine Aufnahme läuft.
+**Kopien.** Bei einer beschädigten Datei listet **Eine Kopie wiederherstellen** die Kopien auf, die LasX öffnen und prüfen kann, mit Datum, Uhrzeit, Zahl der Meetings und Größe. LasX erstellt `nexq-before-workspaces.db` beim Upgrade (14 Tage aufbewahrt); eine Wiederherstellung behält auch die Dateien, die sie ersetzt, als `nexq.db.damaged-` und eine Zahl. Eine Wiederherstellung und **Mit einer leeren Datenbank beginnen** (das vorher fragt) legen die alten Dateien unter neuen Namen beiseite. Sie löschen nie etwas, und LasX bittet Sie danach, neu zu starten. Fällt mittendrin der Strom aus, macht der nächste Start eine Wiederherstellung rückgängig, die nicht alle alten Dateien beiseitegelegt hatte, und lässt Ihre Datei, wie sie war. Waren schon alle alten Dateien beiseitegelegt, schließt er die Wiederherstellung ab. Beides funktioniert nicht, während ein Meeting oder eine Aufnahme läuft.
 
-**Eine tägliche Prüfung.** Etwa zwei Minuten nach dem Start von NexQ und danach höchstens einmal am Tag (nie während eines Meetings oder während eine Aufnahme gespeichert wird) prüft NexQ die geöffnete Datei auf Schäden, ohne sie zu ändern. Findet es welche, sagt ein Hinweis **Ihre Meeting-Datei ist teilweise beschädigt**, dass NexQ damit weiterarbeitet und nichts geändert hat, und wo die Kopien Ihrer Meetings liegen. Das Schließen des Hinweises verbirgt ihn bis zum nächsten Start, und er kehrt zurück, solange der Schaden besteht.
+**Eine tägliche Prüfung.** Etwa zwei Minuten nach dem Start von LasX und danach höchstens einmal am Tag (nie während eines Meetings oder während eine Aufnahme gespeichert wird) prüft LasX die geöffnete Datei auf Schäden, ohne sie zu ändern. Findet es welche, sagt ein Hinweis **Ihre Meeting-Datei ist teilweise beschädigt**, dass LasX damit weiterarbeitet und nichts geändert hat, und wo die Kopien Ihrer Meetings liegen. Das Schließen des Hinweises verbirgt ihn bis zum nächsten Start, und er kehrt zurück, solange der Schaden besteht.
 
 ## Tipps {#tips}
 
@@ -299,9 +299,9 @@ NexQ erstellt, aktualisiert oder überschreibt nie eine Datenbank, die es nicht 
 ## Nächste Schritte {#next-steps}
 
 - [Chat im Arbeitsbereich](workspace-chat.md): Fragen über die Meetings und Dateien eines Arbeitsbereichs stellen
-- [Layout des Meeting-Fensters](meeting-layout.md): die Bereiche anordnen
-- [Gesprächspunkte](talking-points.md): Notizen, die Sie im Gespräch lesen
+- [Layout des Meeting-Fensters](../../meeting-layout.md): die Bereiche anordnen
+- [Gesprächspunkte](../../talking-points.md): Notizen, die Sie im Gespräch lesen
 - [Live-Notizen und das Briefing](live-notes-and-brief.md): Notizen, die geschrieben werden, während Sie sprechen
-- [Gedächtnis](memory.md): Fakten, die der Arbeitsbereich behält
-- [Die Bibliothek](library.md): Dokumente, Ordner und Werkzeuge sowie die Schaltflächen Wissen und Werkzeuge
-- [Context Intelligence nutzen](rag-context.md): Dokumente und die lokale Wissensdatenbank
+- [Gedächtnis](../../memory.md): Fakten, die der Arbeitsbereich behält
+- [Die Bibliothek](../../library.md): Dokumente, Ordner und Werkzeuge sowie die Schaltflächen Wissen und Werkzeuge
+- [Context Intelligence nutzen](../../rag-context.md): Dokumente und die lokale Wissensdatenbank

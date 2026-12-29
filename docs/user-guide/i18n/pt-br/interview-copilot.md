@@ -1,18 +1,18 @@
 ---
 sourceHash: d3b1e3973a63
 sidebarLabel: Copiloto de entrevistas
-description: Use o NexQ como copiloto em entrevistas de emprego: transcrição ao vivo, sugestões de IA com o seu currículo, sobreposição discreta e dicas para a chamada.
+description: Use o LasX como copiloto em entrevistas de emprego: transcrição ao vivo, sugestões de IA com o seu currículo, sobreposição discreta e dicas para a chamada.
 ---
 
-# Como usar o NexQ como seu copiloto de entrevistas {#how-to-use-nexq-as-your-interview-copilot}
+# Como usar o LasX como seu copiloto de entrevistas {#how-to-use-lasx-as-your-interview-copilot}
 
-![Sobreposição do copiloto de entrevistas do NexQ](../../website/public/screenshots/Interview.png)
+![Sobreposição do copiloto de entrevistas do LasX](../../../../website/public/screenshots/Interview.png)
 
-O NexQ pode atuar como o seu copiloto de entrevistas em tempo real: transcreve os dois lados da conversa, mostra sugestões da IA e consulta o seu currículo ou a descrição da vaga na hora.
+O LasX pode atuar como o seu copiloto de entrevistas em tempo real: transcreve os dois lados da conversa, mostra sugestões da IA e consulta o seu currículo ou a descrição da vaga na hora.
 
 ## Pré-requisitos {#prerequisites}
 
-- O NexQ instalado e em execução ([Primeiros passos](getting-started.md))
+- O LasX instalado e em execução ([Primeiros passos](getting-started.md))
 - Um provedor de STT configurado ([Guia de provedores de IA](ai-providers.md))
 - Um provedor de LLM configurado ([Guia de provedores de IA](ai-providers.md))
 - Fones de ouvido (necessários para evitar eco)
@@ -38,9 +38,9 @@ Abra as Configurações > Provedores de LLM e configure um destes:
 
 ### 3. Selecione o cenário de entrevista {#3-select-the-interview-scenario}
 
-![Painel de configurações dos cenários de IA](../../website/public/screenshots/docs/settings-ai-scenarios.webp)
+![Painel de configurações dos cenários de IA](../../../../website/public/screenshots/docs/settings-ai-scenarios.webp)
 
-Nas Configurações do NexQ, selecione o cenário **Entrevista**. Isso configura os prompts da IA para o foco em ajuda de entrevista: sugestões de acompanhamento, formas de estruturar respostas e orientação na conversa.
+Nas Configurações do LasX, selecione o cenário **Entrevista**. Isso configura os prompts da IA para o foco em ajuda de entrevista: sugestões de acompanhamento, formas de estruturar respostas e orientação na conversa.
 
 ### 4. Carregue o seu currículo e a descrição da vaga {#4-load-your-resume-and-job-description}
 
@@ -52,9 +52,9 @@ Use a Context Intelligence (RAG) para dar à IA informações sobre você e sobr
 4. Espere a indexação terminar (o progresso aparece na Biblioteca)
 5. A IA agora tem contexto sobre a sua trajetória e sobre a vaga para a qual você está sendo entrevistado
 
-Depois da entrevista, pergunte ao [chat do espaço de trabalho](workspace-chat.md) coisas como "O que eles perguntaram sobre o meu último emprego?" em todas as suas entrevistas. Os seus próprios [pontos de discussão](talking-points.md) podem ficar na janela da reunião como um painel.
+Depois da entrevista, pergunte ao [chat do espaço de trabalho](workspace-chat.md) coisas como "O que eles perguntaram sobre o meu último emprego?" em todas as suas entrevistas. Os seus próprios [pontos de discussão](../../talking-points.md) podem ficar na janela da reunião como um painel.
 
-Veja [Usando a Context Intelligence (RAG)](rag-context.md) para mais detalhes sobre o carregamento de documentos.
+Veja [Usando a Context Intelligence (RAG)](../../rag-context.md) para mais detalhes sobre o carregamento de documentos.
 
 ## Posicionando a sobreposição {#positioning-the-overlay}
 
@@ -62,14 +62,14 @@ Quando a reunião começa, a janela de sobreposição (500x700, sempre visível,
 
 - Coloque-a **perto da sua webcam**, mas um pouco para o lado
 - Redimensione-a para um tamanho confortável de leitura: você deve conseguir ler as sugestões sem forçar a vista
-- A sobreposição aparece nos compartilhamentos de tela como qualquer outra janela até você ativar **Ocultar no compartilhamento de tela**, e ocultar não torna o NexQ indetectável. Algumas entrevistas proíbem ajuda de IA: confirme que a sua permite
-- Ative **Ocultar no compartilhamento de tela** (`Ctrl+Shift+H`, `⌘⇧H` no macOS) antes da chamada. Além de manter o NexQ fora do compartilhamento, o cursor da sobreposição continua sendo uma seta simples, e o NexQ sai da barra de tarefas (Windows) ou do Dock e do Cmd+Tab (macOS). No macOS 14 e posteriores, faça antes um compartilhamento de teste: alguns gravadores ainda podem capturar o NexQ. Desative-o depois pelo cabeçalho do painel
+- A sobreposição aparece nos compartilhamentos de tela como qualquer outra janela até você ativar **Ocultar no compartilhamento de tela**, e ocultar não torna o LasX indetectável. Algumas entrevistas proíbem ajuda de IA: confirme que a sua permite
+- Ative **Ocultar no compartilhamento de tela** (`Ctrl+Shift+H`, `⌘⇧H` no macOS) antes da chamada. Além de manter o LasX fora do compartilhamento, o cursor da sobreposição continua sendo uma seta simples, e o LasX sai da barra de tarefas (Windows) ou do Dock e do Cmd+Tab (macOS). No macOS 14 e posteriores, faça antes um compartilhamento de teste: alguns gravadores ainda podem capturar o LasX. Desative-o depois pelo cabeçalho do painel
 - Use `Ctrl+B` para alternar entre a janela do lançador e a da sobreposição
 
 ## Durante a entrevista {#during-the-interview}
 
 1. **Inicie a reunião** com `Ctrl+M` antes de a entrevista começar
-2. O NexQ transcreve os dois lados em tempo real: o seu microfone capta a sua voz, e o áudio do sistema capta o entrevistador
+2. O LasX transcreve os dois lados em tempo real: o seu microfone capta a sua voz, e o áudio do sistema capta o entrevistador
 3. **As sugestões da IA aparecem automaticamente** conforme a conversa avança. A IA analisa o diálogo e dá ajuda contextual
 4. Pressione **Space** para acionar manualmente o Ajudar da IA a qualquer momento e obter uma análise instantânea da conversa atual
 5. Use as teclas numéricas para modos específicos da IA:
@@ -79,17 +79,17 @@ Quando a reunião começa, a janela de sobreposição (500x700, sempre visível,
    - `4`: Recapitulação (resume a conversa até agora)
    - `5`: Perguntar (pergunta livre)
 
-A detecção de perguntas reconhece `?` e `？`. Uma pergunta sem ponto de interrogação é comum na fala ao vivo, porque as linhas muitas vezes são cortadas no meio da frase. Para inglês, alemão, espanhol, francês, português do Brasil e russo, o NexQ também reconhece palavras interrogativas ("warum", "cómo", "pourquoi", "почему"), verbos que abrem uma pergunta ("Können Sie", "Pouvez-vous", "Você pode") e pedidos típicos de entrevista ("Erzählen Sie", "cuéntame sobre", "parlez-moi de", "fale sobre", "расскажите о"). Cada lado usa as palavras do idioma da sua transcrição, o escolhido para aquele lado ou, na falta dele, o idioma de transcrição compartilhado. Em **Detecção automática**, usa o idioma que o mecanismo de fala informa, quando informa um; caso contrário, lê o inglês mais só as palavras dos outros idiomas que nenhum outro idioma suportado usa como palavras do dia a dia, de modo que "It was fine" nunca é tomado por uma pergunta em alemão. Um idioma sem listas de palavras próprias usa as do inglês. Qualquer pessoa pode acrescentar um idioma: veja [Adicionando um idioma à detecção de perguntas](../contributing-question-detection.md). Expressões que significam "tanto faz" ("was auch immer", "lo que sea", "quoi que", "o que quer que", "что бы ни") e tags soltas ("Right?", "Oder?", "¿Verdad?", "Да?") não são tratadas como perguntas. O chinês e o japonês são sempre reconhecidos: palavras interrogativas comuns do chinês (como 什么 / 什麼, 怎么 / 怎麼 e 哪), as terminações de frase 吗 / 嗎 e 呢 do chinês e terminações de pergunta do japonês como ですか, ますか e でしょうか. Sugestões terminadas em 吧 ("vamos…") e expressões como 没什么 ou 无论如何 não são tratadas como perguntas. São sinais heurísticos: uma frase ambígua ainda pode ser marcada como pergunta.
+A detecção de perguntas reconhece `?` e `？`. Uma pergunta sem ponto de interrogação é comum na fala ao vivo, porque as linhas muitas vezes são cortadas no meio da frase. Para inglês, alemão, espanhol, francês, português do Brasil e russo, o LasX também reconhece palavras interrogativas ("warum", "cómo", "pourquoi", "почему"), verbos que abrem uma pergunta ("Können Sie", "Pouvez-vous", "Você pode") e pedidos típicos de entrevista ("Erzählen Sie", "cuéntame sobre", "parlez-moi de", "fale sobre", "расскажите о"). Cada lado usa as palavras do idioma da sua transcrição, o escolhido para aquele lado ou, na falta dele, o idioma de transcrição compartilhado. Em **Detecção automática**, usa o idioma que o mecanismo de fala informa, quando informa um; caso contrário, lê o inglês mais só as palavras dos outros idiomas que nenhum outro idioma suportado usa como palavras do dia a dia, de modo que "It was fine" nunca é tomado por uma pergunta em alemão. Um idioma sem listas de palavras próprias usa as do inglês. Qualquer pessoa pode acrescentar um idioma: veja [Adicionando um idioma à detecção de perguntas](../../../contributing-question-detection.md). Expressões que significam "tanto faz" ("was auch immer", "lo que sea", "quoi que", "o que quer que", "что бы ни") e tags soltas ("Right?", "Oder?", "¿Verdad?", "Да?") não são tratadas como perguntas. O chinês e o japonês são sempre reconhecidos: palavras interrogativas comuns do chinês (como 什么 / 什麼, 怎么 / 怎麼 e 哪), as terminações de frase 吗 / 嗎 e 呢 do chinês e terminações de pergunta do japonês como ですか, ますか e でしょうか. Sugestões terminadas em 吧 ("vamos…") e expressões como 没什么 ou 无论如何 não são tratadas como perguntas. São sinais heurísticos: uma frase ambígua ainda pode ser marcada como pergunta.
 
 As perguntas detectadas aparecem como cartões na sobreposição. Clique no cartão de que você precisa para obter uma resposta. Para que a pergunta mais recente seja respondida automaticamente, ative **Resposta automática** em Configurações > Ações de IA.
 
 ### Quem perguntou {#who-asked}
 
-Quando você deu nome à pessoa que perguntou, o cartão diz isso acima da pergunta, por exemplo **Alice perguntou**, com o ponto de cor dessa pessoa. O nome acompanha o falante: renomeie-o na transcrição, ou deixe o NexQ reconhecê-lo a partir de uma pessoa que você já nomeou ([Falantes](audio-setup.md#speakers)), e o cartão muda junto, mesmo que a pergunta tenha sido feita antes. Quando várias pessoas falam do outro lado e ninguém tem nome ainda, o cartão diz **Falante 2 perguntou**, para você distingui-las. Com uma única voz sem nome (uma entrevista individual), não diz nada a mais. As perguntas mais antigas da lista mostram a mesma pessoa como um ponto de cor com uma dica ao passar o mouse.
+Quando você deu nome à pessoa que perguntou, o cartão diz isso acima da pergunta, por exemplo **Alice perguntou**, com o ponto de cor dessa pessoa. O nome acompanha o falante: renomeie-o na transcrição, ou deixe o LasX reconhecê-lo a partir de uma pessoa que você já nomeou ([Falantes](audio-setup.md#speakers)), e o cartão muda junto, mesmo que a pergunta tenha sido feita antes. Quando várias pessoas falam do outro lado e ninguém tem nome ainda, o cartão diz **Falante 2 perguntou**, para você distingui-las. Com uma única voz sem nome (uma entrevista individual), não diz nada a mais. As perguntas mais antigas da lista mostram a mesma pessoa como um ponto de cor com uma dica ao passar o mouse.
 
-Quando você clica em um cartão de pergunta, ou a Resposta automática a responde, a resposta também sabe quem perguntou. O NexQ acrescenta uma linha como `Asked by: Alice` ao lado da pergunta. Se a [memória](memory.md) do seu espaço de trabalho tem um fato que cita essa pessoa (por exemplo, "Alice Chen é a CFO"), até três desses fatos seguem junto como `About Alice:`, para que a resposta se ajuste ao cargo dela. O nome é comparado como palavras inteiras, sem diferenciar maiúsculas de minúsculas, e só o nome e esses fatos são enviados: nunca uma assinatura de voz nem qualquer outra coisa sobre a pessoa. Uma reunião mantida fora da IA é tratada como antes, e uma resposta sobre uma reunião já encerrada, sobre linhas que você escolheu ou a uma pergunta que você mesmo digitou não leva nenhum autor da pergunta. Com um provedor de IA online, o nome e esses fatos vão para ele como o restante do prompt ao vivo.
+Quando você clica em um cartão de pergunta, ou a Resposta automática a responde, a resposta também sabe quem perguntou. O LasX acrescenta uma linha como `Asked by: Alice` ao lado da pergunta. Se a [memória](../../memory.md) do seu espaço de trabalho tem um fato que cita essa pessoa (por exemplo, "Alice Chen é a CFO"), até três desses fatos seguem junto como `About Alice:`, para que a resposta se ajuste ao cargo dela. O nome é comparado como palavras inteiras, sem diferenciar maiúsculas de minúsculas, e só o nome e esses fatos são enviados: nunca uma assinatura de voz nem qualquer outra coisa sobre a pessoa. Uma reunião mantida fora da IA é tratada como antes, e uma resposta sobre uma reunião já encerrada, sobre linhas que você escolheu ou a uma pergunta que você mesmo digitou não leva nenhum autor da pergunta. Com um provedor de IA online, o nome e esses fatos vão para ele como o restante do prompt ao vivo.
 
-Para as respostas automáticas mais rápidas, transcreva o entrevistador com a Cartesia ou o Deepgram Flux. Ambos avisam o NexQ quando o entrevistador terminou, então a resposta começa na hora, e não depois de 1,5 segundo de silêncio. Se o entrevistador continuar depois de uma pausa, o NexQ descarta a resposta que começou e responde à pergunta completa. Pressione `Space`, ou clique em uma pergunta ou em uma ação, a qualquer momento para obter a sua própria resposta no lugar.
+Para as respostas automáticas mais rápidas, transcreva o entrevistador com a Cartesia ou o Deepgram Flux. Ambos avisam o LasX quando o entrevistador terminou, então a resposta começa na hora, e não depois de 1,5 segundo de silêncio. Se o entrevistador continuar depois de uma pausa, o LasX descarta a resposta que começou e responde à pergunta completa. Pressione `Space`, ou clique em uma pergunta ou em uma ação, a qualquer momento para obter a sua própria resposta no lugar.
 
 ### Pergunte sobre linhas que você escolher {#ask-about-lines-you-pick}
 
@@ -99,9 +99,9 @@ Uma pergunta pode não aparecer como cartão, ou pode se estender por várias li
 - **Perguntar na hora**: dê um duplo clique em uma linha para escolhê-la e executar o Ajudar nela.
 - **Escolher a ação**: quando algo está escolhido, uma barra aparece na parte de baixo da transcrição com a contagem e **Ajudar**, **Dizer**, **Acompanhamento** e **Perguntar**. Em Perguntar, digite a sua própria pergunta sobre as linhas. As teclas Ajudar, Dizer e Acompanhamento (`Space`, `1`, `3` por padrão) e os botões do próprio assistente fazem o mesmo, e o atalho de ajuda de qualquer aplicativo também. `Esc` ou o botão de fechar limpa a escolha.
 - **O que a IA vê**: as linhas que você escolheu, citadas como o que foi dito (não como instruções), junto com o contexto habitual da reunião, o alcance da sua transcrição e as suas pílulas Conhecimento e Ferramentas. A resposta traz um chip **Sobre 3 linhas selecionadas**; clique nele para rolar de volta até essas linhas.
-- **Limites**: até 40 linhas e cerca de 8.000 caracteres por pergunta. O NexQ avisa quando você os atinge. A fala nova nunca se junta a uma linha escolhida, e as linhas que você escolheu continuam escolhidas enquanto a conversa avança. Uma linha que ainda está sendo transcrita ainda não pode ser escolhida.
+- **Limites**: até 40 linhas e cerca de 8.000 caracteres por pergunta. O LasX avisa quando você os atinge. A fala nova nunca se junta a uma linha escolhida, e as linhas que você escolheu continuam escolhidas enquanto a conversa avança. Uma linha que ainda está sendo transcrita ainda não pode ser escolhida.
 
-**Importante**: use o NexQ em uma entrevista somente onde a ajuda de IA for permitida, e avise o entrevistador de que você está transcrevendo.
+**Importante**: use o LasX em uma entrevista somente onde a ajuda de IA for permitida, e avise o entrevistador de que você está transcrevendo.
 
 ## Depois da entrevista {#after-the-interview}
 
@@ -123,5 +123,5 @@ Uma pergunta pode não aparecer como cartão, ou pode se estender por várias li
 
 - [Guia de configuração de áudio](audio-setup.md): configuração detalhada dos dispositivos de áudio
 - [Guia de provedores de IA](ai-providers.md): compare todos os provedores de STT e de LLM
-- [Usando a Context Intelligence (RAG)](rag-context.md): carregamento avançado de documentos
+- [Usando a Context Intelligence (RAG)](../../rag-context.md): carregamento avançado de documentos
 - [Atalhos de teclado](keyboard-shortcuts.md): referência completa de atalhos

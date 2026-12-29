@@ -1,18 +1,12 @@
 # Contributing to LasX
 
-[LasX](https://github.com/RedRatInHat/LasX) is RedRatInHat’s technical fork of [NexQ](https://github.com/naxhq/NexQ). We use `main` to integrate changes and test them together. The guide below describes how to contribute upstream.
+RedRatInHat uses LasX to integrate changes, test them together and prepare focused pull requests for the original project.[^source]
 
-- Start a focused branch from the latest upstream `main`. If a change needs another branch, document the dependency and rebase after the prerequisite lands.
-- Check the diff against the intended base and run the relevant checks on the branch. In the PR, distinguish those results from tests of the complete LasX build.
-- Discuss major changes with NexQ maintainers first. Keep fork branding, packaging and unrelated features out of upstream PRs.
+- **For LasX**, start from `RedRatInHat/LasX:main`. Target the same repository with improvements to the fork, its documentation or packaging.
+- **For upstream**, start from the latest upstream `main`. Discuss larger changes with its maintainers first, including anything touching audio capture. Follow the [upstream contribution guide](https://github.com/naxhq/NexQ/blob/main/CONTRIBUTING.md). Keep LasX branding, packaging and unrelated changes out of the patch.
+- **For dependent changes**, name the prerequisite branch and rebase after it lands. Compare the diff with the intended base. State which tests ran on your branch and which were performed on a complete LasX build.
 
-# Contributing to NexQ
-
-Thank you for considering a contribution. NexQ is a community project, and every bug report, docs fix, translation, test and pull request makes it better for the people who rely on it in their most important meetings.
-
-This guide covers everything you need to go from idea to merged pull request. If anything here is unclear, that is a docs bug: please [open an issue](https://github.com/naxhq/NexQ/issues/new/choose) or ask in [Discussions](https://github.com/naxhq/NexQ/discussions).
-
-By participating you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+Please follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Contents
 
@@ -32,17 +26,17 @@ By participating you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 You do not need to write Rust to help.
 
-- **Report bugs.** Use the [bug report form](https://github.com/naxhq/NexQ/issues/new?template=bug_report.yml). Your NexQ version, OS, providers and log make a bug fixable: copy the log from **Settings → About → Diagnostics** ([details](docs/user-guide/troubleshooting.md#collecting-logs-for-a-bug-report)).
+- **Report bugs.** Follow the [support guide](SUPPORT.md). Include a reproducible example, your LasX tag or commit, OS and provider.
 - **Test on macOS or Linux.** macOS (Apple Silicon) and Linux (x86_64) support are in beta. Real-world reports on different Macs, distributions, desktops (GNOME, KDE, Wayland or X11), audio setups and meeting apps are very valuable.
 - **Improve the docs.** The [user guide](docs/user-guide/) and developer docs ([architecture](docs/ARCHITECTURE.md), [development](docs/DEVELOPMENT.md)) always need clearer steps and fresh screenshots.
-- **Suggest features.** Use the [feature request form](https://github.com/naxhq/NexQ/issues/new?template=feature_request.yml) and describe the problem before the solution.
-- **Translate NexQ.** Adding a language is a folder of JSON files and one command, and you can send it one screen at a time. See [Adding a language](docs/contributing-translations.md).
+- **Suggest features.** Describe the problem and a concrete use case. Check for related work before proposing a change.
+- **Translate LasX.** Adding a language is a folder of JSON files and one command, and you can send it one screen at a time. See [Adding a language](docs/contributing-translations.md).
 - **Teach question detection a language.** Finding a question that has no question mark is a word list per language, written as two text files. See [Adding a language to question detection](#adding-a-language-to-question-detection).
 - **Add providers.** New STT languages, translation targets, and STT or LLM providers are well-scoped contributions.
-- **Fix issues.** Look for [`good first issue`](https://github.com/naxhq/NexQ/labels/good%20first%20issue) and [`help wanted`](https://github.com/naxhq/NexQ/labels/help%20wanted).
+- **Fix issues.** Include a regression test that demonstrates the original failure.
 - **Review pull requests.** Trying a branch locally and reporting what you saw is real help.
 
-For larger changes (a new provider, a new window, a database migration, or anything touching audio capture), please open an issue or discussion first so we can agree on the approach before you invest the time.
+For a new provider, window or database migration, agree on scope with the maintainers of the target project first.
 
 ## Development setup
 
@@ -68,9 +62,9 @@ See also the official [Tauri prerequisites](https://v2.tauri.app/start/prerequis
 ### Run the app
 
 ```bash
-git clone https://github.com/<your-username>/NexQ.git
-cd NexQ
-npm install
+git clone https://github.com/RedRatInHat/LasX.git
+cd LasX
+npm ci
 npx tauri dev
 ```
 
@@ -145,7 +139,7 @@ website/                 Project website (Astro), deployed to GitHub Pages
 
 ### Design principles
 
-NexQ aims to feel like a premium instrument: bold, refined, alive. When you touch UI:
+LasX aims to feel like a premium instrument: bold, refined, alive. When you touch UI:
 
 1. **Every pixel is intentional.** No leftover defaults.
 2. **Motion earns attention.** Animation communicates state, never decorates.
@@ -230,7 +224,7 @@ Write the description in the imperative mood and keep commits atomic: one logica
    Name branches `<type>/<short-description>`, for example `feat/czech-stt`, `fix/deepgram-reconnect`, `docs/macos-setup`.
 2. **Make your change** with focused, conventional commits.
 3. **Run the checks** in [Testing](#testing).
-4. **Open a pull request** against `main` and fill in the template. Link the issue it resolves (`Closes #123`).
+4. **Open a pull request** against `main` and fill in the template. Link the relevant issue if there is one.
 5. **Keep it small.** Smaller PRs get reviewed faster. Split refactors from behavior changes.
 
 ### Review expectations
@@ -242,23 +236,14 @@ Write the description in the imperative mood and keep commits atomic: one logica
 
 ## How releases work
 
-Releases are cut by maintainers only:
-
-- `npm run release` reads the commits since the last tag, generates `CHANGELOG.md`, bumps the version in `package.json`, `src/lib/version.ts`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then commits, tags and pushes.
-- GitHub Actions builds, signs and publishes the installers and the updater manifest to GitHub Releases.
-- The Linux beta is published only while the repository variable `LINUX_RELEASE` is `true`. A manual run of the Release workflow builds the Linux bundles as a workflow artifact and publishes nothing. The build jobs have no signing key and no write token; the updater signature is made in a separate job that runs no build scripts.
-- Before cutting one, maintainers run `node scripts/check-model-downloads.mjs` (network, not part of CI): it compares the SHA-256 pinned for every speech model with the one GitHub or Hugging Face states now, because upstream release assets can be replaced.
-
-**Contributors must not** bump versions, edit `CHANGELOG.md`, or create tags. Your conventional commit messages are what end up in the release notes.
+RedRatInHat publishes [LasX previews](https://github.com/RedRatInHat/LasX/releases) separately. Follow [Building a LasX community preview](docs/fork/DISTRIBUTION.md) for release builds. Keep version bumps, tags and changelog edits out of feature and fix PRs. The original project's release automation belongs to its maintainers.
 
 ## Licensing
 
-NexQ is released under the [MIT License](LICENSE). There is no CLA or DCO sign-off: by submitting a contribution you agree that it is licensed under the MIT License and that you have the right to submit it.
+LasX is distributed under the [MIT license](LICENSE). Preserve the original copyright and permission notice. Include the applicable [third-party notices](THIRD_PARTY_NOTICES.md) with distributions.
 
 ## Getting help
 
-- **Stuck on setup or have a question?** Ask in [Discussions](https://github.com/naxhq/NexQ/discussions).
-- **Want to pick up an issue?** Comment on it so others know it is taken.
-- **Security issue?** Do not open a public issue; follow [SECURITY.md](SECURITY.md).
+See [Support](SUPPORT.md) for setup and bug reports. Use [Security](SECURITY.md) for private vulnerability reporting.
 
-Thanks again for helping build NexQ.
+[^source]: LasX is a technical fork of [NexQ](https://github.com/naxhq/NexQ) by Vahid Alizadeh and contributors.

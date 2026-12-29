@@ -1,10 +1,10 @@
-# NexQ Architecture
+# LasX Architecture
 
-This document explains how NexQ is put together, for contributors who want to find their way around the code. For setup and day-to-day commands, see [DEVELOPMENT.md](DEVELOPMENT.md).
+This guide maps the main components of LasX to their source files.[^source] For setup and day-to-day commands, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Overview
 
-NexQ is a [Tauri 2](https://v2.tauri.app/) desktop app made of two processes:
+LasX is a [Tauri 2](https://v2.tauri.app/) desktop app made of two processes:
 
 - **Rust backend** (`src-tauri/src/`, tokio async runtime): audio capture, speech-to-text, LLM streaming, prompt assembly, RAG, translation, SQLite, credentials, tray and updater.
 - **React frontend** (`src/`, React 18 + TypeScript + Vite, rendered in WebView2 on Windows and WKWebView on macOS): all UI, state in Zustand stores, Web Speech, and the launcher-side Azure MAI Speech SDK bridge.
@@ -58,7 +58,7 @@ flowchart LR
 ```
 
 1. **Audio capture** (`src-tauri/src/audio/`). Two independent parties: the microphone ("You", `mic_capture.rs`) and system output ("Them", `system_capture.rs`, a cpal loopback stream; WASAPI on Windows). Audio is resampled (`resampler.rs`), gated by voice activity detection (`vad.rs`), optionally recorded to WAV (`recorder.rs`) and measured for level meters (`audio_level` events). Each party has its own mute flag in `AppState`; muting stops STT but not recording or levels. Each side runs on its own thread (`capture_supervisor.rs`) that owns its stream and reopens it, on the chosen device or else the default one, when cpal reports the device lost or changed; it reports `audio_capture_status` events (and `audio_capture_stopped` once every side has stopped) and never touches the recorder, STT or the other side.
-2. **Speech-to-text** (`src-tauri/src/stt/`). Providers implement the `STTProvider` trait (`provider.rs`) and are selected per party by the router in `stt/mod.rs`. Local engines (Whisper.cpp, Sherpa-ONNX, ORT Streaming, Parakeet TDT) and cloud engines (Deepgram, Groq Whisper, Whisper API, Azure Speech, Cartesia, Windows Speech) live here; model downloads are handled by `stt/local_engines/`. ORT Streaming (`stt/ort_streaming.rs`) also runs the Nemotron streaming models (`ort_streaming/nemotron.rs`): cache-aware FastConformer RNN-T chunks of 560 ms, with a partial line after every chunk and a final at each Silero VAD pause. The existing **Azure Speech** provider (`azure_speech`) remains a REST implementation that submits roughly five-second audio batches. **Azure MAI Streaming** (`azure_mai_streaming`) is a separate provider using Microsoft's official Azure Speech SDK for JavaScript and the `mai-transcribe-2-streaming` model. Its SDK runs in NexQ's launcher WebView; Rust retains audio capture and transcript ownership and streams PCM through a bounded IPC bridge. The Speech resource key stays in Rust, with only a short-lived token passed to the SDK. The provider returns live interim updates and Azure final results, but does not provide diarization. **Web Speech** is another frontend exception: it runs in `src/hooks/useSpeechRecognition.ts` and sends results to the backend with the `push_transcript` command.
+2. **Speech-to-text** (`src-tauri/src/stt/`). Providers implement the `STTProvider` trait (`provider.rs`) and are selected per party by the router in `stt/mod.rs`. Local engines (Whisper.cpp, Sherpa-ONNX, ORT Streaming, Parakeet TDT) and cloud engines (Deepgram, Groq Whisper, Whisper API, Azure Speech, Cartesia, Windows Speech) live here; model downloads are handled by `stt/local_engines/`. ORT Streaming (`stt/ort_streaming.rs`) also runs the Nemotron streaming models (`ort_streaming/nemotron.rs`): cache-aware FastConformer RNN-T chunks of 560 ms, with a partial line after every chunk and a final at each Silero VAD pause. The existing **Azure Speech** provider (`azure_speech`) remains a REST implementation that submits roughly five-second audio batches. **Azure MAI Streaming** (`azure_mai_streaming`) is a separate provider using Microsoft's official Azure Speech SDK for JavaScript and the `mai-transcribe-2-streaming` model. Its SDK runs in LasX's launcher WebView; Rust retains audio capture and transcript ownership and streams PCM through a bounded IPC bridge. The Speech resource key stays in Rust, with only a short-lived token passed to the SDK. The provider returns live interim updates and Azure final results, but does not provide diarization. **Web Speech** is another frontend exception: it runs in `src/hooks/useSpeechRecognition.ts` and sends results to the backend with the `push_transcript` command.
 3. **Segmentation.** `segment_accumulator.rs` merges partial results into paragraphs using the configurable pause threshold, then the backend emits `transcript_update` (interim) and `transcript_final` events and pushes final segments into the intelligence engine.
 4. **Intelligence** (`src-tauri/src/intelligence/`). `transcript_buffer.rs` keeps the rolling transcript; `question_detector.rs` emits `question_detected`; `context_scope.rs` resolves which part of the transcript an action uses; `context_builder.rs` and `prompt_templates.rs` assemble the prompt from the transcript, the active scenario (pushed by the frontend with `set_active_scenario`), loaded documents and RAG results. User actions (Assist, What to Say, Recap, Ask, summaries, action items and so on) all go through the `generate_assist` command.
 5. **LLM** (`src-tauri/src/llm/`). Providers implement a common streaming trait (`provider.rs`) behind a router (`llm/mod.rs`): OpenAI-compatible endpoints (`openai_compat.rs`, used for OpenAI, Groq, LM Studio and OpenRouter), Anthropic, Gemini (plus `gemini_cache.rs` for Gemini Context Cache), Ollama, and custom endpoints (`custom.rs`, SSE or NDJSON). Tokens stream to the UI as `llm_stream_start`, `llm_stream_token`, `llm_stream_thinking`, `llm_stream_sources`, `llm_stream_end` and `llm_stream_error`, scoped by request id so concurrent requests and cancellation (`cancel_generation`) stay separate.
@@ -76,7 +76,7 @@ flowchart LR
 | `commands/` | One module per feature area exposing `#[command]` functions; all are registered in `lib.rs`. |
 | `tray/` | Tray icon, menu and tooltip state. |
 | `commands/updater_commands.rs` | Discord-style updater: background download, Ed25519-verified install on quit, never during a meeting. |
-| `commands/stealth_commands.rs` | Stealth mode: keeps every NexQ window out of screen capture (`WDA_EXCLUDEFROMCAPTURE` on Windows, `NSWindowSharingNone` on macOS). |
+| `commands/stealth_commands.rs` | Stealth mode: keeps every LasX window out of screen capture (`WDA_EXCLUDEFROMCAPTURE` on Windows, `NSWindowSharingNone` on macOS). |
 
 ## Workspaces, search, chat and the live helpers
 
@@ -99,7 +99,7 @@ Workspaces group meetings, chats and material (documents, folders, MCP servers, 
 | `llm/cli_agent/transcripts.rs` | Private, read-only folders of meeting transcripts for CLI chats, under `%LOCALAPPDATA%\NexQ\chat-transcripts`. One per chat session, removed when it closes and at start. |
 | `store_guard.rs` | Checks the settings files (`config.json`, `nexq-settings.json`, `translation-config.json`) before the store plugin loads them. A damaged file is kept aside and the last good `.bak` copy is put back. Good copies are refreshed at start and every 10 minutes. |
 | `contract.rs`, `text_kit.rs` | `contract.rs` checks the messages between the webview and Rust against one set of JSON examples in `src/contracts/fixtures/`, from both sides. `text_kit.rs` holds the token estimate, CJK test and stopword list shared by search, prompt budgets and the live engines. |
-| `app_paths.rs` | Where NexQ keeps its files, from one place, derived from the app identifier so a test build never touches the real app's folders. |
+| `app_paths.rs` | Where LasX keeps its files, from one place, derived from the app identifier so a test build never touches the real app's folders. |
 | `commands/workspace_commands.rs`, `workspace_chat_commands.rs`, `live_commands.rs` | The IPC for the modules above. A change that takes material away goes through `change_and_restart`, which restarts the sessions that used it. |
 
 ### Meeting window docking
@@ -150,3 +150,5 @@ The app data directory is `%APPDATA%\com.nexq.app` on Windows, `~/Library/Applic
 - **A new command:** see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-tauri-command).
 - **A new STT provider:** add a variant to `STTProviderType` in `stt/provider.rs` (and its string id), implement `STTProvider`, wire it in the router in `stt/mod.rs`, mirror the type in `src/lib/types.ts`, and add it to the STT settings UI.
 - **A new LLM provider:** add a variant in `llm/mod.rs`, implement the provider trait from `llm/provider.rs` (or reuse `openai_compat.rs` if the API is OpenAI-compatible), mirror the type in `types.ts`, and add settings UI.
+
+[^source]: LasX builds on [NexQ](https://github.com/naxhq/NexQ). Existing file names, database paths and protocol identifiers remain compatible with the original application.

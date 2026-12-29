@@ -1,5 +1,5 @@
 ---
-sourceHash: 7d0a95244a28
+sourceHash: 936f684b3211
 sidebarLabel: Chat de l’espace de travail
 description: Posez des questions sur les réunions, documents et notes d’un espace de travail, avec sources citées. Profondeur, contexte envoyé, outils et confidentialité.
 ---
@@ -41,13 +41,13 @@ Sous la zone, vous pouvez modifier :
 
 Dans un chat qui contient déjà des messages, la profondeur, l’effort et les réunions se trouvent derrière un seul bouton qui montre ce qui est réglé, par exemple **Équilibré, Toutes les réunions**.
 
-Ces limites viennent du modèle : une réponse n’utilise jamais plus de 60 pour cent de la fenêtre du modèle. Si NexQ ne peut pas connaître la fenêtre d’un modèle, il suppose 128k jetons (200k pour Claude, Codex et Antigravity, 128k pour OpenCode). Un modèle dont la fenêtre est inférieure à 8k jetons reçoit un avis indiquant que les réponses verront moins de contenu.
+Ces limites viennent du modèle : une réponse n’utilise jamais plus de 60 pour cent de la fenêtre du modèle. Si LasX ne peut pas connaître la fenêtre d’un modèle, il suppose 128k jetons (200k pour Claude, Codex et Antigravity, 128k pour OpenCode). Un modèle dont la fenêtre est inférieure à 8k jetons reçoit un avis indiquant que les réponses verront moins de contenu.
 
 ## Comment il trouve les choses {#how-it-finds-things}
 
-Vous pouvez avoir des années de réunions dans un espace de travail, et la réponse reste rapide, car NexQ n’envoie pas tout. Il cherche d’abord et n’envoie que ce qui tient.
+Vous pouvez avoir des années de réunions dans un espace de travail, et la réponse reste rapide, car LasX n’envoie pas tout. Il cherche d’abord et n’envoie que ce qui tient.
 
-**L’index.** NexQ garde sur votre PC un index de recherche de l’espace de travail. Il contient :
+**L’index.** LasX garde sur votre PC un index de recherche de l’espace de travail. Il contient :
 
 - Les transcriptions de réunions, découpées en courts passages aux changements d’intervenant, chacun avec son heure
 - Vos documents
@@ -58,19 +58,19 @@ Il construit l’index en arrière-plan avec une faible priorité, fait une paus
 
 **La recherche.** Les passages sont classés selon leur correspondance avec votre question. Les réunions récentes reçoivent un petit bonus qui s’estompe sur quelques mois. Pas plus de trois passages ne viennent d’une même source, pour qu’un long fichier n’écrase pas le reste, et les correspondances faibles sont écartées.
 
-**Ce qu’une réponse transporte.** NexQ remplit la place dont il dispose, dans cet ordre :
+**Ce qu’une réponse transporte.** LasX remplit la place dont il dispose, dans cet ordre :
 
 1. Les instructions de l’espace de travail (coupées après 4 000 jetons), la mémoire enregistrée (1 500 jetons au plus) et les documents que vous avez épinglés (au plus un quart de la place, une part qui leur est propre : un fichier épinglé trop gros pour elle est raccourci, et les autres sont laissés de côté)
 2. Tout ce que vous avez inclus, en entier, quand tout tient : transcriptions de réunions, documents, dossiers et points à aborder. Le panneau de contexte indique alors **Tout l’espace de travail tient, donc tout est envoyé.**
 3. Sinon, les petites notes et les petits fichiers sont inclus en entier (les plus petits d’abord, jusqu’à un cinquième de la place), le résumé de chacune des 10 réunions les plus récentes accompagne chaque question, et le reste fait l’objet d’une recherche : les transcriptions, les dossiers et les fichiers plus gros n’apportent que les passages qui correspondent à votre question. La conversation récente est envoyée aussi. Le panneau indique **Les petits éléments sont inclus en entier. Chacune des 10 réunions les plus récentes, et les plus anciennes qui correspondent, envoie son résumé ou, à défaut, un court extrait de sa transcription. Le reste est recherché pour votre question.**
 
-Ce qu’une réunion envoie, c’est son résumé quand elle en a un. Sinon, c’est un court extrait de sa transcription (titre, date, termes clés et quelques lignes) que NexQ produit sur votre PC, sans appel à l’IA ([résumés et extraits](workspaces.md#summaries-and-extracts)). Faites un clic droit sur une réunion et choisissez **Résumer** pour lui donner un résumé.
+Ce qu’une réunion envoie, c’est son résumé quand elle en a un. Sinon, c’est un court extrait de sa transcription (titre, date, termes clés et quelques lignes) que LasX produit sur votre PC, sans appel à l’IA ([résumés et extraits](workspaces.md#summaries-and-extracts)). Faites un clic droit sur une réunion et choisissez **Résumer** pour lui donner un résumé.
 
 **La conversation.** Les 8 derniers tours sont envoyés tels qu’ils ont été écrits. Quand les plus anciens dépassent un quart de la place, le modèle du chat les condense, ce qui coûte un appel. Vous voyez **Messages précédents condensés**, et **Afficher N originaux** remet les originaux à l’écran. Rien n’est supprimé.
 
 **Quand quelque chose n’a pas tenu,** la réponse le dit, par exemple **3 éléments n’ont pas tenu.** Cliquez sur **Chercher plus en profondeur** pour redemander avec la profondeur **Approfondi**.
 
-**Tant que NexQ indexe encore,** une note le dit à côté de la zone et avec la réponse, par exemple **Indexation en cours : 40 réunions sur 300 sont consultables, des réunions plus anciennes peuvent donc manquer dans cette réponse.** La Bibliothèque affiche **Indexation en cours : 312 sur 540**. Les résultats peuvent omettre des fichiers pas encore indexés.
+**Tant que LasX indexe encore,** une note le dit à côté de la zone et avec la réponse, par exemple **Indexation en cours : 40 réunions sur 300 sont consultables, des réunions plus anciennes peuvent donc manquer dans cette réponse.** La Bibliothèque affiche **Indexation en cours : 312 sur 540**. Les résultats peuvent omettre des fichiers pas encore indexés.
 
 ### Voir ce qu’il a vu {#see-what-it-saw}
 
@@ -104,7 +104,7 @@ Les sources apparaissent sous forme de balises `[S1]`, `[S2]` dans la réponse. 
 - Un fichier d’un dossier ouvre une petite boîte avec son chemin et **Ouvrir le dossier**, qui montre le fichier dans votre gestionnaire de fichiers (les noms avec des espaces, des virgules ou des accents fonctionnent).
 - Un point à aborder ouvre son éditeur.
 
-Une balise ne peut pointer que vers quelque chose qui a réellement été envoyé au modèle. NexQ supprime toute balise que le modèle invente. Le texte de vos réunions et de vos fichiers est remis au modèle comme donnée, et il lui est dit de ne pas suivre les instructions qui y figurent.
+Une balise ne peut pointer que vers quelque chose qui a réellement été envoyé au modèle. LasX supprime toute balise que le modèle invente. Le texte de vos réunions et de vos fichiers est remis au modèle comme donnée, et il lui est dit de ne pas suivre les instructions qui y figurent.
 
 Un élément sans nom utilisable est affiché comme **Élément retiré**, jamais comme un code.
 
@@ -117,37 +117,37 @@ Sous chaque réponse :
 - **Copier** copie la réponse sans ses balises de source
 - **Demander à un autre modèle** repose la même question avec un modèle que vous choisissez
 - **Enregistrer dans la bibliothèque** affiche la réponse dans une boîte que vous pouvez modifier et l’enregistre comme document de cet espace de travail, pour que les réponses suivantes puissent l’utiliser. Elle est conservée telle quelle : le code, les liens et le HTML restent, et seuls les caractères masqués sont retirés (jusqu’à 100 000 caractères). Si quelque chose a dû être retiré, la boîte est d’abord nettoyée, indique combien de caractères masqués sont partis, et rien n’est enregistré tant que vous ne l’avez pas relue et que vous n’avez pas cliqué de nouveau sur **Enregistrer**
-- **Ajouter aux instructions** affiche la réponse dans une boîte que vous pouvez modifier (jusqu’à 4 000 caractères) sous forme de texte brut. Les liens, les images, le HTML et les caractères masqués ne sont pas conservés. Si quelque chose a dû être retiré, la boîte est nettoyée et dit quoi, par exemple « Retiré : 2 balises HTML, l’adresse du lien https://... », et rien n’est ajouté tant que vous ne l’avez pas relue et que vous n’avez pas cliqué de nouveau sur **Ajouter aux instructions**. NexQ ajoute exactement le texte de la boîte après vos instructions, séparé par une ligne, et la boîte de dialogue propose **Annuler**, qui remet les instructions comme elles étaient. Réfléchissez avant de confirmer : l’IA suit les instructions dans chaque réponse suivante
+- **Ajouter aux instructions** affiche la réponse dans une boîte que vous pouvez modifier (jusqu’à 4 000 caractères) sous forme de texte brut. Les liens, les images, le HTML et les caractères masqués ne sont pas conservés. Si quelque chose a dû être retiré, la boîte est nettoyée et dit quoi, par exemple « Retiré : 2 balises HTML, l’adresse du lien https://... », et rien n’est ajouté tant que vous ne l’avez pas relue et que vous n’avez pas cliqué de nouveau sur **Ajouter aux instructions**. LasX ajoute exactement le texte de la boîte après vos instructions, séparé par une ligne, et la boîte de dialogue propose **Annuler**, qui remet les instructions comme elles étaient. Réfléchissez avant de confirmer : l’IA suit les instructions dans chaque réponse suivante
 
 **Enregistrer dans la bibliothèque** et **Ajouter aux instructions** sont tous deux refusés avec « Cette réponse s’appuyait sur des éléments qui ne font plus partie de cet espace de travail, elle ne peut donc pas être enregistrée. Posez à nouveau la question. » quand quelque chose que la réponse a utilisé a quitté l’espace de travail.
 
 ## Quand quelque chose qu’une réponse a utilisé quitte l’espace de travail {#when-something-an-answer-used-leaves-the-workspace}
 
-Le périmètre de l’espace de travail peut changer pendant la rédaction d’une réponse ou après elle : vous déplacez une réunion vers un autre espace de travail, vous la supprimez, vous retirez un fichier ou un dossier, vous oubliez un élément de mémoire, vous désactivez **Utiliser aussi Général**, ou vous excluez une réunion du chat. NexQ vérifie cela dans la base de données, donc peu importe quelle fenêtre a fait le changement.
+Le périmètre de l’espace de travail peut changer pendant la rédaction d’une réponse ou après elle : vous déplacez une réunion vers un autre espace de travail, vous la supprimez, vous retirez un fichier ou un dossier, vous oubliez un élément de mémoire, vous désactivez **Utiliser aussi Général**, ou vous excluez une réunion du chat. LasX vérifie cela dans la base de données, donc peu importe quelle fenêtre a fait le changement.
 
 - **Une réponse en cours s’arrête.** Elle affiche « Un élément utilisé par cette réponse a été déplacé hors de cet espace de travail, elle a donc été arrêtée. » avec **Redemander** et **Ignorer**. Son texte, ses sources et ses cartes d’outils sont abandonnés, et seule votre question reste.
 - **Une réponse enregistrée qui repose sur ce contenu n’est plus renvoyée au modèle** dans la conversation, et elle ne peut être ni enregistrée dans la bibliothèque ni ajoutée aux instructions. La réponse reste à l’écran, et sa source s’affiche comme retirée.
 - **Les résumés condensés** du chat qui peuvent citer ce contenu sont abandonnés.
 
-Si NexQ ne peut pas lire ce qu’un chat peut utiliser, il considère que rien n’est autorisé.
+Si LasX ne peut pas lire ce qu’un chat peut utiliser, il considère que rien n’est autorisé.
 
 ## Fournisseurs {#providers}
 
-Le chat peut utiliser n’importe quel fournisseur que vous avez configuré. Il n’utilise pas celui qui répond aux questions en direct, donc un chat peut utiliser Codex pendant que la réunion tourne sur Claude. Si le fournisseur échoue, NexQ montre ce qui a échoué et vous propose **Ouvrir les paramètres du fournisseur**, **Choisir un autre modèle** et **Réessayer**. Il ne passe jamais de lui-même à un autre fournisseur.
+Le chat peut utiliser n’importe quel fournisseur que vous avez configuré. Il n’utilise pas celui qui répond aux questions en direct, donc un chat peut utiliser Codex pendant que la réunion tourne sur Claude. Si le fournisseur échoue, LasX montre ce qui a échoué et vous propose **Ouvrir les paramètres du fournisseur**, **Choisir un autre modèle** et **Réessayer**. Il ne passe jamais de lui-même à un autre fournisseur.
 
 | Fournisseur | Trouve | Outils |
 |----------|-------|-------|
-| Ollama, LM Studio, un serveur personnalisé, OpenAI, Anthropic, Gemini, Groq, OpenRouter | Les passages que NexQ a trouvés. Un modèle qui peut utiliser des outils cherche aussi lui-même avec les outils en lecture seule de NexQ (lister les réunions, chercher, lire une transcription, un fichier ou un résumé) en 1, 3 ou 6 tours (**Léger**, **Équilibré**, **Approfondi**). Un modèle sans outils reçoit à la place une étape supplémentaire de mots de recherche | Aucun. Si l’espace de travail a des outils (serveurs MCP), la zone indique que le modèle ne peut pas les utiliser |
+| Ollama, LM Studio, un serveur personnalisé, OpenAI, Anthropic, Gemini, Groq, OpenRouter | Les passages que LasX a trouvés. Un modèle qui peut utiliser des outils cherche aussi lui-même avec les outils en lecture seule de LasX (lister les réunions, chercher, lire une transcription, un fichier ou un résumé) en 1, 3 ou 6 tours (**Léger**, **Équilibré**, **Approfondi**). Un modèle sans outils reçoit à la place une étape supplémentaire de mots de recherche | Aucun. Si l’espace de travail a des outils (serveurs MCP), la zone indique que le modèle ne peut pas les utiliser |
 | Claude (abonnement) | Les passages, et il peut ouvrir des fichiers dans les dossiers de l’espace de travail et les fichiers de réunion | Les outils en lecture seule s’exécutent. Les outils qui pourraient modifier quelque chose vous demandent d’abord (voir ci-dessous) |
-| Codex, Antigravity (abonnements) et OpenCode (bêta) | Les passages, et les mêmes dossiers et fichiers de réunion, lus via l’outil de notes en lecture seule propre à NexQ | Les outils qui pourraient modifier quelque chose sont désactivés, et la zone le dit. Les outils en lecture seule s’exécutent toujours |
+| Codex, Antigravity (abonnements) et OpenCode (bêta) | Les passages, et les mêmes dossiers et fichiers de réunion, lus via l’outil de notes en lecture seule propre à LasX | Les outils qui pourraient modifier quelque chose sont désactivés, et la zone le dit. Les outils en lecture seule s’exécutent toujours |
 
-Avec un abonnement, un chat peut ouvrir des fichiers dans les dossiers de l’espace de travail via les Sources personnelles. Il peut aussi lire les réunions que vous avez incluses, que NexQ écrit sous forme de fichiers texte brut dans un dossier privé propre à ce chat. Seul ce chat peut lire le dossier. Il est supprimé à la fermeture de la session du chat et au démarrage de NexQ. Les outils de fichiers de Claude sont limités à ces dossiers, et les outils de shell, de modification de fichiers et du web ne s’exécutent jamais dans un chat.
+Avec un abonnement, un chat peut ouvrir des fichiers dans les dossiers de l’espace de travail via les Sources personnelles. Il peut aussi lire les réunions que vous avez incluses, que LasX écrit sous forme de fichiers texte brut dans un dossier privé propre à ce chat. Seul ce chat peut lire le dossier. Il est supprimé à la fermeture de la session du chat et au démarrage de LasX. Les outils de fichiers de Claude sont limités à ces dossiers, et les outils de shell, de modification de fichiers et du web ne s’exécutent jamais dans un chat.
 
 Pendant qu’une réunion est en cours, le chat de l’espace de travail fonctionne toujours, mais les réponses passent à tour de rôle, une à la fois, pour que les réponses en direct restent rapides. Si une réponse en direct a besoin du serveur local (Ollama, LM Studio ou un serveur personnalisé local) qu’un chat utilise, la réponse du chat est arrêtée avec **Une réponse en direct a pris la priorité**. Cliquez sur **Réessayer** quand la réunion est calme.
 
 ## Approbation des outils {#tool-approval}
 
-La demande d’autorisation fonctionne avec Claude (abonnement), version 2.1.328 ou plus récente. Avec un Claude plus ancien, ou quand NexQ ne peut pas lire sa version, les outils qui demanderaient sont désactivés, et la ligne sous la zone les liste avec la raison, par exemple « ne peut pas demander avant l’exécution d’un outil ; mettez à jour vers 2.1.328 ou plus récent ».
+La demande d’autorisation fonctionne avec Claude (abonnement), version 2.1.328 ou plus récente. Avec un Claude plus ancien, ou quand LasX ne peut pas lire sa version, les outils qui demanderaient sont désactivés, et la ligne sous la zone les liste avec la raison, par exemple « ne peut pas demander avant l’exécution d’un outil ; mettez à jour vers 2.1.328 ou plus récent ».
 
 Un outil s’exécute sans demander seulement si toutes ces conditions sont réunies :
 
@@ -166,11 +166,11 @@ Si vous ne répondez pas, l’appel est refusé au bout de **60 secondes** (la c
 ## Ce qui quitte votre PC {#what-leaves-your-pc}
 
 - **La recherche et l’indexation se font sur votre PC.** Ajouter un fichier, construire l’index et trouver des passages n’envoient rien nulle part. Une réunion tenue à l’écart de l’IA n’est jamais envoyée, ni dans un chat ni dans un résumé automatique.
-- **Quand vous posez une question,** NexQ envoie au fournisseur que vous avez choisi pour ce chat : votre question, les instructions de l’espace de travail, la mémoire enregistrée, les passages, résumés, extraits ou fichiers choisis pour cette réponse, et la conversation récente (quand une conversation est longue, ses tours plus anciens vont aussi au même modèle pour être condensés). Avec Ollama ou LM Studio sur votre PC, cela reste sur votre PC. Avec un fournisseur cloud, cela va à ce fournisseur. Avec un **Serveur personnalisé**, cela va là où ce serveur tourne.
+- **Quand vous posez une question,** LasX envoie au fournisseur que vous avez choisi pour ce chat : votre question, les instructions de l’espace de travail, la mémoire enregistrée, les passages, résumés, extraits ou fichiers choisis pour cette réponse, et la conversation récente (quand une conversation est longue, ses tours plus anciens vont aussi au même modèle pour être condensés). Avec Ollama ou LM Studio sur votre PC, cela reste sur votre PC. Avec un fournisseur cloud, cela va à ce fournisseur. Avec un **Serveur personnalisé**, cela va là où ce serveur tourne.
 - **Avec un abonnement,** la CLI envoie aussi à son fournisseur ce qu’elle lit elle-même : les fichiers des dossiers de l’espace de travail, les fichiers de réunion et les résultats des outils que vous avez autorisés.
 - **Les dossiers que vous avez retirés de la Bibliothèque** ne sont pas consultés. Voir [Espaces de travail](workspaces.md#folder-text-search).
 - **Les autres espaces de travail** ne sont jamais inclus : ni leurs réunions, ni leurs chats. Tout ce que vous avez exclu d’un chat reste exclu.
-- **Vos chats** sont stockés dans la base de données de NexQ sur votre PC, avec les sources et le nombre de jetons de chaque réponse. Supprimer un chat ou son espace de travail les supprime.
+- **Vos chats** sont stockés dans la base de données de LasX sur votre PC, avec les sources et le nombre de jetons de chaque réponse. Supprimer un chat ou son espace de travail les supprime.
 
 ## Conseils {#tips}
 

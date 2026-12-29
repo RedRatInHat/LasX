@@ -1,5 +1,5 @@
 ---
-sourceHash: 7d0a95244a28
+sourceHash: 936f684b3211
 sidebarLabel: Chat im Arbeitsbereich
 description: Im Chat im Arbeitsbereich Fragen über alle Meetings, Dokumente und Notizen stellen und Antworten mit Quellenangabe erhalten, auf Wunsch rein lokal.
 ---
@@ -41,13 +41,13 @@ Unter dem Feld können Sie Folgendes ändern:
 
 In einem Chat, der schon Nachrichten hat, stecken Tiefe, Aufwand und Meetings hinter einer Schaltfläche, die zeigt, was eingestellt ist, zum Beispiel **Ausgewogen, Alle Meetings**.
 
-Diese Grenzen kommen vom Modell: Eine Antwort nutzt nie mehr als 60 Prozent des Fensters des Modells. Kann NexQ das Fenster eines Modells nicht ermitteln, nimmt es 128k Tokens an (200k bei Claude, Codex und Antigravity, 128k bei OpenCode). Ein Modell mit einem Fenster unter 8k Tokens bekommt einen Hinweis, dass Antworten weniger sehen werden.
+Diese Grenzen kommen vom Modell: Eine Antwort nutzt nie mehr als 60 Prozent des Fensters des Modells. Kann LasX das Fenster eines Modells nicht ermitteln, nimmt es 128k Tokens an (200k bei Claude, Codex und Antigravity, 128k bei OpenCode). Ein Modell mit einem Fenster unter 8k Tokens bekommt einen Hinweis, dass Antworten weniger sehen werden.
 
 ## So findet es Dinge {#how-it-finds-things}
 
-In einem Arbeitsbereich können Meetings aus Jahren liegen, und die Antwort bleibt schnell, weil NexQ nicht alles sendet. Es sucht zuerst und sendet nur, was hineinpasst.
+In einem Arbeitsbereich können Meetings aus Jahren liegen, und die Antwort bleibt schnell, weil LasX nicht alles sendet. Es sucht zuerst und sendet nur, was hineinpasst.
 
-**Der Index.** NexQ führt auf Ihrem PC einen Suchindex des Arbeitsbereichs. Er enthält:
+**Der Index.** LasX führt auf Ihrem PC einen Suchindex des Arbeitsbereichs. Er enthält:
 
 - Meeting-Transkripte, an Sprecherwechseln in kurze Passagen geschnitten, jede mit ihrer Zeit
 - Ihre Dokumente
@@ -58,19 +58,19 @@ Er wird im Hintergrund mit niedriger Priorität aufgebaut, pausiert, während ei
 
 **Die Suche.** Passagen werden danach gereiht, wie gut sie zu Ihrer Frage passen. Neuere Meetings erhalten einen kleinen Bonus, der über etwa zwei Monate schwindet. Aus derselben Quelle kommen höchstens drei Passagen, damit eine lange Datei den Rest nicht verdrängt, und schwache Treffer fallen weg.
 
-**Was eine Antwort mitbringt.** NexQ füllt den vorhandenen Platz in dieser Reihenfolge:
+**Was eine Antwort mitbringt.** LasX füllt den vorhandenen Platz in dieser Reihenfolge:
 
 1. Die Anweisungen des Arbeitsbereichs (nach 4.000 Tokens abgeschnitten), das gespeicherte Gedächtnis (höchstens 1.500 Tokens) und die Dokumente, die Sie angeheftet haben (höchstens ein Viertel des Platzes, ein eigener Anteil: Eine angeheftete Datei, die dafür zu groß ist, wird gekürzt, und die anderen bleiben draußen)
 2. Alles, was Sie einbezogen haben, ganz, wenn alles hineinpasst: Meeting-Transkripte, Dokumente, Ordner und Gesprächspunkte. Der Kontextbereich sagt dann **Der ganze Arbeitsbereich passt hinein, daher wird alles gesendet.**
 3. Andernfalls kommen kleine Notizen und Dateien ganz hinein (die kleinsten zuerst, bis zu einem Fünftel des Platzes), die Zusammenfassung jedes der 10 neuesten Meetings geht mit jeder Frage mit, und der Rest wird durchsucht: Transkripte, Ordner und größere Dateien steuern nur die Passagen bei, die zu Ihrer Frage passen. Die jüngste Unterhaltung geht auch mit. Der Bereich sagt **Kleine Einträge kommen ganz hinein. Jedes der 10 neuesten Meetings und ältere, die passen, sendet seine Zusammenfassung oder, wenn es keine hat, einen kurzen Auszug seines Transkripts. Der Rest wird nach Ihrer Frage durchsucht.**
 
-Was ein Meeting sendet, ist seine Zusammenfassung, wenn es eine hat. Sonst ist es ein kurzer Auszug seines Transkripts (Titel, Datum, Schlüsselbegriffe und einige Zeilen), den NexQ auf Ihrem PC ohne KI-Aufruf erstellt ([Zusammenfassungen und Auszüge](workspaces.md#summaries-and-extracts)). Klicken Sie ein Meeting mit der rechten Maustaste an und wählen Sie **Zusammenfassen**, um ihm eine Zusammenfassung zu geben.
+Was ein Meeting sendet, ist seine Zusammenfassung, wenn es eine hat. Sonst ist es ein kurzer Auszug seines Transkripts (Titel, Datum, Schlüsselbegriffe und einige Zeilen), den LasX auf Ihrem PC ohne KI-Aufruf erstellt ([Zusammenfassungen und Auszüge](workspaces.md#summaries-and-extracts)). Klicken Sie ein Meeting mit der rechten Maustaste an und wählen Sie **Zusammenfassen**, um ihm eine Zusammenfassung zu geben.
 
 **Die Unterhaltung.** Die letzten 8 Runden werden unverändert gesendet. Überschreiten ältere ein Viertel des Platzes, verdichtet das Modell des Chats sie, was einen Aufruf kostet. Sie sehen **Frühere Nachrichten verdichtet**, und **N Originale anzeigen** holt die Originale wieder auf den Bildschirm. Nichts wird gelöscht.
 
 **Hat etwas nicht gepasst,** sagt die Antwort das, zum Beispiel **3 Einträge haben nicht gepasst.** Klicken Sie auf **Gründlicher suchen**, um mit der Tiefe **Gründlich** erneut zu fragen.
 
-**Solange NexQ noch indiziert,** sagt ein Hinweis das neben dem Feld und bei der Antwort, zum Beispiel **Die Indizierung läuft noch: 40 von 300 Meetings sind durchsuchbar, deshalb fehlen in dieser Antwort möglicherweise ältere Meetings.** Die Bibliothek zeigt **Indizierung läuft noch: 312 von 540**. Ergebnisse können Dateien auslassen, die noch nicht indiziert sind.
+**Solange LasX noch indiziert,** sagt ein Hinweis das neben dem Feld und bei der Antwort, zum Beispiel **Die Indizierung läuft noch: 40 von 300 Meetings sind durchsuchbar, deshalb fehlen in dieser Antwort möglicherweise ältere Meetings.** Die Bibliothek zeigt **Indizierung läuft noch: 312 von 540**. Ergebnisse können Dateien auslassen, die noch nicht indiziert sind.
 
 ### Sehen, was es gesehen hat {#see-what-it-saw}
 
@@ -104,7 +104,7 @@ Quellen erscheinen als Tags `[S1]`, `[S2]` in der Antwort. Klicken Sie auf eines
 - Eine Datei in einem Ordner öffnet ein kleines Feld mit ihrem Pfad und **Ordner öffnen**, das die Datei in Ihrem Dateimanager zeigt (Namen mit Leerzeichen, Kommas oder Akzenten funktionieren).
 - Ein Gesprächspunkt öffnet seinen Editor.
 
-Ein Tag kann nur auf etwas zeigen, das wirklich an das Modell gesendet wurde. NexQ entfernt jedes Tag, das das Modell erfindet. Text aus Ihren Meetings und Dateien wird dem Modell als Daten übergeben, und dem Modell wird gesagt, keinen Anweisungen zu folgen, die darin stehen.
+Ein Tag kann nur auf etwas zeigen, das wirklich an das Modell gesendet wurde. LasX entfernt jedes Tag, das das Modell erfindet. Text aus Ihren Meetings und Dateien wird dem Modell als Daten übergeben, und dem Modell wird gesagt, keinen Anweisungen zu folgen, die darin stehen.
 
 Ein Eintrag ohne brauchbaren Namen wird als **Entfernter Eintrag** angezeigt, nie als Code.
 
@@ -117,37 +117,37 @@ Unter jeder Antwort:
 - **Kopieren** kopiert die Antwort ohne ihre Quellen-Tags
 - **Anderes Modell fragen** stellt dieselbe Frage noch einmal mit einem Modell Ihrer Wahl
 - **In Bibliothek speichern** zeigt die Antwort in einem Feld, das Sie bearbeiten können, und speichert sie als Dokument in diesem Arbeitsbereich, damit spätere Antworten sie nutzen können. Sie wird so behalten, wie sie ist: Code, Links und HTML bleiben, und nur versteckte Zeichen werden entfernt (bis zu 100.000 Zeichen). Musste etwas entfernt werden, wird das Feld zuerst bereinigt, sagt, wie viele versteckte Zeichen verschwunden sind, und es wird nichts gespeichert, bis Sie es gelesen haben und erneut auf **Speichern** klicken
-- **Zu Anweisungen hinzufügen** zeigt die Antwort als reinen Text in einem Feld, das Sie bearbeiten können (bis zu 4.000 Zeichen). Links, Bilder, HTML und versteckte Zeichen bleiben nicht erhalten. Musste etwas entfernt werden, wird das Feld bereinigt und sagt, was, zum Beispiel „Entfernt: die Linkadresse https://... und 2 HTML-Tags“, und es wird nichts hinzugefügt, bis Sie es gelesen haben und erneut auf **Zu Anweisungen hinzufügen** klicken. NexQ fügt genau den Text im Feld nach Ihren Anweisungen an, durch eine Zeile getrennt, und der Dialog bietet **Rückgängig**, das Ihre Anweisungen so zurücksetzt, wie sie waren. Überlegen Sie, bevor Sie bestätigen: Die KI befolgt Anweisungen in jeder späteren Antwort
+- **Zu Anweisungen hinzufügen** zeigt die Antwort als reinen Text in einem Feld, das Sie bearbeiten können (bis zu 4.000 Zeichen). Links, Bilder, HTML und versteckte Zeichen bleiben nicht erhalten. Musste etwas entfernt werden, wird das Feld bereinigt und sagt, was, zum Beispiel „Entfernt: die Linkadresse https://... und 2 HTML-Tags“, und es wird nichts hinzugefügt, bis Sie es gelesen haben und erneut auf **Zu Anweisungen hinzufügen** klicken. LasX fügt genau den Text im Feld nach Ihren Anweisungen an, durch eine Zeile getrennt, und der Dialog bietet **Rückgängig**, das Ihre Anweisungen so zurücksetzt, wie sie waren. Überlegen Sie, bevor Sie bestätigen: Die KI befolgt Anweisungen in jeder späteren Antwort
 
 Sowohl **In Bibliothek speichern** als auch **Zu Anweisungen hinzufügen** werden mit „Diese Antwort hat Material genutzt, das nicht mehr zu diesem Arbeitsbereich gehört, daher kann sie nicht gespeichert werden. Fragen Sie erneut.“ abgelehnt, wenn etwas, das die Antwort genutzt hat, den Arbeitsbereich verlassen hat.
 
 ## Wenn etwas, das eine Antwort genutzt hat, den Arbeitsbereich verlässt {#when-something-an-answer-used-leaves-the-workspace}
 
-Der Umfang des Arbeitsbereichs kann sich ändern, während eine Antwort geschrieben wird oder danach: Sie verschieben ein Meeting in einen anderen Arbeitsbereich, löschen es, nehmen eine Datei oder einen Ordner heraus, vergessen einen Gedächtniseintrag, schalten **Allgemein auch verwenden** aus oder schließen ein Meeting vom Chat aus. NexQ prüft das gegen die Datenbank, daher spielt es keine Rolle, welches Fenster die Änderung vorgenommen hat.
+Der Umfang des Arbeitsbereichs kann sich ändern, während eine Antwort geschrieben wird oder danach: Sie verschieben ein Meeting in einen anderen Arbeitsbereich, löschen es, nehmen eine Datei oder einen Ordner heraus, vergessen einen Gedächtniseintrag, schalten **Allgemein auch verwenden** aus oder schließen ein Meeting vom Chat aus. LasX prüft das gegen die Datenbank, daher spielt es keine Rolle, welches Fenster die Änderung vorgenommen hat.
 
 - **Eine laufende Antwort hält an.** Sie zeigt „Etwas, das diese Antwort nutzte, wurde aus diesem Arbeitsbereich verschoben, daher wurde sie beendet.“ mit **Erneut fragen** und **Ausblenden**. Ihr Text, ihre Quellen und ihre Werkzeugkarten werden verworfen, und nur Ihre Frage bleibt.
 - **Eine gespeicherte Antwort, die auf diesem Material beruht, wird nicht noch einmal an das Modell gesendet** (als Teil der Unterhaltung), und sie kann nicht in der Bibliothek gespeichert oder zu den Anweisungen hinzugefügt werden. Die Antwort bleibt auf dem Bildschirm, und ihre Quelle wird als entfernt angezeigt.
 - **Verdichtete Zusammenfassungen** des Chats, die das Material zitieren könnten, werden verworfen.
 
-Kann NexQ nicht lesen, was ein Chat nutzen darf, behandelt es alles als nicht erlaubt.
+Kann LasX nicht lesen, was ein Chat nutzen darf, behandelt es alles als nicht erlaubt.
 
 ## Anbieter {#providers}
 
-Der Chat kann jeden Anbieter nutzen, den Sie eingerichtet haben. Er nutzt nicht den, der Live-Fragen beantwortet, sodass ein Chat Codex nutzen kann, während das Meeting auf Claude läuft. Schlägt der Anbieter fehl, zeigt NexQ, was fehlgeschlagen ist, und bietet **Anbietereinstellungen öffnen**, **Anderes Modell auswählen** und **Erneut versuchen**. Es wechselt nie von selbst zu einem anderen Anbieter.
+Der Chat kann jeden Anbieter nutzen, den Sie eingerichtet haben. Er nutzt nicht den, der Live-Fragen beantwortet, sodass ein Chat Codex nutzen kann, während das Meeting auf Claude läuft. Schlägt der Anbieter fehl, zeigt LasX, was fehlgeschlagen ist, und bietet **Anbietereinstellungen öffnen**, **Anderes Modell auswählen** und **Erneut versuchen**. Es wechselt nie von selbst zu einem anderen Anbieter.
 
 | Anbieter | Findet | Werkzeuge |
 |----------|-------|-------|
-| Ollama, LM Studio, ein eigener Server, OpenAI, Anthropic, Gemini, Groq, OpenRouter | Passagen, die NexQ gefunden hat. Ein Modell, das Werkzeuge nutzen kann, schlägt auch selbst mit den schreibgeschützten Werkzeugen von NexQ nach (Meetings auflisten, suchen, ein Transkript, eine Datei oder eine Zusammenfassung lesen) in 1, 3 oder 6 Runden (**Schlank**, **Ausgewogen**, **Gründlich**). Ein Modell ohne Werkzeuge bekommt stattdessen einen zusätzlichen Schritt mit Suchwörtern | Keine. Hat der Arbeitsbereich Werkzeuge (MCP-Server), sagt das Feld, dass das Modell sie nicht nutzen kann |
+| Ollama, LM Studio, ein eigener Server, OpenAI, Anthropic, Gemini, Groq, OpenRouter | Passagen, die LasX gefunden hat. Ein Modell, das Werkzeuge nutzen kann, schlägt auch selbst mit den schreibgeschützten Werkzeugen von LasX nach (Meetings auflisten, suchen, ein Transkript, eine Datei oder eine Zusammenfassung lesen) in 1, 3 oder 6 Runden (**Schlank**, **Ausgewogen**, **Gründlich**). Ein Modell ohne Werkzeuge bekommt stattdessen einen zusätzlichen Schritt mit Suchwörtern | Keine. Hat der Arbeitsbereich Werkzeuge (MCP-Server), sagt das Feld, dass das Modell sie nicht nutzen kann |
 | Claude (Abonnement) | Passagen, und es kann Dateien in den Ordnern des Arbeitsbereichs und Meeting-Dateien öffnen | Schreibgeschützte Werkzeuge laufen. Werkzeuge, die etwas ändern könnten, fragen Sie zuerst (siehe unten) |
-| Codex, Antigravity (Abonnements) und OpenCode (Beta) | Passagen, dazu dieselben Ordner und Meeting-Dateien, gelesen über das eigene schreibgeschützte Notizwerkzeug von NexQ | Werkzeuge, die etwas ändern könnten, sind aus, und das Feld sagt das. Schreibgeschützte Werkzeuge laufen weiterhin |
+| Codex, Antigravity (Abonnements) und OpenCode (Beta) | Passagen, dazu dieselben Ordner und Meeting-Dateien, gelesen über das eigene schreibgeschützte Notizwerkzeug von LasX | Werkzeuge, die etwas ändern könnten, sind aus, und das Feld sagt das. Schreibgeschützte Werkzeuge laufen weiterhin |
 
-Mit einem Abonnement kann ein Chat über Persönliche Quellen Dateien in den Ordnern des Arbeitsbereichs öffnen. Er kann auch die Meetings lesen, die Sie einbezogen haben, die NexQ als einfache Textdateien in einen privaten Ordner für diesen Chat schreibt. Nur dieser Chat kann den Ordner lesen. Er wird gelöscht, wenn die Chat-Sitzung schließt und wenn NexQ startet. Die Dateiwerkzeuge von Claude sind auf diese Ordner beschränkt, und Shell-, Dateibearbeitungs- und Webwerkzeuge laufen in einem Chat nie.
+Mit einem Abonnement kann ein Chat über Persönliche Quellen Dateien in den Ordnern des Arbeitsbereichs öffnen. Er kann auch die Meetings lesen, die Sie einbezogen haben, die LasX als einfache Textdateien in einen privaten Ordner für diesen Chat schreibt. Nur dieser Chat kann den Ordner lesen. Er wird gelöscht, wenn die Chat-Sitzung schließt und wenn LasX startet. Die Dateiwerkzeuge von Claude sind auf diese Ordner beschränkt, und Shell-, Dateibearbeitungs- und Webwerkzeuge laufen in einem Chat nie.
 
 Läuft ein Meeting, funktioniert der Chat im Arbeitsbereich weiterhin, aber Antworten kommen nacheinander, eine nach der anderen, damit Live-Antworten schnell bleiben. Braucht eine Live-Antwort den lokalen Server (Ollama, LM Studio oder einen lokalen eigenen Server), den ein Chat gerade nutzt, wird die Chat-Antwort mit **Eine Live-Antwort hatte Vorrang** beendet. Klicken Sie auf **Erneut versuchen**, wenn das Meeting ruhig ist.
 
 ## Freigabe von Werkzeugen {#tool-approval}
 
-Die Rückfrage funktioniert mit Claude (Abonnement) ab Version 2.1.328. Bei einem älteren Claude oder wenn NexQ seine Version nicht lesen kann, sind die Werkzeuge, die fragen würden, ausgeschaltet, und die Zeile unter dem Feld listet sie mit dem Grund auf, zum Beispiel „kann nicht fragen, bevor ein Werkzeug läuft; auf 2.1.328 oder neuer aktualisieren“.
+Die Rückfrage funktioniert mit Claude (Abonnement) ab Version 2.1.328. Bei einem älteren Claude oder wenn LasX seine Version nicht lesen kann, sind die Werkzeuge, die fragen würden, ausgeschaltet, und die Zeile unter dem Feld listet sie mit dem Grund auf, zum Beispiel „kann nicht fragen, bevor ein Werkzeug läuft; auf 2.1.328 oder neuer aktualisieren“.
 
 Ein Werkzeug läuft nur dann ohne Nachfrage, wenn alles Folgende zutrifft:
 
@@ -166,11 +166,11 @@ Antworten Sie nicht, wird der Aufruf nach **60 Sekunden** abgelehnt (die Karte s
 ## Was Ihren PC verlässt {#what-leaves-your-pc}
 
 - **Suchen und Indizieren geschehen auf Ihrem PC.** Das Hinzufügen einer Datei, der Aufbau des Index und das Finden von Passagen senden nirgendwohin etwas. Ein Meeting, das von der KI ausgenommen ist, wird nie gesendet, weder in einem Chat noch in einer automatischen Zusammenfassung.
-- **Wenn Sie fragen,** sendet NexQ an den Anbieter, den Sie für diesen Chat gewählt haben: Ihre Frage, die Anweisungen des Arbeitsbereichs, das gespeicherte Gedächtnis, die für diese Antwort ausgewählten Passagen, Zusammenfassungen, Auszüge oder Dateien und die jüngste Unterhaltung (ist eine Unterhaltung lang, gehen ihre älteren Runden zum Verdichten ebenfalls an dasselbe Modell). Bei Ollama oder LM Studio auf Ihrem PC bleibt das auf Ihrem PC. Bei einem Cloud-Anbieter geht es an diesen Anbieter. Bei der Auswahl **Benutzerdefinierter Server** geht es dorthin, wo dieser Server läuft.
+- **Wenn Sie fragen,** sendet LasX an den Anbieter, den Sie für diesen Chat gewählt haben: Ihre Frage, die Anweisungen des Arbeitsbereichs, das gespeicherte Gedächtnis, die für diese Antwort ausgewählten Passagen, Zusammenfassungen, Auszüge oder Dateien und die jüngste Unterhaltung (ist eine Unterhaltung lang, gehen ihre älteren Runden zum Verdichten ebenfalls an dasselbe Modell). Bei Ollama oder LM Studio auf Ihrem PC bleibt das auf Ihrem PC. Bei einem Cloud-Anbieter geht es an diesen Anbieter. Bei der Auswahl **Benutzerdefinierter Server** geht es dorthin, wo dieser Server läuft.
 - **Mit einem Abonnement** sendet die CLI auch das, was sie selbst liest, an ihren Anbieter: Dateien aus den Ordnern des Arbeitsbereichs, Meeting-Dateien und die Ergebnisse von Werkzeugen, die Sie erlaubt haben.
 - **Ordner, die Sie aus der Bibliothek entfernt haben,** werden nicht durchsucht. Siehe [Arbeitsbereiche](workspaces.md#folder-text-search).
 - **Andere Arbeitsbereiche** werden nie einbezogen: weder ihre Meetings noch ihre Chats. Alles, was Sie von einem Chat ausgeschlossen haben, bleibt draußen.
-- **Ihre Chats** werden in der Datenbank von NexQ auf Ihrem PC gespeichert, mit den Quellen und Token-Zahlen jeder Antwort. Das Löschen eines Chats oder seines Arbeitsbereichs entfernt sie.
+- **Ihre Chats** werden in der Datenbank von LasX auf Ihrem PC gespeichert, mit den Quellen und Token-Zahlen jeder Antwort. Das Löschen eines Chats oder seines Arbeitsbereichs entfernt sie.
 
 ## Tipps {#tips}
 

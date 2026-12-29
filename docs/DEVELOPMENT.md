@@ -1,8 +1,6 @@
 # Developing LasX
 
-LasX is RedRatInHat’s technical fork for preparing pull requests to [NexQ](https://github.com/naxhq/NexQ). The commands here build the integrated fork. The executable and data directory still use the NexQ name.
-
-Everything you need to build, run, test and debug NexQ locally. For how the code is organized, read [ARCHITECTURE.md](ARCHITECTURE.md); for the contribution workflow, read [CONTRIBUTING.md](../CONTRIBUTING.md).
+Use this guide to build and test LasX from RedRatInHat’s `main` branch.[^source] See the [architecture](ARCHITECTURE.md) for an overview and the [contribution workflow](../CONTRIBUTING.md) for branch selection.
 
 ## Prerequisites
 
@@ -43,7 +41,7 @@ Everything you need to build, run, test and debug NexQ locally. For how the code
   sudo pacman -S --needed webkit2gtk-4.1 gtk3 libayatana-appindicator librsvg pipewire dbus \
     alsa-lib openssl clang cmake ninja base-devel unzip
   ```
-- PipeWire 0.3.53 or newer, which is why Ubuntu 22.04 is too old: the "Them" side is recorded through PipeWire (an input stream on the selected output records what plays to it). Without a running PipeWire, NexQ falls back to ALSA and can't record the other side.
+- PipeWire 0.3.53 or newer, which is why Ubuntu 22.04 is too old: the "Them" side is recorded through PipeWire (an input stream on the selected output records what plays to it). Without a running PipeWire, LasX falls back to ALSA and can't record the other side.
 - A Secret Service (GNOME Keyring, KWallet or KeePassXC) for saving API keys.
 - Before `npx tauri dev`, run `source scripts/linux-env.sh` in that shell: it finds libclang and picks a CMake generator, overriding the Windows defaults in `src-tauri/.cargo/config.toml`. `./build-linux.sh` does this for you.
 - Building the AppImage on Arch-based distributions needs `NO_STRIP=true` (linuxdeploy's `strip` can't read their libraries). `./build-linux.sh` sets it there.
@@ -56,7 +54,7 @@ See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) if some
 ```bash
 git clone https://github.com/RedRatInHat/LasX.git
 cd LasX
-npm install
+npm ci
 npx tauri dev
 ```
 
@@ -80,7 +78,7 @@ Development builds, release builds, and CI use the same staging script. On Windo
 | `./build-mac.sh` | macOS: build the `.app` and `.dmg` and install to `/Applications` (`--help` for options) |
 | `./build-linux.sh` | Linux: build the `.deb`, `.rpm` and AppImage, and install the AppImage for your user in `~/.local/bin` with a menu entry (`--help` for options) |
 
-Do not run `npm run release`; releases are cut by maintainers (see [CONTRIBUTING.md](../CONTRIBUTING.md#how-releases-work)).
+Follow [the LasX preview instructions](fork/DISTRIBUTION.md) for distribution. Do not run `npm run release`; releases are cut by maintainers (see [CONTRIBUTING.md](../CONTRIBUTING.md#how-releases-work)).
 
 ## Testing
 
@@ -122,3 +120,5 @@ Deleting `nexq.db` (with the app closed) gives you a clean database; migrations 
 - **Web Speech hot-swap.** Do not recreate `SpeechRecognition` mid-session; stop it cleanly before switching providers or devices.
 - **Claude CLI provider.** Requires the `claude` CLI installed and logged in with a subscription account. See the [Claude subscription guide](user-guide/claude-subscription.md) and the code in `src-tauri/src/llm/cli_agent/`.
 - **Rust debugging.** The backend is a normal Rust binary: attach a debugger such as CodeLLDB (VS Code) or the Visual Studio debugger to the running `nexq` process from a dev build.
+
+[^source]: LasX is derived from [NexQ](https://github.com/naxhq/NexQ). The `nexq` executable and `com.nexq.app` data identifier are retained for compatibility. Back up the shared data directory before switching builds.

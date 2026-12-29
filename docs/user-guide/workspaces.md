@@ -4,7 +4,7 @@ A workspace is a named place for the meetings, chats and files of one job, clien
 
 ## Prerequisites
 
-- NexQ installed and running ([Getting Started](getting-started.md))
+- LasX installed and running ([Getting Started](getting-started.md))
 - Nothing else. You already have one workspace, called **General**
 
 ## The main screen
@@ -29,7 +29,7 @@ The launcher opens at 1180 by 740 pixels, or 92 percent of your screen if that i
 
 Click a past meeting or focus its row and press `Enter`. The meeting opens beside the list, with its row highlighted. The Library hides while you read. Choose another row to switch meetings, or use the back arrow in the meeting header to return to the workspace. In windows narrower than 820 px, use the meetings button on the left to bring up the list.
 
-If you resize the window or drag the divider, NexQ keeps the selected transcript line or current search result in place when possible. With no selection, it uses a line near the middle of the visible transcript.
+If you resize the window or drag the divider, LasX keeps the selected transcript line or current search result in place when possible. With no selection, it uses a line near the middle of the visible transcript.
 
 ## General
 
@@ -105,7 +105,7 @@ To change the default, choose **Make default** on another workspace. The default
 
 ## Meetings in no workspace
 
-**A workspace that is gone.** If the workspace a meeting is asked to start in has been archived, deleted or can't be read, NexQ does not file the meeting somewhere else, because that would use material you didn't choose. The meeting starts **not filed in a workspace** and uses none of anyone's material. A notice says so, and the workspace button in the meeting window reads **No workspace**. Pick one from that button to file it. Until then it can't also use other workspaces.
+**A workspace that is gone.** If the workspace a meeting is asked to start in has been archived, deleted or can't be read, LasX does not file the meeting somewhere else, because that would use material you didn't choose. The meeting starts **not filed in a workspace** and uses none of anyone's material. A notice says so, and the workspace button in the meeting window reads **No workspace**. Pick one from that button to file it. Until then it can't also use other workspaces.
 
 **Not filed.** Meetings in no workspace are gathered under **Not filed**: a row in the list on the left (with their number), and a row on the **All workspaces** page. Both only appear when there is at least one. The page lists them, newest first, with a search box once there are more than five. **File in...** on a meeting moves it to a workspace you pick, and **File all in...** moves all of them to one workspace. Filing is the normal move, so it follows [the rules for moving a meeting](#move-a-meeting).
 
@@ -115,13 +115,13 @@ The **Library** panel lists what the AI can use in this workspace. Each row show
 
 ### Add documents
 
-Click **Add** at the top of the Library, or use **Choose files** under the list. You can also drop files on the window. NexQ reads PDF, text, Markdown, Word and Excel (`.xlsx`) files. A file you add here belongs to this workspace. **Paste text as a note** saves what you paste as a Markdown document.
+Click **Add** at the top of the Library, or use **Choose files** under the list. You can also drop files on the window. LasX reads PDF, text, Markdown, Word and Excel (`.xlsx`) files. A file you add here belongs to this workspace. **Paste text as a note** saves what you paste as a Markdown document.
 
 If you use the local knowledge base (see [Using Context Intelligence](rag-context.md)), new documents are indexed for it automatically.
 
 ### Add a folder
 
-Choose **Add > Folder** and pick a folder, for example a notes vault. The AI reads it but never changes it. A folder in the Library is used: NexQ reads it and keeps it up to date by itself (see [Folders](#folder-text-search)). Take it out of the Library to stop using it.
+Choose **Add > Folder** and pick a folder, for example a notes vault. The AI reads it but never changes it. A folder in the Library is used: LasX reads it and keeps it up to date by itself (see [Folders](#folder-text-search)). Take it out of the Library to stop using it.
 
 ### Add a tool (MCP server)
 
@@ -143,19 +143,19 @@ The state in a row is one of these:
 
 | What you see | What it means |
 |--------------|---------------|
-| **Ready**, with a token count | A document NexQ has read |
-| **Reading its text** or **Indexing** | NexQ is still working on it |
-| **Indexed · 638 files** | A folder NexQ has read, with the number of files |
-| **Indexing 120 of 638** | NexQ is reading the folder now |
-| **Updated just now** | A file in the folder changed and NexQ read it again |
+| **Ready**, with a token count | A document LasX has read |
+| **Reading its text** or **Indexing** | LasX is still working on it |
+| **Indexed · 638 files** | A folder LasX has read, with the number of files |
+| **Indexing 120 of 638** | LasX is reading the folder now |
+| **Updated just now** | A file in the folder changed and LasX read it again |
 | **Missing** | The file or folder moved or was deleted. Click **Remove**, or put it back |
 | **Off in Settings** | You switched it off in Settings > Personal Sources |
 
 ### Folder text search
 
-Every folder in a workspace's Library is used. There is no switch to turn on. NexQ reads the files in it, so workspace chat, the [brief](live-notes-and-brief.md) and the meeting assistant can find passages in it. With an API provider, the passages that match a question go to that provider. To stop using a folder, remove it from the Library.
+Every folder in a workspace's Library is used. There is no switch to turn on. LasX reads the files in it, so workspace chat, the [brief](live-notes-and-brief.md) and the meeting assistant can find passages in it. With an API provider, the passages that match a question go to that provider. To stop using a folder, remove it from the Library.
 
-NexQ reads `.md`, `.txt`, `.pdf`, `.docx` and `.xlsx` files and skips:
+LasX reads `.md`, `.txt`, `.pdf`, `.docx` and `.xlsx` files and skips:
 
 - Hidden and system folders, and `node_modules`
 - Files that look like secrets: names starting with `.env` or `id_`, ending in `.pem`, `.key` or similar, or containing `credential`, `secret`, `token` or `password`
@@ -164,7 +164,7 @@ NexQ reads `.md`, `.txt`, `.pdf`, `.docx` and `.xlsx` files and skips:
 
 Skipped files are listed. A folder with skipped files shows **N files skipped** in its row. Click it to open **Skipped in (folder)**, with each file's path and the reason (too large, a name that looks like a secret, hidden, over the limit). Nothing is changed or removed. Skipped files that can't be matched to a folder are listed under the Library as **N files skipped**.
 
-NexQ watches every folder in the Library: a file you add, edit, rename or delete is read again a couple of seconds after it stops changing. Every 30 minutes it also checks everything once, in case a change was missed (a network drive, for example). If something looks wrong, open the folder row's **...** menu and choose **Re-index now**. Indexing waits while a meeting is running.
+LasX watches every folder in the Library: a file you add, edit, rename or delete is read again a couple of seconds after it stops changing. Every 30 minutes it also checks everything once, in case a change was missed (a network drive, for example). If something looks wrong, open the folder row's **...** menu and choose **Re-index now**. Indexing waits while a meeting is running.
 
 While the index is being built, the Library says **Still indexing 312 of 540**, and the chat box and the context estimate say that results may leave out files that aren't indexed yet.
 
@@ -172,13 +172,13 @@ With a subscription (Claude, Codex or Antigravity) or OpenCode (Beta), a chat or
 
 ### Summaries and extracts
 
-A meeting has one summary: the one you or NexQ wrote in its **Summary** tab. Chat reads it first when it looks across many meetings. A meeting without a summary sends a short **extract** instead: its title, date, key terms and a few lines of its transcript, made on your PC with no AI call.
+A meeting has one summary: the one you or LasX wrote in its **Summary** tab. Chat reads it first when it looks across many meetings. A meeting without a summary sends a short **extract** instead: its title, date, key terms and a few lines of its transcript, made on your PC with no AI call.
 
-NexQ no longer writes separate "recaps" in the background. By default it writes the normal summary itself when a meeting ends (**Write a summary after each meeting** in **Settings > General**, on by default; see [Configuration](configuration.md#write-a-summary-after-each-meeting)). It sends the transcript to your AI model, so it never does that for a meeting kept out of AI or for a very short one. If it fails, the meeting's Summary tab shows the error with **Try again**. Nothing retries by itself.
+LasX no longer writes separate "recaps" in the background. By default it writes the normal summary itself when a meeting ends (**Write a summary after each meeting** in **Settings > General**, on by default; see [Configuration](configuration.md#write-a-summary-after-each-meeting)). It sends the transcript to your AI model, so it never does that for a meeting kept out of AI or for a very short one. If it fails, the meeting's Summary tab shows the error with **Try again**. Nothing retries by itself.
 
 Older meetings are not summarized in bulk. To write the summary of one, right-click it in a list and choose **Summarize**, or open it and use the Summary tab.
 
-If you used **Prepare recaps with AI** in an earlier version, those recaps are removed when NexQ starts. Your own summaries are untouched, and the setting is gone.
+If you used **Prepare recaps with AI** in an earlier version, those recaps are removed when LasX starts. Your own summaries are untouched, and the setting is gone.
 
 ### The knowledge base buttons
 
@@ -206,11 +206,11 @@ A workspace chat uses its own workspace and, if **Also use General** is on, Gene
 - Can't borrow another workspace
 - Can't be borrowed by another workspace
 
-NexQ explains why when you try. If a workspace becomes kept separate, every borrow involving it ends.
+LasX explains why when you try. If a workspace becomes kept separate, every borrow involving it ends.
 
 ### Changing it during a meeting
 
-The meeting window has a workspace button in its header. Its menu has **File in ...** choices (the home) and **Also use ...** switches. The change applies from the next answer on, and NexQ says so: what was already said stays in the call. A Claude subscription session may restart in the background to pick up the change. If a change takes material away, what was made from that material for this meeting goes too: its brief, its own versions of talking points and their ticks.
+The meeting window has a workspace button in its header. Its menu has **File in ...** choices (the home) and **Also use ...** switches. The change applies from the next answer on, and LasX says so: what was already said stays in the call. A Claude subscription session may restart in the background to pick up the change. If a change takes material away, what was made from that material for this meeting goes too: its brief, its own versions of talking points and their ticks.
 
 ## Move a meeting
 
@@ -224,7 +224,7 @@ When a meeting leaves a workspace, that workspace forgets what it learned from i
 
 ## Files, folders and tools in no workspace
 
-NexQ only fills General once, at the upgrade. After that, a document, folder or tool that reaches the library without being filed anywhere is listed as **not in any workspace** in **Add > From the library: files, notes, folders, tools**, and no meeting or chat uses it. Add it to a workspace from that list. Things you add from a workspace, or from Settings, are filed together with the add (from Settings they go to the default workspace).
+LasX only fills General once, at the upgrade. After that, a document, folder or tool that reaches the library without being filed anywhere is listed as **not in any workspace** in **Add > From the library: files, notes, folders, tools**, and no meeting or chat uses it. Add it to a workspace from that list. Things you add from a workspace, or from Settings, are filed together with the add (from Settings they go to the default workspace).
 
 ## Start from another workspace
 
@@ -261,27 +261,27 @@ Other workspaces' chats that used material of this one stop using it, and a chat
 
 ## What happens when you upgrade
 
-NexQ adds workspaces to your existing data, and it does that safely:
+LasX adds workspaces to your existing data, and it does that safely:
 
-1. **A copy first.** Before changing your database for the first time, NexQ saves a copy of it as `nexq-before-workspaces.db` in the app data folder, next to `nexq.db` (`%APPDATA%\com.nexq.app\` on Windows). It does this only if you have meetings or documents, and only once. The copy is deleted at the first start after 14 days, because it still holds transcripts you may have deleted since. If the copy can't be made, NexQ writes that to its log and carries on, since the upgrade only adds things.
+1. **A copy first.** Before changing your database for the first time, LasX saves a copy of it as `nexq-before-workspaces.db` in the app data folder, next to `nexq.db` (`%APPDATA%\com.nexq.app\` on Windows). It does this only if you have meetings or documents, and only once. The copy is deleted at the first start after 14 days, because it still holds transcripts you may have deleted since. If the copy can't be made, LasX writes that to its log and carries on, since the upgrade only adds things.
 2. **Everything goes into General.** All your meetings, documents, folders and tools are in General, and General is the default workspace. Until you make another workspace, answers work as before. A note at the top says so until you dismiss it: "Your meetings and files are in General. New workspaces keep their own."
-3. **The upgrade is all or nothing.** If a step of the workspace upgrade fails, nothing is changed. NexQ shows "Workspaces aren't available right now. Everything is in General, and NexQ works as before." and tries again the next time it starts.
+3. **The upgrade is all or nothing.** If a step of the workspace upgrade fails, nothing is changed. LasX shows "Workspaces aren't available right now. Everything is in General, and LasX works as before." and tries again the next time it starts.
 4. **Folders are read once they are in a workspace.** A folder in General is read in the background, a little at a time, and never during a meeting.
 
-## If NexQ can't open your meetings
+## If LasX can't open your meetings
 
-NexQ never creates, upgrades or overwrites a database it can't use. Instead of the workspaces, the launcher shows a screen that says what is wrong, that nothing was deleted, and the full path of your file (`nexq.db`). Settings and the footer still work, and you can't start a meeting from it. The four cases:
+LasX never creates, upgrades or overwrites a database it can't use. Instead of the workspaces, the launcher shows a screen that says what is wrong, that nothing was deleted, and the full path of your file (`nexq.db`). Settings and the footer still work, and you can't start a meeting from it. The four cases:
 
 | Title | What it means | What you can do |
 |-------|---------------|-----------------|
-| **NexQ couldn't open your meetings** | The file couldn't be read (damaged, cut short, empty) | **Restore a copy**, **Open data folder**, or **Start with an empty database** |
-| **Your meetings were saved by a newer NexQ** | This version is older than the one that last used them, so it leaves them alone | **Install the newer NexQ**, **Open data folder** |
-| **NexQ couldn't finish updating your data** | Bringing your meetings up to this version didn't complete | **Try again** (restarts NexQ), **Open data folder** |
-| **Your meetings are in use** | Another NexQ or program is using the file | **Try again** once you have closed the other program, **Open data folder** |
+| **LasX couldn't open your meetings** | The file couldn't be read (damaged, cut short, empty) | **Restore a copy**, **Open data folder**, or **Start with an empty database** |
+| **Your meetings were saved by a newer LasX** | This version is older than the one that last used them, so it leaves them alone | **Install the newer LasX**, **Open data folder** |
+| **LasX couldn't finish updating your data** | Bringing your meetings up to this version didn't complete | **Try again** (restarts LasX), **Open data folder** |
+| **Your meetings are in use** | Another LasX or program is using the file | **Try again** once you have closed the other program, **Open data folder** |
 
-**Copies.** For a damaged file, **Restore a copy** lists the copies NexQ can open and check, with the date, time, number of meetings and size. NexQ makes `nexq-before-workspaces.db` at the upgrade (kept 14 days); a restore also keeps the files it replaces, as `nexq.db.damaged-` and a number. A restore, and **Start with an empty database** (which asks first), put the old files aside under new names. They never delete anything, and NexQ asks you to restart afterwards. If the power goes out in the middle, the next start undoes a recovery that had not put every old file aside, and leaves your file as it was. If every old file was already aside, it finishes the recovery. Neither works while a meeting or a recording is in progress.
+**Copies.** For a damaged file, **Restore a copy** lists the copies LasX can open and check, with the date, time, number of meetings and size. LasX makes `nexq-before-workspaces.db` at the upgrade (kept 14 days); a restore also keeps the files it replaces, as `nexq.db.damaged-` and a number. A restore, and **Start with an empty database** (which asks first), put the old files aside under new names. They never delete anything, and LasX asks you to restart afterwards. If the power goes out in the middle, the next start undoes a recovery that had not put every old file aside, and leaves your file as it was. If every old file was already aside, it finishes the recovery. Neither works while a meeting or a recording is in progress.
 
-**A daily check.** About two minutes after NexQ starts, and then at most once a day (never during a meeting or while a recording is saved), NexQ checks the open file for damage without changing it. If it finds some, a notice says **Your meetings file has some damage**, that NexQ keeps working with it and has changed nothing, and where the copies of your meetings are. Closing the notice hides it until the next start, and it returns while the damage is there.
+**A daily check.** About two minutes after LasX starts, and then at most once a day (never during a meeting or while a recording is saved), LasX checks the open file for damage without changing it. If it finds some, a notice says **Your meetings file has some damage**, that LasX keeps working with it and has changed nothing, and where the copies of your meetings are. Closing the notice hides it until the next start, and it returns while the damage is there.
 
 ## Tips
 

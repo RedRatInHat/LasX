@@ -1,12 +1,12 @@
-# NexQ user guide
+# LasX user guide
 
-NexQ is an open-source meeting assistant that hears both sides of a call and answers from your own notes. These pages cover all of it, from the first install to the one setting you can't find.
+LasX is an open-source meeting assistant that hears both sides of a call and answers from your own notes. These pages cover all of it, from the first install to the one setting you can't find.[^source]
 
 New here? Read [Getting started](getting-started.md), then [Audio setup](audio-setup.md) and [Choosing AI providers](ai-providers.md). Everything else is there when you need it.
 
 ## Start here
 
-- [Getting started](getting-started.md): install NexQ and run your first meeting.
+- [Getting started](getting-started.md): install LasX and run your first meeting.
 - [Audio setup](audio-setup.md): how the two sides of a call are captured, and how to pick devices.
 - [Choosing AI providers](ai-providers.md): speech-to-text and language models, local or cloud.
 - [Using your Claude subscription](claude-subscription.md): use Claude Pro or Max as the AI, with no API key.
@@ -14,10 +14,10 @@ New here? Read [Getting started](getting-started.md), then [Audio setup](audio-s
 
 ## In a meeting
 
-- [Meeting detection](meeting-detection.md): NexQ notices Zoom, Teams and Meet calls and offers to start.
+- [Meeting detection](meeting-detection.md): LasX notices Zoom, Teams and Meet calls and offers to start.
 - [Meeting window layout](meeting-layout.md): choose which panels to show and where they sit.
-- [Interview copilot](interview-copilot.md): use NexQ in a job interview.
-- [Lecture assistant](lecture-assistant.md): use NexQ in a class or a talk.
+- [Interview copilot](interview-copilot.md): use LasX in a job interview.
+- [Lecture assistant](lecture-assistant.md): use LasX in a class or a talk.
 - [Live notes and the brief](live-notes-and-brief.md): a tidy page of notes while you talk, and a sheet of what your workspace knows about the topic.
 - [Talking points](talking-points.md): your own notes, scrolling as you speak.
 - [Calendar](calendar.md): name meetings after your calendar events and see who was invited.
@@ -44,4 +44,4 @@ New here? Read [Getting started](getting-started.md), then [Audio setup](audio-s
 - [Configuration](configuration.md): the settings, with what each one does.
 - [Troubleshooting](troubleshooting.md): common problems, and how to collect logs for a bug report.
 
-Short how-to articles, one question each, are in the [guides](https://getnexq.com/guides/).
+[^source]: LasX is a technical fork of [NexQ](https://github.com/naxhq/NexQ) maintained by RedRatInHat. The original project also publishes [guides](https://getnexq.com/guides/).

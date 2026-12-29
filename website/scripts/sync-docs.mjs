@@ -15,15 +15,15 @@
  *   ../../website/public/x  -> /x                          (public assets, such as a link to a GIF)
  *   ![..](../../website/public/screenshots/x.png) -> a copy in src/assets/docs/ (gitignored), referenced relatively, so
  *                              Astro serves it as WebP with width and height (no layout shift, a fraction of the bytes)
- *   anything else in repo   -> https://github.com/naxhq/NexQ/blob/main/<path>
+ *   anything else in repo   -> https://github.com/RedRatInHat/LasX/blob/main/<path>
  *
  * A heading may end in an explicit id, `## Echo-Unterdrückung {#echo-cancellation}`: translations use it so the
  * anchor stays the English one (links and the app's deep links keep working in every language). The site's markdown
  * processor turns it into the heading's id and removes it from the text and the table of contents
  * (`headingAttributes`, astro.config.mjs). English headings keep their GitHub-style automatic ids.
  *
- * Links in a translated file are written exactly as in English: they resolve as if the file sat
- * in docs/user-guide/. A translation may start with its own frontmatter; `sourceHash` (the English
+ * Translated pages link to siblings by filename and use relative paths for shared images and
+ * English fallback pages. A translation may start with its own frontmatter. `sourceHash` (the English
  * source's hash, see scripts/hash-doc.mjs), `sidebarLabel`, `title` and `description` are kept; everything else
  * is generated, including `englishHash` (the English page's hash now).
  *
@@ -43,7 +43,7 @@ const PUBLIC = path.join(WEBSITE, 'public');
 const OUT = path.join(WEBSITE, 'src', 'content', 'docs');
 /** Where the screenshots in the docs are copied to, so Astro's image pipeline serves them as sized WebP (see imageTarget). */
 const ASSETS = path.join(WEBSITE, 'src', 'assets', 'docs');
-const GITHUB = 'https://github.com/naxhq/NexQ';
+const GITHUB = 'https://github.com/RedRatInHat/LasX';
 const SITE = 'https://getnexq.com';
 
 const toPosix = (p) => p.split(path.sep).join('/');
@@ -160,6 +160,18 @@ function checkHeadingIds(lines, rel) {
 /** The text of a heading line without its `{#id}`. */
 const stripHeadingId = (text) => text.replace(HEADING_ATTR, '');
 
+/** Use the source Markdown file's directory for parent paths, as GitHub does.
+ * Sibling pages still go through the localized route and its English fallback. */
+function resolveDocLink(url, ctx) {
+  const relative = decodeURI(url);
+  if (ctx.key !== 'root' && relative.startsWith('../')) {
+    const local = path.resolve(REPO_ROOT, path.dirname(ctx.file), relative);
+    if (inside(local, REPO_ROOT) && fs.existsSync(local)) return local;
+  }
+  // Older translations used the English paths for shared files.
+  return path.resolve(SRC, relative);
+}
+
 /** Rewrite one link target. `slugs` is the set of English doc slugs. */
 function rewriteTarget(url, ctx) {
   if (url.startsWith('#')) return url;
@@ -169,8 +181,7 @@ function rewriteTarget(url, ctx) {
   const hash = url.indexOf('#');
   const pathPart = hash === -1 ? url : url.slice(0, hash);
   const frag = hash === -1 ? '' : url.slice(hash);
-  // Links are resolved as if the file lived in docs/user-guide (also for translations).
-  const abs = path.resolve(SRC, decodeURI(pathPart));
+  const abs = resolveDocLink(pathPart, ctx);
   const where = `${ctx.file}: link "${url}"`;
   if (!fs.existsSync(abs)) throw new SyncError(`${where} points to a file that does not exist`);
   if (inside(abs, SRC) && abs.endsWith('.md') && path.dirname(abs) === SRC) {
@@ -202,7 +213,7 @@ const IMAGE = /\.(png|jpe?g|webp)$/i;
  * image elsewhere) goes through rewriteTarget as before.
  */
 function imageTarget(url, ctx) {
-  const abs = path.resolve(SRC, decodeURI(url.split('#')[0]));
+  const abs = resolveDocLink(url.split('#')[0], ctx);
   if (!IMAGE.test(abs) || !inside(abs, PUBLIC) || !fs.existsSync(abs)) return rewriteTarget(url, ctx);
   const name = toPosix(path.relative(path.join(PUBLIC, 'screenshots'), abs)).replace(/[^A-Za-z0-9.]+/g, '-');
   const dest = path.join(ASSETS, name);

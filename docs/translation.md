@@ -1,11 +1,11 @@
-# Translating NexQ
+# Translating LasX
 
 `src/i18n/termbase.json` is the one list of product words that must be translated the same way everywhere, plus the words that must never be translated and the style of each language. Read it before you translate, review or machine-translate any catalog in `src/i18n/locales/`. It covers every language folder in `src/i18n/locales/` (today German (de), Spanish (es), French (fr), Brazilian Portuguese (pt-BR), Simplified Chinese (zh-CN), Japanese (ja) and Russian (ru)). To add a language, follow [contributing-translations.md](contributing-translations.md).
 
 ## What is in the file
 
-- `terms`: about 200 entries. Each has the English term (`en`), what it means in NexQ (`meaning`), its part of speech (`pos`), and `tr` with one wording per language (one for every `language.json` folder). A value of `keep` means the English word stays. `note` explains a choice when it is not obvious.
-- `doNotTranslate`: brands and models (NexQ, Deepgram, Parakeet, Whisper, OpenCode, Claude Desktop, Claude Code, Ollama and more), acronyms (ICS, MCP, API, CLI, WER and more), key names (Ctrl, Esc, Enter), and the rule for placeholders such as `{{count}}`.
+- `terms`: about 200 entries. Each has the English term (`en`), what it means in LasX (`meaning`), its part of speech (`pos`), and `tr` with one wording per language (one for every `language.json` folder). A value of `keep` means the English word stays. `note` explains a choice when it is not obvious.
+- `doNotTranslate`: brands and models (LasX, Deepgram, Parakeet, Whisper, OpenCode, Claude Desktop, Claude Code, Ollama and more), acronyms (ICS, MCP, API, CLI, WER and more), key names (Ctrl, Esc, Enter), and the rule for placeholders such as `{{count}}`.
 - `style`: for each language, the register (formal or not), casing, punctuation, how to handle length, and gender. `_all` holds the rules every language shares.
 - `decisions.youThem`: the label chosen for the two sides of a meeting, per language.
 

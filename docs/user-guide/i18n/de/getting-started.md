@@ -1,12 +1,12 @@
 ---
-sourceHash: 3587ee5b146e
+sourceHash: 337b0415bf10
 sidebarLabel: Erste Schritte
-description: NexQ installieren, die Ersteinrichtung durchlaufen, Spracherkennung und KI-Modell wählen und das erste Meeting starten.
+description: LasX installieren, die Ersteinrichtung durchlaufen, Spracherkennung und KI-Modell wählen und das erste Meeting starten.
 ---
 
-# Erste Schritte mit NexQ {#getting-started-with-nexq}
+# Erste Schritte mit LasX {#getting-started-with-lasx}
 
-NexQ ist ein KI-Meeting-Assistent und Echtzeit-Copilot für Vorstellungsgespräche für Windows, mit einer Beta für macOS und für Linux. Die Anwendung läuft auf dem Desktop und bietet Live-Transkription, KI-Unterstützung und ein Overlay, das während Meetings immer im Vordergrund bleibt.
+LasX ist ein KI-Meeting-Assistent und Echtzeit-Copilot für Vorstellungsgespräche für Windows, mit einer Beta für macOS und für Linux. Die Anwendung läuft auf dem Desktop und bietet Live-Transkription, KI-Unterstützung und ein Overlay, das während Meetings immer im Vordergrund bleibt.
 
 ## Systemanforderungen {#system-requirements}
 
@@ -21,35 +21,32 @@ NexQ ist ein KI-Meeting-Assistent und Echtzeit-Copilot für Vorstellungsgespräc
 
 ### 1. Installer herunterladen {#1-download-the-installer}
 
-Laden Sie den neuesten `.exe`-Installer von der Seite [GitHub Releases](https://github.com/naxhq/NexQ/releases) herunter. Die Datei heißt `NexQ_x.x.x_x64-setup.exe`.
+Laden Sie für Windows x64 die Datei `.exe` von [LasX Releases](https://github.com/RedRatInHat/LasX/releases) herunter. Vergleichen Sie den SHA-256-Wert mit `SHA256SUMS` derselben Version.
 
 ### 2. Installer ausführen {#2-run-the-installer}
 
-Doppelklicken Sie auf die heruntergeladene `.exe`-Datei. Möglicherweise erscheint eine Windows-SmartScreen-Warnung, weil die App noch nicht code-signiert ist.
+Beenden Sie die laufende Anwendung und öffnen Sie das geprüfte Installationsprogramm. Bei der Installation für den aktuellen Benutzer bleiben der Ordner `%LOCALAPPDATA%\NexQ` und die lokalen Daten erhalten.
 
-**Wenn Windows SmartScreen erscheint:**
-
-1. Klicken Sie auf **„Weitere Informationen“** (der Textlink, nicht die Schaltfläche)
-2. Klicken Sie auf **„Trotzdem ausführen“**
-
-Der Installer nutzt NSIS und installiert pro Benutzer (keine Administratorrechte nötig). Der Standardort ist `%LOCALAPPDATA%\NexQ`.
+Wenn Windows das Installationsprogramm blockiert, brechen Sie ab und prüfen Sie Quelle und Prüfsumme. Lassen Sie SmartScreen und den Virenschutz aktiviert.
 
 ### Linux (Beta) {#linux-beta}
 
-Laden Sie das AppImage, das `.deb` oder das `.rpm` von derselben Releases-Seite herunter. Führen Sie beim AppImage `chmod +x NexQ_*.AppImage` aus und starten Sie es dann. Nur das AppImage aktualisiert sich selbst; eine Installation per `.deb` oder `.rpm` wird aktualisiert, wenn Sie das neuere Paket installieren. Nur eine App mitzuhören, geht unter Linux noch nicht. [Screenshots und Bildschirmtext](keyboard-shortcuts.md#screenshots-and-screen-text-on-macos-and-linux) funktionieren, und zum Lesen von Text braucht es Tesseract. Was die [Meeting-Erkennung](meeting-detection.md#macos-and-linux) erkennt, hängt von Ihrem Desktop ab. NexQ bei der Bildschirmfreigabe auszublenden funktioniert unter KDE Plasma 6.6 oder neuer auf Wayland ([andere Desktops](troubleshooting.md#hide-from-screen-share-on-linux)).
+Installieren Sie unter Linux amd64 das Paket `.deb` von derselben Seite. Laden Sie für ein Update die neuere Paketversion herunter.
+
+Nur eine App mitzuhören, geht unter Linux noch nicht. [Screenshots und Bildschirmtext](keyboard-shortcuts.md#screenshots-and-screen-text-on-macos-and-linux) funktionieren, und zum Lesen von Text braucht es Tesseract. Was die [Meeting-Erkennung](meeting-detection.md#macos-and-linux) erkennt, hängt von Ihrem Desktop ab. LasX bei der Bildschirmfreigabe auszublenden funktioniert unter KDE Plasma 6.6 oder neuer auf Wayland ([andere Desktops](troubleshooting.md#hide-from-screen-share-on-linux)).
 
 ### 3. Erster Start {#3-first-launch}
 
-Nach der Installation startet NexQ automatisch. Beim ersten Mal führt Sie eine kurze Einrichtung durch Audio, Spracherkennung und KI-Modell (siehe [Die Ersteinrichtung](#the-first-run-setup)). Sie sehen:
+Nach der Installation startet LasX automatisch. Beim ersten Mal führt Sie eine kurze Einrichtung durch Audio, Spracherkennung und KI-Modell (siehe [Die Ersteinrichtung](#the-first-run-setup)). Sie sehen:
 
 - **Launcher-Fenster**: Ihre Arbeitsbereiche mit Meetings, einem Chat über alle Meetings, den Dateien, die die KI nutzen darf, und den Einstellungen. Es öffnet sich mit 1180x740 (kleiner auf einem kleinen Bildschirm) und merkt sich Größe und Position. Siehe [Arbeitsbereiche](workspaces.md)
-- **Symbol im Infobereich**: NexQ lebt im Infobereich der Taskleiste; das Schließen des Fensters blendet es dorthin aus, statt die App zu beenden. Ein Klick auf das Symbol holt NexQ zurück
+- **Symbol im Infobereich**: LasX lebt im Infobereich der Taskleiste; das Schließen des Fensters blendet es dorthin aus, statt die App zu beenden. Ein Klick auf das Symbol holt LasX zurück
 
 ## Die Ersteinrichtung {#the-first-run-setup}
 
-Die Einrichtung ist lokal zuerst. **Nichts wird an einen Onlinedienst gesendet, es sei denn, Sie klicken darauf.** Ohne gespeicherte Einstellungen startet NexQ mit Parakeet, einem Spracherkennungsmodell, das auf Ihrem eigenen PC läuft, sowohl für Ich (Ihr Mikrofon) als auch für Andere (die andere Seite).
+Die Einrichtung ist lokal zuerst. **Nichts wird an einen Onlinedienst gesendet, es sei denn, Sie klicken darauf.** Ohne gespeicherte Einstellungen startet LasX mit Parakeet, einem Spracherkennungsmodell, das auf Ihrem eigenen PC läuft, sowohl für Ich (Ihr Mikrofon) als auch für Andere (die andere Seite).
 
-1. **Willkommen.** NexQ sucht nur auf diesem PC nach Ollama und LM Studio. Nichts verlässt Ihren Computer.
+1. **Willkommen.** LasX sucht nur auf diesem PC nach Ollama und LM Studio. Nichts verlässt Ihren Computer.
 2. **Audio.** Wählen Sie Ihr Mikrofon und die Lautsprecher oder den Ausgang, über den das Gespräch läuft. **Quellen intelligent erkennen** hört kurz in jedes Gerät hinein und wählt die mit Ton. Es speichert nichts.
 3. **Spracherkennung.** Die oberste Karte ist **Auf diesem PC (empfohlen)**. **466 MB herunterladen** lädt Parakeet TDT 0.6B v3 (25 Sprachen, am genauesten). Die kleinere Wahl ist **Parakeet 110M** (Englisch, 100 MB). Sie sehen den Fortschritt, und **Abbrechen** stoppt den Vorgang und löscht den bereits geladenen Teil. Schlägt er fehl, startet **Erneut versuchen** von vorn. Sie können zum nächsten Schritt weitergehen, während der Download läuft. Unter der Karte listet **Oder Audio an einen Onlinedienst senden** die Online-Engines auf. Jede nennt, wohin Ihr Audio geht, auch Web Speech. Eine davon zu wählen ist ein Klick, den Sie bewusst tun.
 4. **KI-Modell.** Wählen Sie Ollama oder LM Studio, wenn sie auf diesem PC laufen, eine Abo-Anmeldung wie Claude Code oder OpenCode oder einen Onlineanbieter mit Ihrem eigenen Schlüssel.
@@ -59,13 +56,13 @@ Einstellungen, die Sie in einer früheren Version gespeichert haben, werden von 
 
 ## Schnelleinrichtung {#quick-setup}
 
-![Einstellungen, Bereich „Allgemein“](../../website/public/screenshots/docs/settings-general.webp)
+![Einstellungen, Bereich „Allgemein“](../../../../website/public/screenshots/docs/settings-general.webp)
 
 Öffnen Sie die Einstellungen (Klick auf das Zahnrad oder `Ctrl+,`), um alle Konfigurationsoptionen zu erreichen. Oben sehen Sie den Bereich „Allgemein“.
 
 ### Spracherkennungsanbieter einrichten {#configure-a-speech-to-text-provider}
 
-NexQ braucht einen STT-Anbieter, um Audio zu transkribieren. Der schnellste Einstieg:
+LasX braucht einen STT-Anbieter, um Audio zu transkribieren. Der schnellste Einstieg:
 
 **Option A: auf diesem PC, kostenlos und privat (empfohlen)**
 
@@ -88,13 +85,13 @@ Die Voreinstellung **Beste Qualität (online)** nutzt Deepgram für Andere. Ihr 
 
 ### LLM-Anbieter einrichten {#configure-an-llm-provider}
 
-NexQ nutzt ein LLM, um während Meetings KI-Unterstützung zu erzeugen. Die einfachste lokale Option:
+LasX nutzt ein LLM, um während Meetings KI-Unterstützung zu erzeugen. Die einfachste lokale Option:
 
 **Option A: Ollama (lokal, kostenlos, privat)**
 
 1. Installieren Sie [Ollama](https://ollama.ai) auf Ihrem Rechner
 2. Laden Sie ein Modell: `ollama pull llama3.2` (oder ein beliebiges Modell Ihrer Wahl)
-3. NexQ erkennt Ollama beim Start automatisch: keine Konfiguration nötig
+3. LasX erkennt Ollama beim Start automatisch: keine Konfiguration nötig
 4. Öffnen Sie Einstellungen > LLM-Anbieter, um die Verbindung zu prüfen und Ihr Modell zu wählen
 
 **Option B: OpenAI, Anthropic oder Groq (Cloud)**
@@ -121,7 +118,7 @@ In den Meeting-Details zählt **Wörter** jedes chinesische Schriftzeichen und j
 
 ## Kalender anzeigen {#show-your-calendar}
 
-NexQ kann Ihren Kalender lesen, sodass ein Meeting nach seinem Termin benannt wird und der Startbildschirm Ihr nächstes Meeting mit einer Schaltfläche **Teilnehmen** zeigt. Sie fügen einen geheimen Link ein, ohne sich anzumelden. Siehe [Kalender](calendar.md).
+LasX kann Ihren Kalender lesen, sodass ein Meeting nach seinem Termin benannt wird und der Startbildschirm Ihr nächstes Meeting mit einer Schaltfläche **Teilnehmen** zeigt. Sie fügen einen geheimen Link ein, ohne sich anzumelden. Siehe [Kalender](calendar.md).
 
 ## Eigene Dateien hinzufügen {#add-your-own-files}
 
@@ -129,23 +126,23 @@ Um der KI Ihren Lebenslauf, Ihre Notizen oder Kursmaterial zu geben, öffnen Sie
 
 ## Nächste Schritte {#next-steps}
 
-- [Leitfaden Interview-Copilot](interview-copilot.md): NexQ als Echtzeit-Assistent im Vorstellungsgespräch nutzen
+- [Leitfaden Interview-Copilot](interview-copilot.md): LasX als Echtzeit-Assistent im Vorstellungsgespräch nutzen
 - [Leitfaden Vorlesungsassistent](lecture-assistant.md): Vorlesungen transkribieren und daraus lernen
 - [Leitfaden Audio-Einrichtung](audio-setup.md): Detaillierte Konfiguration und Fehlersuche für Audiogeräte
 - [Leitfaden KI-Anbieter](ai-providers.md): Alle STT- und LLM-Anbieter vergleichen und den passenden finden
 - [Arbeitsbereiche](workspaces.md): Meetings, Chats und Dateien jedes Jobs, Kunden oder Kurses getrennt halten
 - [Chat im Arbeitsbereich](workspace-chat.md): Fragen über die Meetings und Dateien eines Arbeitsbereichs stellen
-- [Layout des Meeting-Fensters](meeting-layout.md): Bereiche wählen und anordnen
+- [Layout des Meeting-Fensters](../../meeting-layout.md): Bereiche wählen und anordnen
 - [Meeting-Erkennung](meeting-detection.md): Meetings starten und beenden, wenn eine Anruf-App es tut
 - [Kalender](calendar.md): Meetings nach ihrem Termin benennen und sehen, was als Nächstes ansteht
 - [Ein Meeting aus einer Aufnahme hinzufügen](import-recordings.md): Eine Telefon- oder Videoaufnahme in ein vergangenes Meeting verwandeln
-- [Transkriptversionen](transcript-versions.md): Ein gespeichertes Meeting erneut transkribieren und die Ergebnisse vergleichen
-- [Statistiken](stats.md): Stunden, geschäftige Tage, wer geredet hat und wie schnell Sie sprechen
-- [Gesprächspunkte](talking-points.md): Notizen, die Sie im Gespräch lesen, mit Stimmverfolgung
+- [Transkriptversionen](../../transcript-versions.md): Ein gespeichertes Meeting erneut transkribieren und die Ergebnisse vergleichen
+- [Statistiken](../../stats.md): Stunden, geschäftige Tage, wer geredet hat und wie schnell Sie sprechen
+- [Gesprächspunkte](../../talking-points.md): Notizen, die Sie im Gespräch lesen, mit Stimmverfolgung
 - [Live-Notizen und das Briefing](live-notes-and-brief.md): Notizen, die für Sie geschrieben werden, während Sie sprechen
-- [Gedächtnis](memory.md): Fakten, die ein Arbeitsbereich behält, mit einem Link zurück zum Moment
-- [Die Bibliothek](library.md): Dokumente, Ordner und Werkzeuge sowie die Schaltflächen Wissen und Werkzeuge
-- [Context Intelligence (RAG) nutzen](rag-context.md): Dokumente laden, damit die KI sie in Antworten nutzt
-- [Konfigurationsleitfaden](configuration.md): Vollständige Anbietereinrichtung und Konfigurationsoptionen
+- [Gedächtnis](../../memory.md): Fakten, die ein Arbeitsbereich behält, mit einem Link zurück zum Moment
+- [Die Bibliothek](../../library.md): Dokumente, Ordner und Werkzeuge sowie die Schaltflächen Wissen und Werkzeuge
+- [Context Intelligence (RAG) nutzen](../../rag-context.md): Dokumente laden, damit die KI sie in Antworten nutzt
+- [Konfigurationsleitfaden](../../configuration.md): Vollständige Anbietereinrichtung und Konfigurationsoptionen
 - [Tastenkombinationen](keyboard-shortcuts.md): Vollständige Übersicht der Tastenkombinationen
 - [Fehlerbehebung](troubleshooting.md): Häufige Probleme und Lösungen

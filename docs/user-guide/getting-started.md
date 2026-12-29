@@ -1,6 +1,6 @@
-# Getting Started with NexQ
+# Getting Started with LasX
 
-NexQ is an AI Meeting Assistant and Real-Time Interview Copilot for Windows, with a macOS and a Linux beta. It runs as a desktop application with real-time transcription, AI-powered assistance, and an always-on-top overlay you can use during meetings.
+LasX is an AI Meeting Assistant and Real-Time Interview Copilot for Windows, with a macOS and a Linux beta. It runs as a desktop application with real-time transcription, AI-powered assistance, and an always-on-top overlay you can use during meetings.
 
 ## System Requirements
 
@@ -15,35 +15,32 @@ NexQ is an AI Meeting Assistant and Real-Time Interview Copilot for Windows, wit
 
 ### 1. Download the Installer
 
-Download the latest `.exe` installer from the [GitHub Releases](https://github.com/naxhq/NexQ/releases) page. The file is named `NexQ_x.x.x_x64-setup.exe`.
+For Windows x64, download the `.exe` from [LasX Releases](https://github.com/RedRatInHat/LasX/releases). Check its SHA-256 against `SHA256SUMS` for the same release.
 
 ### 2. Run the Installer
 
-Double-click the downloaded `.exe` file. You may see a Windows SmartScreen warning since the app is not yet code-signed.
+Close any running copy, then open the verified installer. The per-user install keeps the existing folder `%LOCALAPPDATA%\NexQ` and uses the same local data.
 
-**If Windows SmartScreen appears:**
-
-1. Click **"More info"** (the text link, not the button)
-2. Click **"Run anyway"**
-
-The installer uses NSIS and installs per-user (no admin rights required). The default location is `%LOCALAPPDATA%\NexQ`.
+If Windows blocks the installer, stop and verify its source and checksum. Keep SmartScreen and antivirus protection enabled.
 
 ### Linux (beta)
 
-Download the AppImage, the `.deb` or the `.rpm` from the same releases page. For the AppImage, run `chmod +x NexQ_*.AppImage`, then start it. Only the AppImage updates itself; a `.deb` or `.rpm` install updates when you install the newer package. Listening to one app only is not on Linux yet. [Screenshots and screen text](keyboard-shortcuts.md#screenshots-and-screen-text-on-macos-and-linux) work, and reading text needs Tesseract. What [meeting detection](meeting-detection.md#macos-and-linux) recognizes depends on your desktop. Hiding NexQ from screen share works on KDE Plasma 6.6 or later on Wayland ([other desktops](troubleshooting.md#hide-from-screen-share-on-linux)).
+For Linux amd64, install the `.deb` from the same release page. Download a newer package to update LasX.
+
+Listening to one app only is not on Linux yet. [Screenshots and screen text](keyboard-shortcuts.md#screenshots-and-screen-text-on-macos-and-linux) work, and reading text needs Tesseract. What [meeting detection](meeting-detection.md#macos-and-linux) recognizes depends on your desktop. Hiding LasX from screen share works on KDE Plasma 6.6 or later on Wayland ([other desktops](troubleshooting.md#hide-from-screen-share-on-linux)).
 
 ### 3. First Launch
 
-After installation, NexQ starts automatically. The first time, a short setup walks you through the audio, the speech engine and the AI model (see [The first-run setup](#the-first-run-setup)). You will see:
+After installation, LasX starts automatically. The first time, a short setup walks you through the audio, the speech engine and the AI model (see [The first-run setup](#the-first-run-setup)). You will see:
 
 - **Launcher window**: your workspaces: meetings, a chat across them, the files the AI can use, and settings. It opens at 1180x740 (smaller on a small screen) and remembers its size and place. See [Workspaces](workspaces.md)
-- **System tray icon**: NexQ lives in your taskbar tray; closing the window hides it to tray rather than quitting. Click the icon to bring NexQ back
+- **System tray icon**: LasX lives in your taskbar tray; closing the window hides it to tray rather than quitting. Click the icon to bring LasX back
 
 ## The first-run setup
 
-The setup is local first. **Nothing is sent to an online service unless you click it.** With no saved settings, NexQ starts with Parakeet, a speech model that runs on your own PC, for both You (your microphone) and Them (the other side).
+The setup is local first. **Nothing is sent to an online service unless you click it.** With no saved settings, LasX starts with Parakeet, a speech model that runs on your own PC, for both You (your microphone) and Them (the other side).
 
-1. **Welcome.** NexQ looks only on this PC for Ollama and LM Studio. Nothing leaves your computer.
+1. **Welcome.** LasX looks only on this PC for Ollama and LM Studio. Nothing leaves your computer.
 2. **Audio.** Pick your microphone and the speakers or output the call comes out of. **Smart detect sources** listens briefly to each device and picks the ones with sound. It keeps nothing.
 3. **Speech to text.** The top card is **On this PC (recommended)**. **Download 466 MB** fetches Parakeet TDT 0.6B v3 (25 languages, most accurate). The smaller choice is **Parakeet 110M** (English, 100 MB). You see the progress, and **Cancel** stops it and deletes the part that came in. If it fails, **Try again** starts over. You can move on to the next step while it downloads. Below the card, **Or send audio to an online service** lists the online engines. Each one says where your audio goes, Web Speech included. Choosing one is a click you make on purpose.
 4. **AI model.** Pick Ollama or LM Studio if they run on this PC, a subscription login such as Claude Code or OpenCode, or an online provider with your own key.
@@ -59,7 +56,7 @@ Open Settings (click the gear icon or press `Ctrl+,`) to access all configuratio
 
 ### Configure a Speech-to-Text Provider
 
-NexQ needs an STT provider to transcribe audio. The fastest way to get started:
+LasX needs an STT provider to transcribe audio. The fastest way to get started:
 
 **Option A: on this PC, free and private (recommended)**
 
@@ -82,13 +79,13 @@ The **Best quality (online)** preset uses Deepgram for Them. Your audio goes to 
 
 ### Configure an LLM Provider
 
-NexQ uses an LLM to generate AI assistance during meetings. The easiest local option:
+LasX uses an LLM to generate AI assistance during meetings. The easiest local option:
 
 **Option A: Ollama (local, free, private)**
 
 1. Install [Ollama](https://ollama.ai) on your machine
 2. Pull a model: `ollama pull llama3.2` (or any model you prefer)
-3. NexQ auto-detects Ollama on startup: no configuration needed
+3. LasX auto-detects Ollama on startup: no configuration needed
 4. Open Settings > LLM to verify the connection and select your model
 
 **Option B: OpenAI, Anthropic, or Groq (cloud)**
@@ -115,7 +112,7 @@ In meeting details, **Words** counts each Chinese character and Japanese kana in
 
 ## Show your calendar
 
-NexQ can read your calendar so a meeting is named after its event and the home screen shows your next meeting with a **Join** button. You paste a secret link, with no sign-in. See [Calendar](calendar.md).
+LasX can read your calendar so a meeting is named after its event and the home screen shows your next meeting with a **Join** button. You paste a secret link, with no sign-in. See [Calendar](calendar.md).
 
 ## Add Your Own Files
 
@@ -123,7 +120,7 @@ To give the AI your resume, notes or course material, open the workspace you wil
 
 ## Next Steps
 
-- [Interview Copilot Guide](interview-copilot.md): Use NexQ as your real-time interview assistant
+- [Interview Copilot Guide](interview-copilot.md): Use LasX as your real-time interview assistant
 - [Lecture Assistant Guide](lecture-assistant.md): Transcribe and study from lectures
 - [Audio Setup Guide](audio-setup.md): Detailed audio device configuration and troubleshooting
 - [AI Providers Guide](ai-providers.md): Compare all STT and LLM providers to find the best fit
