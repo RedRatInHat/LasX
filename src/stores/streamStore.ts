@@ -88,6 +88,9 @@ interface StreamState {
   isRunning: (requestId: string) => boolean;
   /** When `requestId` ends, drop it: not kept in History, not left on screen. */
   discardRequest: (requestId: string) => void;
+  /** A new ledger is allocated on meeting reset, never on component remount. */
+  settled: Set<string>;
+  canStart: (id: string) => boolean;
   setPhase: (phase: StreamPhase) => void;
   startStream: (mode: IntelligenceMode, model: string, provider: string, details?: StreamStartDetails) => void;
   setSources: (sources: StreamSource[]) => void;
@@ -208,6 +211,13 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     return state.pendingRequestId === requestId || (state.isStreaming && state.streamRequestId === requestId);
   },
 
+  settled: new Set(),
+  canStart: (id) => {
+    const state = get();
+    return !state.isStreaming && !state.settled.has(id)
+      && (state.pendingRequestId === null || state.pendingRequestId === id);
+  },
+
   discardRequest: (requestId) => {
     discarded.add(requestId);
   },
@@ -262,6 +272,7 @@ export const useStreamStore = create<StreamState>((set, get) => ({
       return;
     }
     // Its stream has not started (or is not this window's): hold it by request id.
+    if (state.settled.has(requestId)) return;
     const held = earlyActivity.get(requestId) ?? [];
     earlyActivity.delete(requestId);
     earlyActivity.set(requestId, [...held, activity]);
@@ -356,6 +367,6 @@ export const useStreamStore = create<StreamState>((set, get) => ({
     discarded.clear();
     earlyActivity.clear();
     get().clearCurrent();
-    set({ isStreaming: false, responseHistory: [], pinnedResponses: [], lastUserRequest: NO_USER_REQUESTS });
+    set({ settled: new Set(), isStreaming: false, responseHistory: [], pinnedResponses: [], lastUserRequest: NO_USER_REQUESTS });
   },
 }));

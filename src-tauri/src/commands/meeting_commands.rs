@@ -625,7 +625,7 @@ pub(crate) fn past_transcript_changed(state: &AppState, meeting_id: &str) {
     });
 }
 
-fn live_meeting_is(state: &AppState, meeting_id: &str) -> bool {
+pub(super) fn live_meeting_is(state: &AppState, meeting_id: &str) -> bool {
     state.live_meeting.lock().ok().is_some_and(|m| m.as_ref().is_some_and(|m| m.id == meeting_id))
 }
 

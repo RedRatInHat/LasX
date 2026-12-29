@@ -10,7 +10,8 @@ import { useConfigStore } from "../stores/configStore";
 import { isMacPlatform } from "../lib/shortcutLabel";
 import { useStealthSupported } from "../lib/stealthSupport";
 import { useMeetingStore } from "../stores/meetingStore";
-import { cancelGeneration, cancelScreenPicker, readScreenText } from "../lib/ipc";
+import { stopLiveRequest } from "../lib/liveStream";
+import { cancelScreenPicker, readScreenText } from "../lib/ipc";
 import { backendTextNow } from "../lib/backendMessage";
 import { runYourAction, useAutoAnswerRunning } from "../lib/autoAnswer";
 import { AskImageChips, askPlaceholder, useAskImages } from "./AskImages";
@@ -121,7 +122,7 @@ export function ModeButtons() {
     (mode: string) => {
       if (isStreaming) {
         if (streaming && currentMode === mode) {
-          cancelGeneration().catch(() => showToast(t("modeButtons.cancelFailed"), "error"));
+          stopLiveRequest().catch(() => showToast(t("modeButtons.cancelFailed"), "error"));
           return;
         }
         if (locked) return;

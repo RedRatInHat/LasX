@@ -1,5 +1,5 @@
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -78,12 +78,25 @@ impl Default for GenerationParams {
 /// Cancellation signal that can be polled (`is_cancelled`) or awaited (`cancelled`).
 #[derive(Debug, Default)]
 pub struct CancelToken {
+    /// Bound on foreground admission. Never infer ownership from the meeting
+    /// that happens to be open when an asynchronous event is emitted.
     meeting_id: Option<String>,
-    flag: AtomicBool,
+    // The winning transition is irrevocable. Emitting its notification is
+    // separate because explicit stop and provider shutdown race each other.
+    outcome: AtomicU8,
+    reported: AtomicBool,
     notify: Notify,
 }
 
 impl CancelToken {
+    const ACTIVE: u8 = 0;
+    const STOPPED: u8 = 1;
+    const FINISHED: u8 = 2;
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+
     pub(crate) fn for_owner(meeting_id: Option<&str>) -> Self {
         Self { meeting_id: meeting_id.map(str::to_owned), ..Self::default() }
     }
@@ -92,18 +105,37 @@ impl CancelToken {
         self.meeting_id.as_deref()
     }
 
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     /// Fires the token and wakes every task currently awaiting `cancelled()`.
     pub fn cancel(&self) {
-        self.flag.store(true, Ordering::SeqCst);
-        self.notify.notify_waiters();
+        if self.transition(Self::STOPPED) {
+            self.notify.notify_waiters();
+        }
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.flag.load(Ordering::SeqCst)
+        self.outcome.load(Ordering::Acquire) == Self::STOPPED
+    }
+
+    fn transition(&self, next: u8) -> bool {
+        self.outcome.compare_exchange(Self::ACTIVE, next, Ordering::AcqRel, Ordering::Acquire).is_ok()
+    }
+
+    pub(crate) fn try_finish(&self) -> bool {
+        self.transition(Self::FINISHED)
+    }
+
+    pub(crate) fn report_cancel(&self) -> bool {
+        self.is_cancelled() && !self.reported.swap(true, Ordering::AcqRel)
+    }
+
+    // A CLI turn reserves FINISHED before crediting usage. Other providers
+    // settle here. Background calls may share a token for several operations.
+    pub(crate) fn report_finish(&self) -> bool {
+        if self.owner().is_none() {
+            return !self.is_cancelled();
+        }
+        self.try_finish();
+        !self.is_cancelled() && !self.reported.swap(true, Ordering::AcqRel)
     }
 
     /// Resolves once the token is cancelled; immediately if it already is.
@@ -162,6 +194,8 @@ pub type TokenSink = Arc<dyn Fn(&str) + Send + Sync>;
 /// Where a streamed token is delivered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Route {
+    /// Cancellation won the race with the provider's next delta.
+    Dropped,
     /// Only the caller's sink receives it (silent stream).
     Sink,
     /// The global `llm_stream_token` event carries it (a sink, if any, also receives it).
@@ -171,6 +205,9 @@ pub enum Route {
 /// Feeds `token` to the sink (if any) and decides whether it must also be
 /// emitted globally. Kept free of `AppHandle` so it can be unit-tested.
 fn route_token(params: &GenerationParams, token: &str, sink: Option<&TokenSink>) -> Route {
+    if is_cancelled(params) {
+        return Route::Dropped;
+    }
     if let Some(sink) = sink {
         sink(token);
     }
@@ -178,6 +215,12 @@ fn route_token(params: &GenerationParams, token: &str, sink: Option<&TokenSink>)
         Route::Sink
     } else {
         Route::Global
+    }
+}
+
+impl GenerationParams {
+    pub(crate) fn meeting_id(&self) -> Option<String> {
+        self.cancel.as_ref()?.owner().map(str::to_owned)
     }
 }
 
@@ -201,7 +244,7 @@ pub const STREAM_ACTIVITY_EVENT: &str = "llm_stream_activity";
 /// Emits `llm_stream_activity`: a line about the sources an answer is using
 /// (nothing for silent streams).
 pub fn emit_activity(app: &AppHandle, params: &GenerationParams, activity: crate::sources::activity::SourceActivity) {
-    if params.silent {
+    if params.silent || is_cancelled(params) {
         return;
     }
     let _ = app.emit(
@@ -223,7 +266,7 @@ pub fn emit_end_with_usage(
     latency_ms: u64,
     usage: Option<StreamUsage>,
 ) {
-    if params.silent {
+    if params.silent || params.cancel.as_ref().is_some_and(|token| !token.report_finish()) {
         return;
     }
     let _ = app.emit(
@@ -254,7 +297,7 @@ pub fn emit_end_with_stats(app: &AppHandle, params: &GenerationParams, stats: &C
 /// Emits `llm_stream_thinking` for this request (nothing for silent
 /// streams): the model is thinking before its first words. Once per request.
 pub fn emit_thinking(app: &AppHandle, params: &GenerationParams) {
-    if params.silent {
+    if params.silent || is_cancelled(params) {
         return;
     }
     let _ = app.emit(
@@ -270,7 +313,7 @@ pub fn emit_thinking(app: &AppHandle, params: &GenerationParams) {
 /// caller gets the error from the returned `Result`).
 pub fn emit_error(app: &AppHandle, params: &GenerationParams, message: &str) {
     // A stopped stream already got its cancelled end event; no error on top of it.
-    if params.silent || is_cancelled(params) {
+    if params.silent || params.cancel.as_ref().is_some_and(|token| !token.report_finish()) {
         return;
     }
     let _ = app.emit(
@@ -285,7 +328,7 @@ pub fn emit_error(app: &AppHandle, params: &GenerationParams, message: &str) {
 
 /// Emits `llm_stream_sources` for this request (nothing for silent streams).
 pub fn emit_sources(app: &AppHandle, params: &GenerationParams, sources: Vec<StreamSource>) {
-    if params.silent {
+    if params.silent || is_cancelled(params) {
         return;
     }
     let _ = app.emit(
@@ -426,13 +469,6 @@ impl Serialize for LLMError {
         S: serde::Serializer,
     {
         serializer.serialize_str(&self.to_string())
-    }
-}
-
-// Every provider shares the original generation token, including retries.
-impl GenerationParams {
-    pub(crate) fn meeting_id(&self) -> Option<String> {
-        self.cancel.as_ref()?.owner().map(str::to_owned)
     }
 }
 
@@ -625,6 +661,19 @@ mod tests {
             target.lock().unwrap().push_str(token);
         });
         (sink, collected)
+    }
+
+    #[test]
+    fn live_identity_survives_cancellation_but_late_tokens_do_not() {
+        let token = Arc::new(CancelToken::for_owner(Some("one")));
+        let params = GenerationParams { cancel: Some(token.clone()), ..Default::default() };
+        let (sink, text) = collecting_sink();
+        assert_eq!(route_token(&params, "first", Some(&sink)), Route::Global);
+        token.cancel();
+        assert_eq!(params.meeting_id().as_deref(), Some("one"));
+        assert_eq!(route_token(&params, "late", Some(&sink)), Route::Dropped);
+        assert_eq!(&*text.lock().unwrap(), "first");
+        assert_eq!(GenerationParams::default().meeting_id(), None);
     }
 
     #[test]

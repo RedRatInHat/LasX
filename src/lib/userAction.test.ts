@@ -40,6 +40,7 @@ describe("runUserAction", () => {
     });
 
     useStreamStore.getState().recordUserRequest("FollowUp", T0 - 90_000);
+    useStreamStore.getState().clearPending(useStreamStore.getState().pendingRequestId!);
     await runUserAction("FollowUp", "custom?");
     expect(generateAssist.mock.calls[1][1]).toBe("custom?");
     expect((generateAssist.mock.calls[1][2] as { scope: unknown }).scope).toEqual({
@@ -69,8 +70,8 @@ describe("runUserAction", () => {
   it("a second press while the first is still sending keeps the first's progress and scope", async () => {
     useConfigStore.setState({ contextScope: { kind: "minutes", minutes: 5 }, contextScopeSticky: false });
     useStreamStore.setState({ phase: "sending", pendingRequestId: "first", isStreaming: false });
-    generateAssist.mockRejectedValueOnce(new Error("Generation already in progress"));
-    await expect(runUserAction("Assist")).rejects.toThrow("already in progress");
+    await expect(runUserAction("Assist")).rejects.toThrow();
+    expect(generateAssist).not.toHaveBeenCalled();
     expect(useStreamStore.getState().pendingRequestId).toBe("first");
     expect(useStreamStore.getState().phase).toBe("sending");
     expect(useConfigStore.getState().contextScope).toEqual({ kind: "minutes", minutes: 5 });
@@ -90,8 +91,8 @@ describe("runUserAction", () => {
 
   it("a failure doesn't touch another request's running stream", async () => {
     useStreamStore.getState().startStream("Assist", "m", "p", { requestId: "other" });
-    generateAssist.mockRejectedValueOnce(new Error("Generation already in progress"));
-    await expect(runUserAction("Recap")).rejects.toThrow("already in progress");
+    await expect(runUserAction("Recap")).rejects.toThrow();
+    expect(generateAssist).not.toHaveBeenCalled();
     expect(useStreamStore.getState().isStreaming).toBe(true);
     expect(useStreamStore.getState().error).toBeNull();
   });
@@ -106,6 +107,7 @@ describe("runUserAction", () => {
     await runUserAction("Assist", undefined, { about });
     expect((generateAssist.mock.calls[0][2] as { selectedSegmentIds: unknown }).selectedSegmentIds).toEqual(["a", "b"]);
     expect(useStreamStore.getState().requestAbout).toEqual(about);
+    useStreamStore.getState().clearPending(useStreamStore.getState().pendingRequestId!);
     await runUserAction("Assist");
     expect("selectedSegmentIds" in (generateAssist.mock.calls[1][2] as object)).toBe(false);
   });

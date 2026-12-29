@@ -33,6 +33,7 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (command: string, args?: Record<string, unknown>) => {
     invoked.push([command, args]);
+    if (command === "cancel_generation") return true;
     if (command === "start_capture" && captureFailure.message) throw captureFailure.message;
     if (command === "start_meeting") {
       const meeting: Meeting = {
@@ -141,7 +142,7 @@ it("a number key stops a running automatic answer and runs what you asked for", 
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "Digit1" }));
   });
   await waitFor(() => expect(invoked.map(([command]) => command)).toContain("generate_assist"));
-  expect(invoked.find(([command]) => command === "cancel_generation")?.[1]).toEqual({ requestId: "auto-1" });
+  expect(invoked.find(([command]) => command === "cancel_generation")?.[1]).toEqual({ requestId: "auto-1", meetingId: "m" });
 });
 
 it("the keys come from Settings > Hotkeys: a changed binding runs the action, the old key stops", async () => {

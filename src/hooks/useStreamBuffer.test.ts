@@ -34,6 +34,7 @@ const start = (mode: string, request_id: string) =>
 describe("useStreamBuffer", () => {
   beforeEach(() => {
     useMeetingStore.getState().setActiveMeeting({ id: "a" } as Meeting);
+    useStreamStore.getState().resetForMeeting();
     useStreamStore.setState({
       isStreaming: false,
       currentContent: "",
@@ -155,5 +156,28 @@ describe("useStreamBuffer", () => {
     expect(state.currentContent).toBe("");
     expect(state.error).toBeNull();
     expect(state.lastUserRequest.byMode.MeetingSummary).toBeUndefined();
+  });
+
+  it("keeps a stop before start terminal across a remount, without losing a retry", async () => {
+    const first = renderHook(() => useStreamBuffer());
+    await waitFor(() => expect(handlers.end).toBeDefined());
+    act(() => {
+      useStreamStore.getState().setPending("Assist", "old");
+      handlers.end({ request_id: "old", cancelled: true, latency_ms: 0 });
+    });
+    expect(useStreamStore.getState().phase).toBe("idle");
+    first.unmount();
+    await act(async () => {});
+    renderHook(() => useStreamBuffer());
+    await waitFor(() => expect(handlers.end).toBeDefined());
+    act(() => {
+      start("Assist", "old");
+      start("Assist", "new");
+      handlers.token({ request_id: "new", token: "new turn" });
+      handlers.error({ request_id: "old", message: "old failure" });
+      handlers.end({ request_id: "new", latency_ms: 1 });
+      handlers.end({ request_id: "new", cancelled: true, latency_ms: 2 });
+    });
+    expect(useStreamStore.getState().responseHistory.map(r => r.content)).toEqual(["new turn"]);
   });
 });

@@ -1219,6 +1219,8 @@ export interface AssistTranscriptSegment {
 }
 
 export interface GenerateAssistOptions {
+  /** Local only. Recheck admission after lazy imports and before the IPC boundary. */
+  beforeInvoke?: () => void;
   /** Captured at the live action, before assembling its transcript. */
   liveMeetingId?: string;
   /** Identifies the stream; defaults to crypto.randomUUID(). */

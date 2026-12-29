@@ -87,6 +87,7 @@ function answersRunUntilStopped() {
   vi.mocked(cancelGeneration).mockImplementation(async (id) => {
     useStreamStore.setState({ isStreaming: false, streamRequestId: null });
     if (id) running.get(id)?.();
+    return true;
   });
 }
 

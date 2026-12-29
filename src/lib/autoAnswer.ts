@@ -6,7 +6,8 @@
 //   complete one.
 // Stopped automatic answers aren't kept. Logs carry counts and timings only.
 
-import { cancelGeneration } from "./ipc";
+import { stopLiveRequest } from "./liveStream";
+import { useMeetingStore } from "../stores/meetingStore";
 import { logToFile } from "./logger";
 import { runUserAction } from "./userAction";
 import { requestToggles } from "../stores/assistSourcesStore";
@@ -85,9 +86,7 @@ export async function stopAutoAnswer(ref: AutoAnswerRef): Promise<void> {
   const stream = useStreamStore.getState();
   if (!stream.isRunning(ref.requestId)) return;
   stream.discardRequest(ref.requestId);
-  await cancelGeneration(ref.requestId).catch(() => {});
-  // Stopped while still sending: no end event will settle the progress.
-  useStreamStore.getState().clearPending(ref.requestId);
+  await stopLiveRequest(ref.requestId);
   await Promise.race([ref.done, new Promise((resolve) => setTimeout(resolve, RELEASE_WAIT_MS))]);
 }
 
@@ -124,8 +123,11 @@ export function runYourAction(mode: string, question?: string, images?: ImageAtt
   let answer: Promise<void> = Promise.resolve();
   // The pills as they are when you ask: a flip while this answer streams is for the next one.
   const sources = requestToggles();
+  const owner = useMeetingStore.getState().activeMeeting?.id;
+  const ledger = useStreamStore.getState().settled;
   return inTurn(async () => {
     if (autoAnswerRunning()) await makeWayForYou();
+    if (owner !== useMeetingStore.getState().activeMeeting?.id || ledger !== useStreamStore.getState().settled) return;
     const opts = {
       ...(images && images.length > 0 ? { images } : {}),
       ...(sources ? { sources } : {}),
@@ -135,28 +137,24 @@ export function runYourAction(mode: string, question?: string, images?: ImageAtt
   }).then(() => answer);
 }
 
-// Decisions run one at a time, so one never starts while another's stop is
-// still letting go. With nothing queued, a step runs at once.
-let queued: Promise<unknown> | null = null;
-
-/** Runs `task` once the previous Auto-Answer step has finished (now, if none is running). */
-export function inTurn<T>(task: () => T | Promise<T>): Promise<T> {
-  let result: Promise<T>;
-  if (queued) {
-    result = queued.then(task, task);
-  } else {
-    try {
-      result = Promise.resolve(task());
-    } catch (err) {
-      result = Promise.reject(err);
-    }
+// A synchronous observer can reenter. Install the next gate before calling
+// the task, and let a new meeting proceed without awaiting the old one.
+const queues = new WeakMap<Set<string>, Promise<void>>();
+export async function inTurn<T>(task: () => T | Promise<T>): Promise<T | undefined> {
+  const ledger = useStreamStore.getState().settled;
+  const owner = useMeetingStore.getState().activeMeeting?.id;
+  const previous = queues.get(ledger);
+  let release!: () => void;
+  const done = new Promise<void>(resolve => { release = resolve; });
+  queues.set(ledger, done);
+  try {
+    if (previous) await previous;
+    if (ledger !== useStreamStore.getState().settled || owner !== useMeetingStore.getState().activeMeeting?.id) return;
+    return await task();
+  } finally {
+    if (queues.get(ledger) === done) queues.delete(ledger);
+    release();
   }
-  const settled = result.then(() => {}, () => {});
-  queued = settled;
-  void settled.then(() => {
-    if (queued === settled) queued = null;
-  });
-  return result;
 }
 
 const counts = { early: 0, kept: 0, withdrawn: 0, answered: 0, held: 0, stoppedForYou: 0 };

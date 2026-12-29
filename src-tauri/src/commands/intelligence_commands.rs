@@ -936,6 +936,9 @@ pub(crate) async fn session_assist(state: &AppState, app: &AppHandle, req: Sessi
         // A stopped stream already got its end from `cancel_generation`.
         _ if cancel.is_cancelled() => SessionOutcome::Done(Ok(None)),
         Ok(turn) => {
+            if cancel.owner().is_some() && !cancel.try_finish() {
+                return SessionOutcome::Done(Ok(None));
+            }
             if let (Some(extras), Some(rt)) = (&extras_sent, crate::live_runtime::global()) {
                 rt.mark_session_sent(extras);
             }
@@ -964,7 +967,7 @@ pub(crate) async fn session_assist(state: &AppState, app: &AppHandle, req: Sessi
             }
             SessionOutcome::Done(Ok(Some(SessionAnswer { key: key.clone(), prompt, model, turn })))
         }
-        Err(AskFailure::Cancelled) => SessionOutcome::Done(Ok(None)),
+        Err(AskFailure::Cancelled) => end_closed(app, params, start),
         // The meeting ended / its view was left mid-request: just end the
         // stream (no outage, no fallback).
         Err(AskFailure::Closed) => end_closed(app, params, start),
@@ -987,20 +990,38 @@ pub(crate) async fn session_assist(state: &AppState, app: &AppHandle, req: Sessi
     }
 }
 
+/// External revocation (settings, workspace or shutdown) has no originating
+/// stop command. Close every subscriber even if a provider returns early.
+/// An explicit stop claims this same notification immediately in the engine.
+struct CancelledEnd {
+    app: AppHandle,
+    request_id: String,
+    token: Arc<CancelToken>,
+}
+
+impl Drop for CancelledEnd {
+    fn drop(&mut self) {
+        if self.token.report_cancel() {
+            emit_cancelled(&self.app, Some(self.request_id.clone()), self.token.owner().map(str::to_owned), 0);
+        }
+    }
+}
+
+fn emit_cancelled(app: &AppHandle, request_id: Option<String>, meeting_id: Option<String>, latency_ms: u64) {
+    let _ = app.emit(
+        "llm_stream_end",
+        StreamEndPayload { meeting_id, total_tokens: 0, latency_ms, request_id, cancelled: true, usage: None },
+    );
+}
+
 /// A session request whose meeting closed: just end the stream (no outage,
 /// no fallback).
 fn end_closed(app: &AppHandle, params: &GenerationParams, start: std::time::Instant) -> SessionOutcome {
-    let _ = app.emit(
-        "llm_stream_end",
-        StreamEndPayload {
-            total_tokens: 0,
-            latency_ms: start.elapsed().as_millis() as u64,
-            meeting_id: params.meeting_id(),
-            request_id: params.request_id.clone(),
-            cancelled: true,
-            usage: None,
-        },
-    );
+    if let Some(token) = params.cancel.as_ref().filter(|t| t.owner().is_some()) {
+        token.cancel();
+    } else if !is_cancelled(params) {
+        emit_cancelled(app, params.request_id.clone(), params.meeting_id(), start.elapsed().as_millis() as u64);
+    }
     SessionOutcome::Done(Ok(None))
 }
 
@@ -1205,7 +1226,7 @@ pub async fn generate_assist(
             .intelligence
             .as_ref()
             .ok_or_else(UserError::not_ready)?;
-        let engine = intel
+        let mut engine = intel
             .lock()
             .map_err(|_| UserError::busy())?;
 
@@ -1224,7 +1245,7 @@ pub async fn generate_assist(
             crate::intelligence::Claim::Background(engine.begin_background_generation(&request_id))
         } else {
             crate::intelligence::Claim::Foreground(
-                engine.begin_for_owner(&request_id, owner).ok_or_else(|| UserError::new("ai.generationRunning"))?,
+                engine.begin_owned_generation(&request_id, owner)?,
             )
         };
 
@@ -1250,6 +1271,9 @@ pub async fn generate_assist(
         (guard, question, cancel, (action_cfg, global_defaults), composed, presets, route)
     };
 
+    let _cancel_end = cancel_token.owner().map(|_| CancelledEnd {
+        app: app_handle.clone(), request_id: request_id.clone(), token: cancel_token.clone(),
+    });
     let (action_cfg, global_defaults) = action_config_snapshot;
 
     // Compute include_question early for effective_question logic
@@ -1352,6 +1376,9 @@ pub async fn generate_assist(
             SessionOutcome::Done(result) => {
                 // Release the engine only now that the stream has fully stopped.
                 drop(generation_guard);
+                if cancel_token.is_cancelled() || matches!(result, Ok(None)) {
+                    return Err(UserError::new("ai.cancelled"));
+                }
                 return result.map(|_| ()).map_err(UserError::from);
             }
             // `run_session_assist` already fell back; kept for completeness.
@@ -1626,9 +1653,10 @@ pub async fn generate_assist(
         total_segments,
         ResolvedScope::label_of(user_scope.as_ref()),
         app_handle,
-        cancel_token,
+        cancel_token.clone(),
     )
     .await;
+    if cancel_token.is_cancelled() { return Err(UserError::new("ai.cancelled")); }
 
     // Release the engine only now that the stream has fully stopped.
     drop(generation_guard);
@@ -1637,43 +1665,56 @@ pub async fn generate_assist(
 }
 
 /// Stops the answer being generated. With `request_id`, only that answer: if
-/// another one is running instead, it is left alone.
+/// another one is running instead, it is left alone. True means this stop
+/// prevented admission or interrupted an active stream. Otherwise the original terminal event wins.
 #[command]
 pub async fn cancel_generation(
     request_id: Option<String>,
+    meeting_id: Option<String>,
     app_handle: AppHandle,
     state: State<'_, AppState>,
-) -> Result<(), UserError> {
+) -> Result<bool, UserError> {
+    stop_request(
+        &state,
+        &app_handle,
+        request_id.as_deref(),
+        meeting_id.as_deref(),
+    )
+}
+
+pub(super) fn stop_request(
+    state: &AppState,
+    app: &AppHandle,
+    request_id: Option<&str>,
+    meeting_id: Option<&str>,
+) -> Result<bool, UserError> {
     let intel = state
         .intelligence
         .as_ref()
         .ok_or_else(UserError::not_ready)?;
 
-    let engine = intel
+    let mut engine = intel
         .lock()
         .map_err(|_| UserError::busy())?;
 
-    // Only sets the flag: providers stop at the next chunk and the generation guard is
-    // released when `generate_assist` returns. The cancelled end event is emitted here so
-    // the UI settles immediately, tagged with the in-flight request id.
-    let in_flight = engine.cancel_owned(request_id.as_deref());
-    drop(engine);
-
-    if let Some((request_id, meeting_id)) = in_flight {
-        let _ = app_handle.emit(
-            "llm_stream_end",
-            StreamEndPayload {
-                total_tokens: 0,
-                latency_ms: 0,
-                meeting_id,
-                request_id: Some(request_id),
-                cancelled: true,
-                usage: None,
-            },
-        );
+    use crate::intelligence::GenerationStop;
+    // Use the same lock order as admission. A late stop for A cannot reserve
+    // an ID or produce a terminal event in B, even if the ID was reused.
+    if let Some(id) = meeting_id {
+        if !super::meeting_commands::live_meeting_is(state, id) {
+            return Ok(false);
+        }
     }
-    log::info!("Generation cancelled");
-    Ok(())
+    let outcome = engine.stop_generation(request_id, meeting_id);
+    drop(engine);
+    match outcome {
+        GenerationStop::Interrupted(id, owner) => {
+            emit_cancelled(app, Some(id), owner, 0);
+            Ok(true)
+        }
+        GenerationStop::Prevented => Ok(true),
+        GenerationStop::Unchanged => Ok(false),
+    }
 }
 
 #[command]

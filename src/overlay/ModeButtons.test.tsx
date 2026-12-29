@@ -41,12 +41,12 @@ function automaticAnswerRunning() {
   useQuestionStore.getState().setAutoAnswer({
     requestId: "auto-1", segmentId: "line", question: "Why?", early: false, done: Promise.resolve(),
   });
-  vi.mocked(cancelGeneration).mockImplementation(async () => useStreamStore.getState().endStream(0));
+  vi.mocked(cancelGeneration).mockImplementation(async () => { useStreamStore.getState().endStream(0); return true; });
 }
 
 beforeEach(() => {
   vi.mocked(runUserAction).mockClear();
-  vi.mocked(cancelGeneration).mockReset().mockImplementation(() => Promise.resolve());
+  vi.mocked(cancelGeneration).mockReset().mockResolvedValue(true);
 });
 
 afterEach(() => {

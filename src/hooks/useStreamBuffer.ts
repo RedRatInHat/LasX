@@ -2,8 +2,8 @@
 // Batch at 60fps via requestAnimationFrame
 
 import { useEffect } from "react";
-import { liveStreamFor } from "../lib/liveStream";
 import { useMeetingStore } from "../stores/meetingStore";
+import { liveStreamFor, settleLiveRequest } from "../lib/liveStream";
 import { useStreamStore } from "../stores/streamStore";
 import {
   onStreamStart,
@@ -30,97 +30,59 @@ export const PAST_MEETING_MODES: ReadonlySet<string> = new Set([
  * requestAnimationFrame for smooth rendering.
  */
 export function useStreamBuffer() {
-  const appendToken = useStreamStore((s) => s.appendToken);
-  const startStream = useStreamStore((s) => s.startStream);
-  const endStream = useStreamStore((s) => s.endStream);
-  const setSources = useStreamStore((s) => s.setSources);
-  const setError = useStreamStore((s) => s.setError);
-  const recordUserRequest = useStreamStore((s) => s.recordUserRequest);
-
   const meetingId = useMeetingStore((s) => s.activeMeeting?.id);
   useEffect(() => {
     if (!meetingId) return;
     const stream = liveStreamFor(meetingId);
-    let tokenBuffer = "";
-    let rafId: number | null = null;
-    let activeRequestId: string | null = null;
+    const state = useStreamStore.getState;
     const unlisteners: Array<Promise<() => void>> = [];
-
-    // Flush buffered tokens to the store at ~60fps
-    const flushTokens = () => {
-      if (tokenBuffer.length > 0 && stream.current() && activeRequestId === useStreamStore.getState().streamRequestId) {
-        appendToken(tokenBuffer);
-        tokenBuffer = "";
-      }
-      rafId = null;
+    let frame: number | undefined;
+    let buffer = "";
+    const isActive = (id: string) => state().streamRequestId === id && state().isStreaming;
+    const clearBuffer = () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
+      buffer = "";
+    };
+    const flush = (id: string) => {
+      if (buffer && stream.current() && isActive(id)) state().appendToken(buffer);
+      clearBuffer();
     };
 
-    // Schedule a flush if not already scheduled
-    const scheduleFlush = () => {
-      if (rafId === null) {
-        rafId = requestAnimationFrame(flushTokens);
-      }
-    };
-
-    const isActive = (requestId: string | null) =>
-      activeRequestId !== null && requestId === activeRequestId;
-
-    // Subscribe to stream start
     unlisteners.push(
       onStreamStart((event) => {
-        if (PAST_MEETING_MODES.has(event.mode) || !stream.accepts(event) || isActive(event.request_id)) return;
-        activeRequestId = event.request_id;
-        tokenBuffer = "";
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        // Remember when this request was made (the click, when this window
-        // saw it), for the "since last answer" scopes.
-        const store = useStreamStore.getState();
-        const clickedAt =
-          store.pendingRequestId !== null && store.pendingRequestId === event.request_id
-            ? store.requestStartedAt
-            : null;
-        recordUserRequest(event.mode, clickedAt ?? Date.now());
-        startStream(
-          event.mode as IntelligenceMode,
-          event.model,
-          event.provider,
-          {
-            requestId: event.request_id,
-            scopeLabel: event.scope_label ?? null,
-            newLines: event.transcript_segments_count ?? null,
-            sessionKey: event.session_key ?? null,
-          }
-        );
+        if (!stream.accepts(event) || PAST_MEETING_MODES.has(event.mode)) return;
+        const store = state();
+        if (!store.canStart(event.request_id)) return;
+        clearBuffer();
+        const clicked = store.pendingRequestId === event.request_id ? store.requestStartedAt : null;
+        store.recordUserRequest(event.mode, clicked ?? Date.now());
+        store.startStream(event.mode as IntelligenceMode, event.model, event.provider, {
+          requestId: event.request_id,
+          scopeLabel: event.scope_label ?? null,
+          newLines: event.transcript_segments_count ?? null,
+          sessionKey: event.session_key ?? null,
+        });
       })
     );
 
-    // Subscribe to stream tokens — batch at 60fps
     unlisteners.push(
       onStreamToken((event) => {
         if (!stream.accepts(event) || !isActive(event.request_id)) return;
-        tokenBuffer += event.token;
-        scheduleFlush();
+        const id = event.request_id;
+        buffer += event.token;
+        frame ??= requestAnimationFrame(() => flush(id));
       })
     );
 
-    // Subscribe to stream end
     unlisteners.push(
       onStreamEnd((event) => {
-        if (!stream.finish(event) || !isActive(event.request_id)) return;
-        activeRequestId = null;
-        // Flush any remaining buffered tokens immediately
-        if (tokenBuffer.length > 0) {
-          appendToken(tokenBuffer);
-          tokenBuffer = "";
-        }
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        endStream(event.latency_ms);
+        if (!stream.finish(event)) return;
+        if (isActive(event.request_id)) flush(event.request_id);
+        settleLiveRequest(event.request_id, {
+          kind: event.cancelled ? "cancelled" : "complete",
+          latencyMs: event.latency_ms,
+        });
       })
     );
 
@@ -137,7 +99,7 @@ export function useStreamBuffer() {
     unlisteners.push(
       onStreamSources((event) => {
         if (!stream.accepts(event) || !isActive(event.request_id)) return;
-        setSources(event.sources);
+        state().setSources(event.sources);
       })
     );
 
@@ -145,32 +107,23 @@ export function useStreamBuffer() {
     // event (a notice that sources were not used): the store holds it by request id.
     unlisteners.push(
       onStreamActivity((event) => {
-        if (!stream.accepts(event)) return;
-        useStreamStore.getState().addActivity(event.request_id, event.activity);
+        if (stream.accepts(event)) state().addActivity(event.request_id, event.activity);
       })
     );
 
     // Subscribe to stream errors
     unlisteners.push(
       onStreamError((event) => {
-        if (!stream.finish(event) || !isActive(event.request_id)) return;
-        activeRequestId = null;
-        tokenBuffer = "";
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        setError(event.message);
+        if (!stream.finish(event)) return;
+        if (isActive(event.request_id)) clearBuffer();
+        settleLiveRequest(event.request_id, { kind: "failed", message: event.message });
       })
     );
 
-    // Cleanup on unmount
     return () => {
       stream.dispose();
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-      }
+      clearBuffer();
       unlisteners.forEach((p) => p.then((unlisten) => unlisten()));
     };
-  }, [meetingId, appendToken, startStream, endStream, setSources, setError, recordUserRequest]);
+  }, [meetingId]);
 }

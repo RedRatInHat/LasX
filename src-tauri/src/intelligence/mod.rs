@@ -30,6 +30,15 @@ pub struct QuestionDetectedPayload {
 /// The generation currently in flight: its request id and cancel token.
 type InFlight = Option<(String, Arc<CancelToken>)>;
 
+/// A stop that overtakes admission has no stream to end. An earlier
+/// winner (including normal completion) retains its own terminal event.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum GenerationStop {
+    Prevented,
+    Interrupted(String, Option<String>),
+    Unchanged,
+}
+
 /// Background generations (the automatic summary): request id and cancel token.
 /// They never take the foreground slot, so a question asked meanwhile is not refused.
 type Background = Arc<Mutex<std::collections::HashMap<String, Arc<CancelToken>>>>;
@@ -80,7 +89,6 @@ impl Claim {
 /// `generate_assist`, including early `?` returns) marks the engine idle again and
 /// forgets the in-flight generation. Owns the fresh `CancelToken` of this generation.
 pub struct GenerationGuard {
-    is_generating: Arc<AtomicBool>,
     in_flight: Arc<Mutex<InFlight>>,
     cancel_token: Arc<CancelToken>,
     /// Tells `ai_runs` a live answer runs, so notes, chats and the brief on
@@ -98,9 +106,11 @@ impl GenerationGuard {
 impl Drop for GenerationGuard {
     fn drop(&mut self) {
         if let Ok(mut slot) = self.in_flight.lock() {
-            *slot = None;
+            // A stop may have released this slot while the provider unwound.
+            if slot.as_ref().is_some_and(|(_, token)| Arc::ptr_eq(token, &self.cancel_token)) {
+                *slot = None;
+            }
         }
-        self.is_generating.store(false, Ordering::SeqCst);
     }
 }
 
@@ -132,10 +142,12 @@ pub struct IntelligenceEngine {
     /// What each side is transcribed in ("You", then "Them"), to pick the question word lists.
     languages: [SideLanguage; 2],
     auto_trigger: AtomicBool,
-    is_generating: Arc<AtomicBool>,
     /// Request id + cancel token of the generation in flight (for the cancelled end event).
     in_flight: Arc<Mutex<InFlight>>,
     background: Background,
+    /// A live request ID is consumed on admission or a stop that overtakes
+    /// admission. No retry, duplicate IPC or late event can run it twice.
+    consumed_requests: std::collections::HashSet<(String, String)>,
     last_detected_question: Option<DetectedQuestion>,
     /// Start time of the paragraph from Them whose questions Assist stopped
     /// using because a newer question started. A final that re-sends that
@@ -160,7 +172,7 @@ impl IntelligenceEngine {
             question_detector: QuestionDetector::new(),
             languages: Default::default(),
             auto_trigger: AtomicBool::new(true),
-            is_generating: Arc::new(AtomicBool::new(false)),
+            consumed_requests: Default::default(),
             in_flight: Arc::new(Mutex::new(None)),
             background: Arc::new(Mutex::new(std::collections::HashMap::new())),
             last_detected_question: None,
@@ -392,7 +404,9 @@ impl IntelligenceEngine {
         );
 
         // Call the LLM provider's stream_completion
-        let provider_guard = llm_provider.lock().await;
+        let Ok(provider_guard) = crate::llm::provider::cancellable(&params, llm_provider.lock()).await else {
+            return Ok(());
+        };
         let result = provider_guard
             .stream_completion(messages, &model, params, app_handle.clone(), None)
             .await;
@@ -411,19 +425,32 @@ impl IntelligenceEngine {
     /// Creates a fresh cancel token and records it with `request_id` so `cancel_generation`
     /// can stop it and address its cancelled end event. The guard releases the engine on drop.
     pub fn begin_generation(&self, request_id: &str) -> Option<GenerationGuard> {
-        self.begin_for_owner(request_id, None)
+        self.claim(request_id, None)
     }
 
-    pub(crate) fn begin_for_owner(&self, request_id: &str, owner: Option<&str>) -> Option<GenerationGuard> {
-        self.is_generating
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .ok()?;
-        let cancel_token = Arc::new(CancelToken::for_owner(owner));
-        if let Ok(mut slot) = self.in_flight.lock() {
-            *slot = Some((request_id.to_string(), cancel_token.clone()));
+    pub(crate) fn begin_owned_generation(
+        &mut self, request_id: &str, meeting_id: Option<&str>,
+    ) -> Result<GenerationGuard, crate::user_error::UserError> {
+        let key = meeting_id.map(|owner| (owner.to_owned(), request_id.to_owned()));
+        if key.as_ref().is_some_and(|k| self.consumed_requests.contains(k)) {
+            return Err(crate::user_error::UserError::new("ai.cancelled"));
         }
+        let guard = self.claim(request_id, meeting_id)
+            .ok_or_else(|| crate::user_error::UserError::new("ai.generationRunning"))?;
+        if let Some(key) = key {
+            self.consumed_requests.insert(key);
+        }
+        Ok(guard)
+    }
+
+    fn claim(&self, request_id: &str, meeting_id: Option<&str>) -> Option<GenerationGuard> {
+        let mut slot = self.in_flight.lock().ok()?;
+        if slot.is_some() {
+            return None;
+        }
+        let cancel_token = Arc::new(CancelToken::for_owner(meeting_id));
+        *slot = Some((request_id.to_owned(), cancel_token.clone()));
         Some(GenerationGuard {
-            is_generating: self.is_generating.clone(),
             in_flight: self.in_flight.clone(),
             cancel_token,
             _live: crate::ai_runs::LiveGate::global().enter(),
@@ -440,24 +467,59 @@ impl IntelligenceEngine {
         BackgroundGuard { id: request_id.to_string(), background: self.background.clone(), cancel_token }
     }
 
-    /// Return the original owner even if the window already moved on.
-    pub(crate) fn cancel_owned(&self, request: Option<&str>) -> Option<(String, Option<String>)> {
-        let mut slot = self.in_flight.lock().ok()?;
-        if let Some(id) = request {
-            if slot.as_ref().map(|(current, _)| current.as_str()) != Some(id) {
-                let token = self.background.lock().ok()?.remove(id)?;
-                token.cancel();
-                return Some((id.to_owned(), None));
+    /// Stop only this owner/id pair. A targeted live withdrawal also fences
+    /// admission when the IPC carrying the request has not reached us yet.
+    pub(crate) fn stop_generation(
+        &mut self, request_id: Option<&str>, meeting_id: Option<&str>,
+    ) -> GenerationStop {
+        if let (Some(id), Some(owner)) = (request_id, meeting_id) {
+            if self
+                .consumed_requests
+                .insert((owner.to_owned(), id.to_owned()))
+            {
+                return GenerationStop::Prevented;
             }
         }
-        let (id, token) = slot.take()?;
+        match self.stop_matching(request_id, meeting_id) {
+            Some((id, owner)) => GenerationStop::Interrupted(id, owner),
+            None => GenerationStop::Unchanged,
+        }
+    }
+
+    fn stop_matching(&self, request_id: Option<&str>, meeting_id: Option<&str>) -> Option<(String, Option<String>)> {
+        let mut slot = self.in_flight.lock().ok()?;
+        if let Some((id, token)) = slot.as_ref() {
+            if request_id.is_none_or(|want| want == id)
+                && meeting_id == token.owner()
+            {
+                token.cancel();
+                if !token.report_cancel() {
+                    return None;
+                }
+                let (id, token) = slot.take()?;
+                return Some((id, token.owner().map(str::to_owned)));
+            }
+        }
+        if meeting_id.is_some() { return None; }
+        let id = request_id?;
+        let token = self.background.lock().ok()?.remove(id)?;
         token.cancel();
-        Some((id, token.owner().map(str::to_owned)))
+        Some((id.to_owned(), None))
+    }
+
+    #[cfg(test)]
+    fn cancel(&self) -> Option<String> {
+        self.stop_matching(None, None).map(|(id, _)| id)
+    }
+
+    #[cfg(test)]
+    fn cancel_request(&self, request_id: &str) -> Option<String> {
+        self.stop_matching(Some(request_id), None).map(|(id, _)| id)
     }
 
     /// Check if currently generating.
     pub fn is_generating(&self) -> bool {
-        self.is_generating.load(Ordering::SeqCst)
+        self.in_flight.lock().map_or(true, |slot| slot.is_some())
     }
 
     /// Toggle auto-detection of questions.
@@ -510,6 +572,16 @@ impl IntelligenceEngine {
     /// Reset per-meeting state so the next meeting starts clean.
     /// Clears the transcript buffer and last detected question.
     pub fn clear_session(&mut self) {
+        // A live owner cannot survive a session boundary. Past-meeting jobs
+        // have no live owner and keep their original lifetime.
+        if let Ok(mut slot) = self.in_flight.lock() {
+            if slot.as_ref().is_some_and(|(_, token)| token.owner().is_some()) {
+                if let Some((_, token)) = slot.take() {
+                    token.cancel();
+                }
+            }
+        }
+        self.consumed_requests.clear();
         self.transcript_buffer.clear();
         self.last_detected_question = None;
         self.dismissed_paragraph = None;
@@ -523,6 +595,132 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_successful_task_cannot_be_dispatched_twice_or_retroactively_cancelled() {
+        let mut engine = IntelligenceEngine::new();
+        let first = engine.begin_owned_generation("id", Some("A")).unwrap();
+        let token = first.cancel_token();
+        assert!(token.try_finish());
+        assert_eq!(
+            engine.stop_generation(Some("id"), Some("A")),
+            GenerationStop::Unchanged
+        );
+        assert!(engine.is_generating());
+        assert!(token.report_finish());
+        assert!(!token.report_finish());
+        assert!(!token.is_cancelled());
+        drop(first);
+        assert!(engine.begin_owned_generation("id", Some("A")).is_err());
+        let second = engine.begin_owned_generation("new", Some("A")).unwrap();
+        drop(second);
+        assert!(engine.begin_owned_generation("new", Some("A")).is_err());
+        engine.clear_session();
+        assert!(engine.begin_owned_generation("id", Some("B")).is_ok());
+    }
+
+    #[test]
+    fn stop_command_and_success_claim_one_terminal_outcome_even_before_guard_drop() {
+        use std::sync::Barrier;
+        let mut engine = IntelligenceEngine::new();
+        for n in 0..128 {
+            let id = n.to_string();
+            let guard = engine.begin_owned_generation(&id, Some("M")).unwrap();
+            let token = guard.cancel_token();
+            let barrier = Arc::new(Barrier::new(2));
+            let worker = {
+                let barrier = barrier.clone();
+                let token = token.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    token.try_finish()
+                })
+            };
+            barrier.wait();
+            let outcome = engine.stop_generation(Some(&id), Some("M"));
+            let completed = worker.join().unwrap();
+            assert_eq!(
+                outcome,
+                if completed {
+                    GenerationStop::Unchanged
+                } else {
+                    GenerationStop::Interrupted(id.clone(), Some("M".into()))
+                }
+            );
+            assert_eq!(token.report_finish(), completed, "step {n}");
+            assert!(!token.report_cancel());
+            assert_eq!(
+                engine.stop_generation(Some(&id), Some("M")),
+                GenerationStop::Unchanged
+            );
+            drop(guard);
+            assert!(engine.begin_owned_generation(&id, Some("M")).is_err());
+        }
+    }
+
+    #[test]
+    fn foreground_admission_and_stop_share_the_meeting_and_request() {
+        let mut engine = IntelligenceEngine::new();
+        assert_eq!(
+            engine.stop_generation(Some("A"), Some("first")),
+            GenerationStop::Prevented
+        );
+        assert!(engine.begin_owned_generation("A", Some("first")).is_err());
+        assert!(!engine.is_generating());
+        let running = engine.begin_owned_generation("A", Some("second")).unwrap();
+        let token = running.cancel_token();
+        assert_eq!(token.owner(), Some("second"));
+        assert_eq!(
+            engine.stop_generation(Some("A"), Some("first")),
+            GenerationStop::Unchanged
+        );
+        assert!(!token.is_cancelled());
+        assert_eq!(
+            engine.stop_generation(None, None),
+            GenerationStop::Unchanged
+        );
+        assert_eq!(
+            engine.stop_generation(Some("A"), None),
+            GenerationStop::Unchanged
+        );
+        assert_eq!(
+            engine.stop_generation(Some("A"), Some("second")),
+            GenerationStop::Interrupted("A".into(), Some("second".into()))
+        );
+        assert!(token.is_cancelled());
+        assert_eq!(
+            engine.stop_generation(Some("A"), Some("second")),
+            GenerationStop::Unchanged
+        );
+        drop(running);
+        assert!(engine.begin_owned_generation("A", Some("second")).is_err());
+        engine.clear_session();
+        assert!(engine.consumed_requests.is_empty());
+        assert!(engine.begin_owned_generation("B", Some("third")).is_ok());
+    }
+
+    #[test]
+    fn delayed_drop_cannot_free_a_retry_or_the_next_meeting() {
+        let mut engine = IntelligenceEngine::new();
+        let a = engine.begin_owned_generation("first", Some("one")).unwrap();
+        engine.stop_generation(Some("first"), Some("one"));
+        let b = engine.begin_owned_generation("retry", Some("one")).unwrap();
+        drop(a);
+        assert!(engine.is_generating());
+        assert!(!b.cancel_token().is_cancelled());
+        engine.clear_session();
+        assert!(b.cancel_token().is_cancelled());
+        let c = engine.begin_owned_generation("first", Some("two")).unwrap();
+        drop(b);
+        assert!(engine.begin_generation("other").is_none());
+        assert_eq!(
+            engine.stop_generation(Some("first"), Some("one")),
+            GenerationStop::Prevented
+        );
+        assert!(!c.cancel_token().is_cancelled());
+        drop(c);
+        assert!(!engine.is_generating());
+    }
+
+    #[test]
     fn guard_blocks_second_generation_until_dropped() {
         let engine = IntelligenceEngine::new();
         let guard = engine.begin_generation("req-1").expect("first claim succeeds");
@@ -534,20 +732,6 @@ mod tests {
     }
 
     #[test]
-    fn cancellation_and_provider_events_share_the_original_live_owner() {
-        let engine = IntelligenceEngine::new();
-        let guard = engine.begin_for_owner("r", Some("a")).unwrap();
-        let params = crate::llm::provider::GenerationParams {
-            cancel: Some(guard.cancel_token()),
-            ..Default::default()
-        };
-        assert_eq!(params.meeting_id().as_deref(), Some("a"));
-        assert_eq!(engine.cancel_owned(Some("wrong")), None);
-        assert_eq!(engine.cancel_owned(Some("r")), Some(("r".into(), Some("a".into()))));
-        assert_eq!(engine.cancel_owned(None), None);
-    }
-
-    #[test]
     fn a_background_generation_never_blocks_a_question() {
         let engine = IntelligenceEngine::new();
         let summary = engine.begin_background_generation("auto-summary");
@@ -555,22 +739,22 @@ mod tests {
         let ask = engine.begin_generation("ask-1").expect("a question is not refused while the summary runs");
         assert!(engine.begin_generation("ask-2").is_none(), "a second question still waits for the first");
         // Stopping the question leaves the summary running, and the other way round.
-        assert_eq!(engine.cancel_owned(Some("ask-1")), Some(("ask-1".to_string(), None)));
+        assert_eq!(engine.cancel_request("ask-1"), Some("ask-1".to_string()));
         assert!(ask.cancel_token().is_cancelled() && !summary.cancel_token().is_cancelled());
         drop(ask);
-        assert_eq!(engine.cancel_owned(Some("auto-summary")), Some(("auto-summary".to_string(), None)));
+        assert_eq!(engine.cancel_request("auto-summary"), Some("auto-summary".to_string()));
         assert!(summary.cancel_token().is_cancelled());
-        assert_eq!(engine.cancel_owned(Some("auto-summary")), None, "stopped once");
+        assert_eq!(engine.cancel_request("auto-summary"), None, "stopped once");
     }
 
     #[test]
     fn a_finished_background_generation_is_forgotten() {
         let engine = IntelligenceEngine::new();
         drop(engine.begin_background_generation("auto-summary"));
-        assert_eq!(engine.cancel_owned(Some("auto-summary")), None);
+        assert_eq!(engine.cancel_request("auto-summary"), None);
         // a stop with no id never reaches a background generation
         let summary = engine.begin_background_generation("auto-summary");
-        assert_eq!(engine.cancel_owned(None), None);
+        assert_eq!(engine.cancel(), None);
         assert!(!summary.cancel_token().is_cancelled());
     }
 
@@ -589,33 +773,33 @@ mod tests {
     #[test]
     fn cancel_returns_request_id_once_and_fires_token() {
         let engine = IntelligenceEngine::new();
-        assert_eq!(engine.cancel_owned(None), None); // nothing running
+        assert_eq!(engine.cancel(), None); // nothing running
         let guard = engine.begin_generation("req-1").unwrap();
         let token = guard.cancel_token();
         assert!(!token.is_cancelled());
-        assert_eq!(engine.cancel_owned(None), Some(("req-1".to_string(), None)));
+        assert_eq!(engine.cancel(), Some("req-1".to_string()));
         assert!(token.is_cancelled());
-        assert_eq!(engine.cancel_owned(None), None);
+        assert_eq!(engine.cancel(), None);
     }
 
     #[test]
     fn cancelling_a_named_request_leaves_any_other_running() {
         let engine = IntelligenceEngine::new();
-        assert_eq!(engine.cancel_owned(Some("auto-1")), None); // nothing running
+        assert_eq!(engine.cancel_request("auto-1"), None); // nothing running
         let guard = engine.begin_generation("yours").unwrap();
         // An automatic answer that already ended must not stop yours.
-        assert_eq!(engine.cancel_owned(Some("auto-1")), None);
+        assert_eq!(engine.cancel_request("auto-1"), None);
         assert!(!guard.cancel_token().is_cancelled());
-        assert_eq!(engine.cancel_owned(Some("yours")), Some(("yours".to_string(), None)));
+        assert_eq!(engine.cancel_request("yours"), Some("yours".to_string()));
         assert!(guard.cancel_token().is_cancelled());
-        assert_eq!(engine.cancel_owned(Some("yours")), None);
+        assert_eq!(engine.cancel_request("yours"), None);
     }
 
     #[test]
     fn each_generation_gets_a_fresh_cancel_token() {
         let engine = IntelligenceEngine::new();
         let first = engine.begin_generation("req-1").unwrap();
-        engine.cancel_owned(None);
+        engine.cancel();
         assert!(first.cancel_token().is_cancelled());
         drop(first);
         let second = engine.begin_generation("req-2").unwrap();

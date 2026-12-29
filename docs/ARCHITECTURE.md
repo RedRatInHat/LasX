@@ -154,3 +154,7 @@ The app data directory is `%APPDATA%\com.nexq.app` on Windows, `~/Library/Applic
 - **A new command:** see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-tauri-command).
 - **A new STT provider:** add a variant to `STTProviderType` in `stt/provider.rs` (and its string id), implement `STTProvider`, wire it in the router in `stt/mod.rs`, mirror the type in `src/lib/types.ts`, and add it to the STT settings UI.
 - **A new LLM provider:** add a variant in `llm/mod.rs`, implement the provider trait from `llm/provider.rs` (or reuse `openai_compat.rs` if the API is OpenAI-compatible), mirror the type in `types.ts`, and add settings UI.
+
+### Cancelling a live request
+
+A live stop carries the meeting and request IDs. A stop received before admission consumes that pair. A running provider and a stop compete for one terminal result. A late guard can only release its own token. The overlay keeps terminal IDs until meeting reset, including across a component remount. Past meeting requests and background summaries keep their existing routes.

@@ -4,6 +4,8 @@
 // Background generations (summary, action items, bookmarks) call
 // generateAssist directly and never carry a scope.
 
+import { settleLiveRequest } from "./liveStream";
+import { isBackendCode } from "./backendMessage";
 import { generateAssist } from "./ipc";
 import { resolveScope, DEFAULT_CONTEXT_SCOPE } from "./contextScope";
 import { actionNameForMode } from "./actionNames";
@@ -45,19 +47,27 @@ export async function runUserAction(
   const scope = resolveScope(setting, mode, actionLabel(mode), stream.lastUserRequest, Date.now());
   const liveMeetingId = useMeetingStore.getState().activeMeeting?.id;
   const requestId = opts.requestId ?? crypto.randomUUID();
-  // Another action is already on its way: the backend will refuse this one.
-  const busy = stream.isStreaming || stream.phase === "sending";
+  if (stream.isStreaming || stream.phase === "sending" || stream.settled.has(requestId)) {
+    throw new Error(i18n.t("backend:ai.generationRunning"));
+  }
+  const current = () => stream.settled === useStreamStore.getState().settled
+    && liveMeetingId === useMeetingStore.getState().activeMeeting?.id;
 
   stream.setPending(mode, requestId, opts.sources, opts.about);
   // A one-off scope is used up by this action (not by a click the running
   // stream will refuse).
-  if (!config.contextScopeSticky && setting.kind !== "default" && !busy) {
+  if (!config.contextScopeSticky && setting.kind !== "default") {
     config.setContextScope({ ...setting, kind: "default" });
   }
 
   try {
     await generateAssist(mode, customQuestion, {
       liveMeetingId,
+      beforeInvoke: () => {
+        if (!current() || useStreamStore.getState().pendingRequestId !== requestId) {
+          throw new Error(i18n.t("backend:ai.cancelled"));
+        }
+      },
       requestId,
       scope,
       images: opts.images,
@@ -65,13 +75,9 @@ export async function runUserAction(
       ...(opts.about ? { selectedSegmentIds: opts.about.segmentIds } : {}),
     });
   } catch (err) {
-    const store = useStreamStore.getState();
-    store.clearPending(requestId);
-    // The request failed after its stream started, and the backend's error event
-    // didn't end it: don't leave the answer panel streaming forever.
-    if (store.isStreaming && store.streamRequestId === requestId) {
-      store.setError(typeof err === "string" ? err : err instanceof Error ? err.message : "Request failed");
-    }
+    if (current()) settleLiveRequest(requestId, isBackendCode(err, "ai.cancelled")
+      ? { kind: "cancelled", latencyMs: 0 }
+      : { kind: "failed", message: typeof err === "string" ? err : err instanceof Error ? err.message : "Request failed" });
     throw err;
   }
 }
