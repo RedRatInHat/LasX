@@ -128,6 +128,8 @@
     }
   },
   "models": {
+    "fastAssist": "Usar el modo rápido por defecto al ayudar",
+    "fastAssistHint": "Activa el modo rápido también en las respuestas automáticas si el modelo lo admite. Puede consumir más cuota de tu suscripción.",
     "title": "Modelos",
     "appliesNext": "Se aplica a la próxima sesión",
     "unavailableClaude": "Lista de modelos no disponible. Se muestran los modelos estándar.",

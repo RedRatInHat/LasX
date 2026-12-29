@@ -424,6 +424,7 @@ pub fn acp_models(models: &[(String, String)]) -> Vec<ClaudeModelInfo> {
             description: String::new(),
             supports_effort: false,
             effort_levels: Vec::new(),
+            service_tiers: Vec::new(),
             default_effort: None,
             takes_images: None,
         })
@@ -441,6 +442,7 @@ pub fn codex_models(models: &[CodexModel]) -> Vec<ClaudeModelInfo> {
             description: String::new(),
             supports_effort: !m.efforts.is_empty(),
             effort_levels: m.efforts.clone(),
+            service_tiers: m.service_tiers.clone(),
             default_effort: Some(m.default_effort.clone()).filter(|e| !e.is_empty()),
             takes_images: None,
         })
@@ -716,6 +718,7 @@ mod tests {
             slug: "gpt-6.2-sol".into(),
             display_name: "GPT-6.2-Sol".into(),
             efforts: vec!["low".into(), "ultra".into()],
+            service_tiers: Vec::new(),
             default_effort: "low".into(),
         }]);
         assert_eq!(codex[0].value, "gpt-6.2-sol");
@@ -727,6 +730,7 @@ mod tests {
             slug: "m".into(),
             display_name: "m".into(),
             efforts: vec![],
+            service_tiers: Vec::new(),
             default_effort: String::new(),
         }]);
         assert_eq!(no_default[0].default_effort, None);

@@ -279,6 +279,7 @@ pub struct AssistModel {
     pub selected: String,
     pub effort: String,
     pub pinned_revision: String,
+    pub service_tier: Option<String>,
 }
 
 impl AssistModel {
@@ -296,6 +297,12 @@ impl AssistModel {
             || (self.provider == CliAgentKind::OpenCode && entry.description == super::acp::opencode::ENV_KEY_NOTE)
         {
             return Err(unavailable());
+        }
+        if let Some(id) = &self.service_tier {
+            let offered = id == "default" || entry.service_tiers.iter().any(|tier| &tier.id == id);
+            if self.provider != CliAgentKind::Codex || entry.service_tiers.is_empty() || !offered || id.trim().is_empty() {
+                return Err(unavailable());
+            }
         }
         let resolved = settings.resolve(self.provider, &self.selected, &self.effort);
         if resolved.model != self.selected || resolved.effort.as_deref().unwrap_or_default() != self.effort {
@@ -844,6 +851,7 @@ impl AgentSessionManager {
             };
             self.emit(key, SessionState::Starting, &model, None);
             let cfg = SessionConfig {
+                service_tier: live.and_then(|choice| choice.service_tier.clone()),
                 kind,
                 model: model.clone(),
                 effort,
@@ -1838,6 +1846,7 @@ mod tests {
             supports_effort: !levels.is_empty(),
             effort_levels: levels.iter().map(|s| s.to_string()).collect(),
             default_effort: None,
+            service_tiers: Vec::new(),
             takes_images: None,
         };
         let cfg = ClaudeCliConfig {
@@ -1869,6 +1878,7 @@ mod tests {
             supports_effort: !levels.is_empty(),
             effort_levels: levels.iter().map(|s| s.to_string()).collect(),
             default_effort: None,
+            service_tiers: Vec::new(),
             takes_images: None,
         }
     }
@@ -1886,7 +1896,7 @@ mod tests {
         let live = key(SessionScope::Live("meeting".into()), Tier::Fast);
         let mut choice = AssistModel {
             meeting_id: "meeting".into(), provider: kind, selected: "picked".into(),
-            effort: "high".into(), pinned_revision: "picked".into(),
+            effort: "high".into(), pinned_revision: "picked".into(), service_tier: None,
         };
         let pin = |c: &AssistModel| Some(SessionOverride { live: Some(c.clone()), ..Default::default() });
         let default = mgr.ensure(&live, init(&[])).await.unwrap();
@@ -1895,6 +1905,19 @@ mod tests {
         assert!(same_session(&picked, &mgr.ensure_with(&live, init(&[]), pin(&choice)).await.unwrap()));
         assert_eq!(picked.model(), "picked");
         assert_eq!(spawner.spawned.lock().unwrap()[1].0.effort.as_deref(), Some("high"));
+        choice.service_tier = Some("priority".into());
+        assert!(mgr.ensure_with(&live, init(&[]), pin(&choice)).await.is_err());
+        let mut offered = catalog_entry("picked", &["high"]);
+        offered.service_tiers.push(crate::llm::cli_agent::models::ServiceTier {
+            id: "priority".into(), name: "Fast".into(), description: String::new(),
+        });
+        catalog.set(vec![offered]);
+        let fast = mgr.ensure_with(&live, init(&[]), pin(&choice)).await.unwrap();
+        assert!(!same_session(&fast, &picked));
+        assert_eq!(spawner.spawned.lock().unwrap()[2].0.service_tier.as_deref(), Some("priority"));
+        choice.service_tier = Some("default".into());
+        assert!(choice.validate(&settings, &live).is_ok());
+        choice.service_tier = None;
         assert!(choice.validate(&settings, &key(SessionScope::Past("meeting".into()), Tier::Fast)).is_err());
         assert!(choice.validate(&settings, &key(SessionScope::Live("other".into()), Tier::Fast)).is_err());
         choice.effort = "removed".into();

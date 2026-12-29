@@ -464,6 +464,7 @@ export interface AssistModel {
   provider: CliAgentKind;
   selected: string;
   pinnedRevision: string;
+  serviceTier?: string;
   effort: string;
   meetingId: string;
 }
@@ -547,7 +548,14 @@ export interface ClaudeCliConfig {
  * `cli_agent_models`). Shared by all three CLI agents: Antigravity lists one entry per
  * model id with no effort; Codex lists its own efforts and `default_effort`.
  */
+export interface ModelServiceTier {
+  id: string;
+  name: string;
+  description?: string;
+}
+
 export interface ClaudeModelInfo {
+  service_tiers?: ModelServiceTier[];
   /** What `--model` takes: an alias ("sonnet") or a pinned id ("claude-opus-4-8"). */
   value: string;
   /** The model id the value resolves to today. */

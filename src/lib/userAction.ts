@@ -11,7 +11,7 @@ import i18n from "../i18n";
 import type { ImageAttachment, SelectionAbout, SourceToggles } from "./types";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingStore } from "../stores/meetingStore";
-import { liveModel } from "./cliAgents";
+import { cliEffectiveEffort, isCliAgent, liveModel } from "./cliAgents";
 import { useStreamStore } from "../stores/streamStore";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 
@@ -42,11 +42,23 @@ export async function runUserAction(
 ): Promise<void> {
   const config = useConfigStore.getState();
   const { activeMeeting, assistModel } = useMeetingStore.getState();
-  const choice = mode === "Assist" && assistModel?.meetingId === activeMeeting?.id
-    && assistModel?.provider === config.llmProvider ? assistModel : undefined;
-  if (choice && liveModel(choice.provider, "fast_model", config.cliAgentConfigs?.[choice.provider],
-    config.cliAgentModels?.[choice.provider], choice).unavailable) {
-    throw new Error(i18n.t("models:assist.unavailable"));
+  let choice;
+  const kind = config.llmProvider;
+  if (mode === "Assist" && activeMeeting && isCliAgent(kind)) {
+    const meetingId = activeMeeting.id;
+    const pin = assistModel?.meetingId === meetingId ? assistModel : null;
+    const { pin: selected, model, speed, effort, unavailable } = liveModel(
+      kind, "fast_model", config.cliAgentConfigs?.[kind], config.cliAgentModels?.[kind], pin, config.codexFastAssist,
+    );
+    if (unavailable) throw new Error(i18n.t("models:assist.unavailable"));
+    // A preference never changes an unsupported model or implicitly pins it for later turns.
+    choice = selected;
+    if (speed && model) {
+      choice = {
+        meetingId, provider: kind, selected: model.value, pinnedRevision: model.resolved_model,
+        effort: cliEffectiveEffort(kind, model, effort ?? "") ?? "", serviceTier: speed.id,
+      };
+    }
   }
   const setting = config.contextScope ?? DEFAULT_CONTEXT_SCOPE;
   const stream = useStreamStore.getState();

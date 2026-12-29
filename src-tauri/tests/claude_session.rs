@@ -72,6 +72,7 @@ fn cfg(mode: &str, record: Option<&Path>) -> SessionConfig {
     }
     SessionConfig {
         kind: CliAgentKind::Claude,
+        service_tier: None,
         model: "haiku".into(),
         effort: Some("low".into()),
         system_prompt,
@@ -538,6 +539,7 @@ async fn real_claude_image() {
     let bin = find_claude_binary().expect("claude.exe not found");
     let cfg = SessionConfig {
         kind: CliAgentKind::Claude,
+        service_tier: None,
         model: "haiku".into(),
         effort: Some("low".into()),
         system_prompt: "You are a terse assistant. Answer in as few words as possible.".into(),
@@ -584,6 +586,7 @@ async fn real_claude_two_turns() {
     let bin = find_claude_binary().expect("claude.exe not found");
     let cfg = SessionConfig {
         kind: CliAgentKind::Claude,
+        service_tier: None,
         model: "haiku".into(),
         effort: Some("low".into()),
         system_prompt: "You are a terse assistant. Answer in as few words as possible.".into(),

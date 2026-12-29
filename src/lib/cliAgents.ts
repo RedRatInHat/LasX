@@ -200,7 +200,7 @@ export function effortForNewModel(kind: CliAgentKind, model: ClaudeModelInfo, sa
 /** The overlay label and the IPC snapshot must agree on the recipient. */
 export function liveModel(
   kind: CliAgentKind, tier: "fast_model" | "deep_model", config: ClaudeCliConfig | undefined,
-  models: ClaudeModelInfo[] | undefined, choice?: AssistModel | null,
+  models: ClaudeModelInfo[] | undefined, choice?: AssistModel | null, preferFast = false,
 ) {
   const pin = choice?.provider === kind ? choice : undefined;
   const selected = pin?.selected ?? config?.[tier] ?? "";
@@ -209,9 +209,13 @@ export function liveModel(
     ? models?.find((m) => m.value === selected)
     : kind === "claude_cli" ? findClaudeModel(models ?? [], selected) : resolveListedModel(models, selected, kind);
   const levels = model?.supports_effort && cliAgentInfo(kind).supportsEffort ? model.effort_levels : [];
-  const unavailable = !!pin && (!config || !model || pin.pinnedRevision !== model.resolved_model
+  const speeds = kind === "codex_cli" && Array.isArray(model?.service_tiers) ? model.service_tiers : [];
+  const requested = pin?.serviceTier ?? (preferFast ? "priority" : undefined);
+  const speed = requested === "default" && speeds.length
+    ? { id: "default", name: "" } : speeds.find((entry) => entry.id === requested);
+  const unavailable = !!pin && (!config || !model || (pin.serviceTier !== undefined && !speed) || pin.pinnedRevision !== model.resolved_model
     || (levels.length ? !levels.includes(pin.effort) : pin.effort !== ""));
-  return { pin, selected, effort, model, levels, unavailable };
+  return { pin, selected, effort, model, levels, speeds, speed, unavailable };
 }
 
 /** What the backend says under an OpenCode model that is on offer only because of a key in the environment. */

@@ -57,6 +57,7 @@ pub fn model_list_request(id: u64) -> String {
 /// What `thread/start` is asked for.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ThreadStart {
+    pub service_tier: Option<String>,
     pub cwd: String,
     /// Empty: the account's default model.
     pub model: String,
@@ -75,6 +76,9 @@ pub fn thread_start_request(id: u64, t: &ThreadStart) -> String {
     p.insert("cwd".into(), json!(t.cwd));
     if !t.model.is_empty() {
         p.insert("model".into(), json!(t.model));
+    }
+    if let Some(tier) = &t.service_tier {
+        p.insert("serviceTier".into(), json!(tier));
     }
     p.insert("approvalPolicy".into(), json!(APPROVAL_POLICY));
     p.insert("sandbox".into(), json!(SANDBOX_MODE));
@@ -649,6 +653,7 @@ mod tests {
     #[test]
     fn thread_start_is_read_only_ephemeral_and_asks_before_commands() {
         let t = ThreadStart {
+            service_tier: None,
             cwd: "C:\\sandbox".into(),
             model: "gpt-6.2-sol".into(),
             base_instructions: "Be brief.".into(),
@@ -658,6 +663,11 @@ mod tests {
         let v: Value = serde_json::from_str(&thread_start_request(7, &t)).unwrap();
         assert_eq!(v["method"], "thread/start");
         let p = &v["params"];
+        assert!(p.get("serviceTier").is_none());
+        let accelerated = ThreadStart { service_tier: Some("priority".into()), ..t.clone() };
+        let cmd: Value = serde_json::from_str(&thread_start_request(8, &accelerated)).unwrap();
+        assert_eq!(cmd["params"]["serviceTier"], "priority");
+        assert_eq!(cmd["params"]["sandbox"], "read-only");
         assert_eq!(p["sandbox"], "read-only");
         assert_eq!(p["approvalPolicy"], "untrusted");
         assert_eq!(p["ephemeral"], true);

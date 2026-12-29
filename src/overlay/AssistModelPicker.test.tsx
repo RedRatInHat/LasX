@@ -15,6 +15,7 @@ vi.mock("../lib/ipc", async (load) => ({
 const original = useConfigStore.getState();
 const model = (value: string) => ({
   value, display_name: value, resolved_model: value, description: "",
+  service_tiers: value === "Second" ? [{ id: "priority", name: "Fast" }] : [],
   supports_effort: true, effort_levels: ["low", "high"], default_effort: "low",
 });
 
@@ -53,6 +54,34 @@ describe("meeting Assist model", () => {
     expect(useConfigStore.getState().cliAgentConfigs.codex_cli.fast_model).toBe("First");
     act(() => useMeetingStore.getState().setActiveMeeting({ id: "next" } as Meeting));
     expect(useMeetingStore.getState().assistModel).toBeNull();
+  });
+
+  it("only offers returned speeds and preserves the explicit tier across effort changes", async () => {
+    setup();
+    expect(screen.queryByText("Ultrafast")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Fast" }));
+    fireEvent.click(screen.getByRole("button", { name: /high/i }));
+    await runUserAction("Assist");
+    expect(vi.mocked(generateAssist).mock.calls[0][2]?.assistModel).toMatchObject({ serviceTier: "priority", effort: "high" });
+    act(() => useConfigStore.setState({
+      cliAgentModels: { ...original.cliAgentModels, codex_cli: [model("First"), { ...model("Second"), service_tiers: [] }] },
+    }));
+    await expect(runUserAction("Assist")).rejects.toThrow(/no longer available/);
+    fireEvent.click(screen.getByRole("button", { name: "First" }));
+    expect(screen.queryByRole("group", { name: "Speed" })).toBeNull();
+  });
+
+  it("defaults to inheritance, supports a saved preference and allows Standard in one meeting", async () => {
+    setup();
+    await runUserAction("Assist");
+    expect(vi.mocked(generateAssist).mock.calls[0][2]?.assistModel?.serviceTier).toBeUndefined();
+    act(() => useConfigStore.setState({ codexFastAssist: true }));
+    await runUserAction("Assist");
+    expect(vi.mocked(generateAssist).mock.calls[1][2]?.assistModel?.serviceTier).toBe("priority");
+    fireEvent.click(screen.getByRole("button", { name: "Standard" }));
+    await runUserAction("Assist");
+    expect(vi.mocked(generateAssist).mock.calls[2][2]?.assistModel?.serviceTier).toBe("default");
+    expect(useConfigStore.getState().codexFastAssist).toBe(true);
   });
 
   it("refuses a missing model and drops the pin on a provider switch", async () => {

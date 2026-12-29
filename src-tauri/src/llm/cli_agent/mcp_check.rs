@@ -121,6 +121,7 @@ pub async fn list_server_tools_with_hints(
     let failure = match bin {
         Some(bin) => {
             let cfg = SessionConfig {
+                service_tier: None,
                 kind: CliAgentKind::Claude,
                 model: "haiku".to_string(),
                 effort: None,

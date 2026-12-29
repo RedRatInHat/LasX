@@ -615,6 +615,7 @@ pub fn catalog_models(models: &[(String, String)], signed_in: &[String], images:
                 effort_levels: Vec::new(),
                 default_effort: None,
                 takes_images: image_support_of(id, images),
+                service_tiers: Vec::new(),
             }
         })
         .collect()

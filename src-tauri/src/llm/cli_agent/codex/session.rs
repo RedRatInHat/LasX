@@ -288,6 +288,7 @@ impl CodexSession {
 
         let developer = developer_instructions(launch.has_notes);
         let start = ThreadStart {
+            service_tier: launch.service_tier.clone(),
             cwd: launch.cwd.to_string_lossy().into_owned(),
             model: launch.model.clone(),
             base_instructions: launch.system_prompt.clone(),
@@ -297,6 +298,11 @@ impl CodexSession {
         let (id, rx) = self.shared.register();
         self.send_line(protocol::thread_start_request(id, &start))?;
         let result = self.await_response(rx).await?;
+        if let Some(tier) = &launch.service_tier {
+            if result["serviceTier"].as_str() != Some(tier.as_str()) {
+                return Err(AgentError::Spawn("Codex did not confirm the selected speed. Refresh models or use the default speed.".into()));
+            }
+        }
         let (thread_id, model) = protocol::parse_thread_start(&result)
             .ok_or_else(|| AgentError::Spawn("Codex answered thread/start without a thread".into()))?;
         self.thread_id = thread_id;

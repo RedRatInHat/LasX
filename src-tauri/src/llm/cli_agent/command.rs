@@ -12,6 +12,7 @@ pub struct SessionConfig {
     pub model: String,
     /// `None` for a model that takes no effort: `--effort` is left out.
     pub effort: Option<String>,
+    pub service_tier: Option<String>,
     pub system_prompt: String,
     /// Extended thinking (Claude only). Off sets [`DISABLE_THINKING_ENV`] on
     /// the process: the first words then come far sooner (Haiku thinks on
@@ -255,6 +256,7 @@ mod tests {
 
     fn cfg() -> SessionConfig {
         SessionConfig {
+            service_tier: None,
             kind: CliAgentKind::Claude,
             model: "haiku".into(),
             effort: Some("low".into()),

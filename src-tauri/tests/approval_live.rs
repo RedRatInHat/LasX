@@ -259,6 +259,7 @@ async fn live_claude_asks_before_a_tool_that_writes() {
     let (b, rx) = broker(Duration::from_secs(60));
     let cfg = SessionConfig {
         kind: CliAgentKind::Claude,
+        service_tier: None,
         model: "haiku".into(),
         effort: Some("low".into()),
         system_prompt: SYSTEM.into(),
@@ -360,6 +361,7 @@ async fn live_claude_timeout_denies() {
     let (b, rx) = broker(Duration::from_secs(4));
     let cfg = SessionConfig {
         kind: CliAgentKind::Claude,
+        service_tier: None,
         model: "haiku".into(),
         effort: Some("low".into()),
         system_prompt: SYSTEM.into(),

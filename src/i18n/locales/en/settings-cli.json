@@ -128,6 +128,8 @@
     }
   },
   "models": {
+    "fastAssist": "Use Fast by default for Assist",
+    "fastAssistHint": "Use Fast for Assist and automatic answers when supported by the model. This may consume more of your plan allowance.",
     "title": "Models",
     "appliesNext": "Applies to the next session",
     "unavailableClaude": "Model list unavailable. Showing the standard models.",

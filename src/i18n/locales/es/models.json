@@ -3,7 +3,12 @@
     "title": "Modelo de ayuda",
     "reasoning": "Nivel de razonamiento",
     "hint": "Se aplica a las próximas solicitudes de ayuda y respuestas automáticas de esta reunión.",
-    "unavailable": "El modelo o el nivel ya no está disponible. Elige otro o restablece el valor predeterminado.",
+    "speed": "Velocidad",
+    "normal": "Normal",
+    "fast": "Rápida",
+    "ultrafast": "Ultrarrápida",
+    "usage": "La aceleración puede consumir más cuota de tu suscripción.",
+    "unavailable": "El modelo, el nivel o la velocidad no está disponible. Actualiza la lista o restablece la selección.",
     "refresh": "Actualizar modelos",
     "empty": "Sin modelos. Actualiza la lista."
   },

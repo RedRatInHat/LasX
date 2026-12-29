@@ -128,6 +128,8 @@
     }
   },
   "models": {
+    "fastAssist": "Utiliser le mode rapide par défaut pour l’aide",
+    "fastAssistHint": "Active aussi le mode rapide pour les réponses automatiques si le modèle le permet. Le quota de votre abonnement peut être consommé plus vite.",
     "title": "Modèles",
     "appliesNext": "S'applique à la prochaine session",
     "unavailableClaude": "Liste des modèles indisponible. Affichage des modèles standard.",
